@@ -1,0 +1,18 @@
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+[package]
+name = "papyrus"
+version = "0.1.0"
+edition.workspace = true
+license = "MIT"
+publish = false
+description = "Self-hosted IT documentation platform"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+release = { path = "../../core/release" }

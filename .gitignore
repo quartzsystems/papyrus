@@ -1,0 +1,9 @@
+/target/
+/target-*/
+/dist/
+/.dev/
+node_modules/
+/src/web/app/dist/
+*.swp
+.DS_Store
+.env
