@@ -80,3 +80,59 @@ impl TestApp {
         (res.status, res.json())
     }
 }
+
+/// A signed-in client: the session cookie and its CSRF token.
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub cookie: String,
+    pub csrf: String,
+}
+
+impl TestApp {
+    pub async fn create_user(&self, email: &str, password: &str, role: model::Role) -> model::User {
+        let new = model::NewUser::new(email, "Test User", role).unwrap();
+        let hash = authn::hash_password(password).unwrap();
+        db::users::create(&self.pool, &new, &hash).await.unwrap()
+    }
+
+    pub async fn try_login(&self, email: &str, password: &str) -> TestResponse {
+        self.request(
+            Method::POST,
+            "/api/v1/auth/login",
+            Some(serde_json::json!({ "email": email, "password": password })),
+            &[],
+        )
+        .await
+    }
+
+    pub async fn login(&self, email: &str, password: &str) -> Session {
+        let res = self.try_login(email, password).await;
+        assert_eq!(res.status, StatusCode::OK, "login failed: {}", res.json());
+        let set_cookie = res
+            .headers
+            .get(header::SET_COOKIE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap()
+            .to_owned();
+        let cookie = set_cookie.split(';').next().unwrap().to_owned();
+        let csrf = res.json()["csrf_token"].as_str().unwrap().to_owned();
+        Session { cookie, csrf }
+    }
+
+    /// A request as a signed-in client, with cookie and CSRF header.
+    pub async fn send(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+        session: &Session,
+    ) -> TestResponse {
+        self.request(
+            method,
+            uri,
+            body,
+            &[("cookie", &session.cookie), ("x-csrf-token", &session.csrf)],
+        )
+        .await
+    }
+}

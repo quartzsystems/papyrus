@@ -20,6 +20,8 @@ pub async fn run(config: Config) -> Result<()> {
         anyhow::bail!("{schema}; refusing to serve");
     }
 
+    tokio::spawn(purge_expired_sessions(pool.clone()));
+
     let app = api::app(api::AppState::new(pool))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http());
@@ -43,6 +45,19 @@ pub async fn run(config: Config) -> Result<()> {
 
     tracing::info!("papyrus stopped");
     Ok(())
+}
+
+/// Deletes expired sessions once an hour.
+async fn purge_expired_sessions(pool: db::PgPool) {
+    let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+    loop {
+        tick.tick().await;
+        match db::sessions::delete_expired(&pool).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(removed = n, "purged expired sessions"),
+            Err(e) => tracing::warn!(error = %e, "purging expired sessions failed"),
+        }
+    }
 }
 
 /// Resolves on Ctrl-C or SIGTERM (what systemd sends on stop).

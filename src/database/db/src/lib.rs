@@ -9,8 +9,11 @@
 //! (`&mut PgConnection`) so callers can group a change and its audit row in one
 //! transaction.
 
+pub mod audit;
 mod error;
 pub mod migrate;
+pub mod sessions;
+pub mod users;
 
 use std::time::Duration;
 

@@ -3,3 +3,14 @@
 // root directory of this project.
 
 //! Domain types, identifiers and validation. No I/O.
+
+mod error;
+mod id;
+mod organization;
+mod user;
+
+pub use error::ValidationError;
+pub use id::{AuditId, OrganizationId, SessionId, UserId};
+pub use organization::{NewOrganization, Organization, OrganizationPatch};
+pub use time::OffsetDateTime;
+pub use user::{Email, NewUser, Role, User};

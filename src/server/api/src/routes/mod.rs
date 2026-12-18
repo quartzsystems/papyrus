@@ -2,5 +2,6 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
+pub mod auth;
 pub mod health;
 pub mod ready;

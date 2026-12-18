@@ -13,8 +13,12 @@ publish = false
 workspace = true
 
 [dependencies]
+model = { path = "../../core/model" }
+serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "time", "json", "tls-rustls-ring-native-roots"] }
 thiserror = "2.0.21"
+time = "0.3.55"
+uuid = { version = "1.29.3", features = ["v7", "serde"] }
 
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }

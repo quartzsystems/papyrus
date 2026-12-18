@@ -4,6 +4,7 @@
 
 //! The `papyrus` binary.
 
+mod admin;
 mod config;
 mod serve;
 mod telemetry;
@@ -36,6 +37,11 @@ enum Command {
     Serve,
     /// Apply pending database migrations
     Migrate,
+    /// Instance administration
+    Admin {
+        #[command(subcommand)]
+        command: admin::AdminCommand,
+    },
 }
 
 fn main() -> Result<()> {
@@ -50,6 +56,7 @@ fn main() -> Result<()> {
         match cli.command {
             Command::Serve => serve::run(config).await,
             Command::Migrate => migrate(&config).await,
+            Command::Admin { command } => admin::run(&config, command).await,
         }
     })
 }
