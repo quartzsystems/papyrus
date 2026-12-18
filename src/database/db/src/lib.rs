@@ -28,7 +28,9 @@ use std::time::Duration;
 
 pub use error::Error;
 pub use migrate::{MIGRATOR, SchemaStatus};
-pub use sqlx::{PgConnection, PgPool, Postgres, Transaction, postgres::PgConnectOptions};
+pub use sqlx::{
+    PgConnection, PgExecutor, PgPool, Postgres, Transaction, postgres::PgConnectOptions,
+};
 
 /// Opens a connection pool. Does not migrate.
 pub async fn connect(database_url: &str) -> Result<PgPool, Error> {

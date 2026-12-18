@@ -13,8 +13,8 @@ use axum::{
 use std::collections::BTreeSet;
 
 use model::{
-    Avatar, Email, GroupId, MAX_AVATAR_BYTES, NewUser, OrganizationId, PersonName, Role, UserId,
-    ValidationError,
+    Avatar, Email, GroupId, MAX_AVATAR_BYTES, NewUser, OrganizationId, PermissionSet, PersonName,
+    Role, UserId, ValidationError,
 };
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -195,6 +195,26 @@ pub(crate) fn authorize_grants(
 }
 
 /// Changing someone's groups changes those groups.
+/// Checks that the actor has every permission `role` gives: to give it to
+/// someone, or to act on someone who has it. A custom role's are loaded; an
+/// unknown one is invalid input, as when it is stored.
+pub(crate) async fn authorize_role<'e>(
+    current: &CurrentSession,
+    ex: impl db::PgExecutor<'e>,
+    role: Role,
+) -> ApiResult<()> {
+    let permissions = match role.custom_id() {
+        None => role.permissions(PermissionSet::EMPTY),
+        Some(id) => match db::roles::get(ex, id).await {
+            Ok(r) => r.permissions,
+            Err(db::Error::NotFound) => return Err(db::Error::Invalid("unknown role").into()),
+            Err(e) => return Err(e.into()),
+        },
+    };
+    current.authorize(Action::RoleAssign, Resource::Permissions(permissions))?;
+    Ok(())
+}
+
 fn authorize_group_changes(
     current: &CurrentSession,
     before: &[GroupId],
@@ -302,6 +322,7 @@ pub async fn create(
     let groups = id_set(&body.group_ids, GroupId::from_uuid);
     authorize_grants(&current, false, body.all_organizations, &[], &organizations)?;
     authorize_group_changes(&current, &[], &groups)?;
+    authorize_role(&current, &state.pool, role).await?;
     let new = NewUser::new(&body.email, &body.first_name, &body.last_name, role)?;
     check_new_password(&state, "password", &body.password).await?;
     let hash = hashing::hash(&state, body.password).await?;
@@ -393,6 +414,10 @@ pub async fn update(
     }
     if before.role.is_admin() || role.is_admin() {
         current.authorize(Action::AdministratorManage, Resource::Instance)?;
+    }
+    authorize_role(&current, &mut *tx, before.role).await?;
+    if role != before.role {
+        authorize_role(&current, &mut *tx, role).await?;
     }
     let all = body.all_organizations.unwrap_or(before.all_organizations);
     // The ones the actor cannot see were left out of what they were shown,
@@ -539,6 +564,7 @@ pub async fn delete(
     if user.role.is_admin() {
         current.authorize(Action::AdministratorManage, Resource::Instance)?;
     }
+    authorize_role(&current, &mut *tx, user.role).await?;
     db::users::archive(&mut *tx, id).await?;
     let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
     db::mfa::remove_all(&mut tx, id).await?;
@@ -681,6 +707,7 @@ pub async fn reset_password(
     if target.role.is_admin() {
         current.authorize(Action::AdministratorManage, Resource::Instance)?;
     }
+    authorize_role(&current, &state.pool, target.role).await?;
     check_new_password(&state, "password", &body.password).await?;
     let hash = hashing::hash(&state, body.password).await?;
 
@@ -689,6 +716,7 @@ pub async fn reset_password(
     if user.role.is_admin() {
         current.authorize(Action::AdministratorManage, Resource::Instance)?;
     }
+    authorize_role(&current, &mut *tx, user.role).await?;
     db::users::set_password(&mut *tx, id, &hash, db::users::PasswordOrigin::Temporary).await?;
     let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
     let challenges = db::mfa::delete_challenges_for_user(&mut *tx, id).await?;

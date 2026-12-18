@@ -774,6 +774,7 @@ pub async fn reset(
     if user.role.is_admin() {
         current.authorize(Action::AdministratorManage, Resource::Instance)?;
     }
+    crate::routes::users::authorize_role(&current, &mut *tx, user.role).await?;
     let removed = db::mfa::remove_all(&mut tx, id).await?;
     let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
     db::audit::record(

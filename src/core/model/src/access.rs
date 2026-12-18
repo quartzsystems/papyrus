@@ -171,6 +171,11 @@ impl PermissionSet {
         self.0 == 0
     }
 
+    /// Every permission in `self` is in `other`.
+    pub const fn is_subset_of(self, other: Self) -> bool {
+        self.0 & !other.0 == 0
+    }
+
     pub fn len(self) -> usize {
         self.0.count_ones() as usize
     }
@@ -540,6 +545,17 @@ impl GroupInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subsets() {
+        use Permission::*;
+        let users = PermissionSet::of(&[UsersManage]);
+        let both = PermissionSet::of(&[UsersManage, GroupsManage]);
+        assert!(users.is_subset_of(both));
+        assert!(!both.is_subset_of(users));
+        assert!(PermissionSet::EMPTY.is_subset_of(users));
+        assert!(both.is_subset_of(PermissionSet::all()));
+    }
 
     #[test]
     fn permission_names_round_trip() {

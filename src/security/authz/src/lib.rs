@@ -9,7 +9,7 @@
 //! permissions of their role and the organizations they can access, directly
 //! or through their groups. Administrators may do everything.
 
-use model::{Access, GroupId, OrganizationId, Permission, Role, RoleId, UserId};
+use model::{Access, GroupId, OrganizationId, Permission, PermissionSet, Role, RoleId, UserId};
 
 /// Who is acting.
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +49,11 @@ pub enum Action {
     /// Make someone an administrator, or change or delete an administrator.
     /// Checked in addition to the user action.
     AdministratorManage,
+    /// Give a user a role with these permissions, or act on a user who has
+    /// them (update, delete, reset their second factor or password): only
+    /// with every one of them oneself. Checked in addition to the user action,
+    /// against [`Resource::Permissions`].
+    RoleAssign,
     /// See a user's profile picture. Everyone signed in sees everyone's.
     UserAvatarRead,
     /// Set or remove a user's profile picture: one's own only.
@@ -127,6 +132,8 @@ pub enum Resource {
     Role(RoleId),
     /// One group.
     Group(GroupId),
+    /// What a role gives: a built-in role's fixed set, or the custom role's.
+    Permissions(PermissionSet),
 }
 
 /// The action is not allowed.
@@ -149,6 +156,10 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (UserCreate, Resource::Instance) => actor.can(P::UsersManage),
         (UserUpdate | UserDelete, Resource::User(_)) => actor.can(P::UsersManage),
         (AdministratorManage, Resource::Instance) => actor.can(P::AdministratorsManage),
+        // Nobody gives, or acts on, more than they have themselves.
+        (RoleAssign, Resource::Permissions(given)) => {
+            actor.role.is_admin() || given.is_subset_of(actor.access.permissions)
+        }
         (UserAvatarRead, Resource::User(_)) => true,
         (UserAvatarUpdate, Resource::User(user)) => user == actor.user_id,
         (RoleList, Resource::Instance) => actor.can(P::RolesManage) || actor.can(P::UsersManage),
@@ -588,6 +599,39 @@ mod tests {
                 "{role:?}"
             );
         }
+    }
+
+    #[test]
+    fn roles_are_given_only_within_ones_own_permissions() {
+        let manager = all(Role::Manager);
+        let manager = actor(Role::Manager, &manager);
+        let only_users = Access {
+            permissions: PermissionSet::of(&[Permission::UsersManage]),
+            organizations: OrganizationAccess::All,
+            groups: BTreeSet::new(),
+        };
+        let custom = actor(Role::Custom(RoleId::new()), &only_users);
+        let admin = all(Role::Admin);
+        let admin = actor(Role::Admin, &admin);
+        let of = |role: Role| Resource::Permissions(role.permissions(PermissionSet::EMPTY));
+        let own = Resource::Permissions(PermissionSet::of(&[Permission::UsersManage]));
+        for role in [Role::Manager, Role::Editor, Role::Creator] {
+            assert!(!ok(&custom, Action::RoleAssign, of(role)), "{role:?}");
+            assert!(ok(&manager, Action::RoleAssign, of(role)), "{role:?}");
+        }
+        assert!(ok(&custom, Action::RoleAssign, of(Role::ReadOnly)));
+        assert!(ok(&custom, Action::RoleAssign, own));
+        assert!(!ok(&manager, Action::RoleAssign, of(Role::Admin)));
+        for role in [Role::Admin, Role::Manager, Role::ReadOnly] {
+            assert!(ok(&admin, Action::RoleAssign, of(role)), "{role:?}");
+        }
+        // One more permission than the actor has is too many.
+        let more = PermissionSet::of(&[Permission::UsersManage, Permission::GroupsManage]);
+        assert!(!ok(
+            &custom,
+            Action::RoleAssign,
+            Resource::Permissions(more)
+        ));
     }
 
     #[test]

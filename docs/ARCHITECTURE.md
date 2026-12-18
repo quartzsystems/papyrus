@@ -71,7 +71,12 @@ axum or sqlx, so they are unit-tested without a database.
    for one they see but may not act on, as passwords they may not see are 404.
    `GET /users` and `GET /groups` leave out of `organization_ids` the
    organizations the actor cannot access, and an update keeps those it was not
-   shown.
+   shown. Nobody gives a role with a permission they lack, or changes, deletes or
+   resets the password or second factor of a user who has one: the user routes
+   check `Action::RoleAssign` against the role's permission set
+   (`Resource::Permissions`, a custom role's loaded by `users::authorize_role`),
+   for the role given and for the target's current one. Administrators have
+   every permission, so this never stops them.
 4. Mutations run in a transaction that also inserts the `audit_log` row.
 5. Errors are RFC 9457 `application/problem+json` with a stable `code`.
 

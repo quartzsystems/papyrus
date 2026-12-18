@@ -171,3 +171,8 @@ All notable changes to Papyrus are recorded here. Add entries under
   password, and the one a new user is created with, must be replaced at the
   first sign-in, before anything else, and stops working after 7 days. Both
   end the user's sessions and are audited.
+- Someone who manages users can give only a role whose permissions they all
+  have themselves, and can change, delete, or reset the password or two-factor
+  authentication of only a user whose permissions they all have. A custom role
+  with just "manage users" can no longer create a manager. Managers and
+  administrators are unaffected.
