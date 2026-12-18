@@ -21,6 +21,8 @@ pub struct Actor {
 /// What the actor wants to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// Use instance administration.
+    AdminAccess,
     /// Read one's own session and profile.
     SessionRead,
     /// End one's own session.
@@ -53,6 +55,7 @@ pub fn authorize(actor: &Actor, action: Action, resource: Resource) -> Result<()
     use Action::*;
     let is_admin = actor.role == Role::Admin;
     let allowed = match (action, resource) {
+        (AdminAccess, Resource::Instance) => is_admin,
         (SessionRead | SessionEnd, Resource::Session { owner }) => owner == actor.user_id,
         (OrganizationList, Resource::Instance) => true,
         (OrganizationCreate, Resource::Instance) => is_admin,
@@ -113,6 +116,19 @@ mod tests {
         assert!(authorize(&m, Action::SessionEnd, own).is_ok());
         // Not even an admin acts on someone else's session through these actions.
         assert_eq!(authorize(&admin, Action::SessionEnd, own), Err(Denied));
+    }
+
+    #[test]
+    fn only_admins_access_administration() {
+        assert!(authorize(&actor(Role::Admin), Action::AdminAccess, Resource::Instance).is_ok());
+        assert_eq!(
+            authorize(
+                &actor(Role::Member),
+                Action::AdminAccess,
+                Resource::Instance
+            ),
+            Err(Denied)
+        );
     }
 
     #[test]
