@@ -13,7 +13,7 @@ default:
     @just --list
 
 # Everything CI checks. Must pass before every commit.
-check: fmt-check clippy deny check-sqlx test check-headers check-version shellcheck check-api
+check: fmt-check clippy deny check-sqlx test web-check check-headers check-version shellcheck check-api
 
 # Format all Rust code.
 fmt:
@@ -65,6 +65,23 @@ check-sqlx:
 # Install the web app's dependencies from bun.lock.
 web-install:
     cd src/web/app && bun install --frozen-lockfile
+
+# Type-check and lint the web app.
+web-check: web-install
+    cd src/web/app && bun run typecheck
+    cd src/web/app && bun run lint
+
+# Build the web app into src/web/app/dist.
+web-build: web-install
+    cd src/web/app && bun run build
+
+# Development: PostgreSQL, the server on :8080 and Vite on :5173 (hot reload).
+# Open http://localhost:5173; /api is proxied to the server.
+dev: db-up web-install
+    mkdir -p .dev
+    test -f .dev/master.key || (head -c 32 /dev/urandom | base64 > .dev/master.key && chmod 600 .dev/master.key)
+    cargo run -q -p papyrus -- migrate
+    trap 'kill 0' EXIT INT TERM; PAPYRUS_MASTER_KEY_FILE=.dev/master.key cargo run -p papyrus -- serve & (cd src/web/app && bun run dev) & wait
 
 # Print the generated TypeScript API schema, with license header.
 _api-schema:
