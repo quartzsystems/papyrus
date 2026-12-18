@@ -71,7 +71,8 @@ pub async fn find_active<'e>(
         r#"select s.id as session_id, s.csrf_token, s.expires_at,
                   u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
                   u.all_organizations, u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?", u.last_login_at,
+                  (select a.updated_at from user_avatars a
+                   where a.user_id = u.id) as "avatar_updated_at?", u.last_login_at,
                   array(select uo.organization_id from user_organizations uo
                         where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
                   array(select gm.group_id from group_members gm
@@ -82,13 +83,15 @@ pub async fn find_active<'e>(
                   (u.mfa_required
                    or coalesce((select (st.value ->> 'require_mfa')::boolean from settings st
                                 where st.key = 'security'), false)) as "require_mfa!",
-                  r.permissions as "custom_permissions?",
+                  (select r.permissions from roles r
+                   where r.id = u.custom_role_id) as "custom_permissions?",
                   array(select go.organization_id
                         from group_members gm join group_organizations go on go.group_id = gm.group_id
                         where gm.user_id = u.id) as "group_organization_ids!"
+           -- Scalar subqueries rather than left joins: their nullability does
+           -- not depend on the query plan, so `.sqlx/` is the same whether it
+           -- is prepared against an empty database (CI) or a populated one.
            from sessions s join users u on u.id = s.user_id
-           left join user_avatars a on a.user_id = u.id
-           left join roles r on r.id = u.custom_role_id
            where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null"#,
         token_hash.as_slice(),
     )
