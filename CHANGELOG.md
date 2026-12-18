@@ -162,3 +162,12 @@ All notable changes to Papyrus are recorded here. Add entries under
   and 50 per account from all addresses (it was 5 per account from anywhere,
   which let anyone lock a user out). Password hashing waits at most two seconds
   for a free core and otherwise answers `503 busy`.
+- Users change their own password from the user menu (`POST /api/v1/me/password`:
+  the current password, and a code with two-factor authentication on); their
+  other sessions end. Administrators and user managers give someone else a
+  temporary password from the user's edit page (`POST /api/v1/users/{id}/password`,
+  administrators' accounts only by those who manage administrators), and
+  `papyrus admin reset-password --email` does it on the server. A temporary
+  password, and the one a new user is created with, must be replaced at the
+  first sign-in, before anything else, and stops working after 7 days. Both
+  end the user's sessions and are audited.

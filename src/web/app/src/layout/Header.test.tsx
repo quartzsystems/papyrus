@@ -6,7 +6,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../api/queryKeys";
-import { api, respond, resetApi } from "../test/apiMock";
+import { api, respond, respondWith, resetApi, result } from "../test/apiMock";
 import { ADA, GRACE, organization, renderApp, signIn } from "../test/render";
 import { isActiveTab } from "./HeaderTabs";
 
@@ -25,6 +25,13 @@ beforeEach(() => {
     },
   });
   respond("GET", "/api/v1/users", 200, []);
+  respond("GET", "/api/v1/password-policy", 200, {
+    min_length: 12,
+    require_uppercase: false,
+    require_lowercase: false,
+    require_digit: false,
+    require_symbol: false,
+  });
 });
 
 async function mainNav() {
@@ -260,6 +267,65 @@ describe("sign out", () => {
       expect(router.state.location.pathname).toBe("/login");
     });
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
+  it("changes the password from the menu, with a code when two-factor is on", async () => {
+    const user = userEvent.setup();
+    signIn({ ...ADA, mfa_enabled: true });
+    let sent: unknown;
+    respondWith("POST", "/api/v1/me/password", (body) => {
+      sent = body;
+      return result(204);
+    });
+    renderApp("/dashboard");
+    await mainNav();
+    await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Change password" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Change Password" }));
+    await user.click(dialog.getByRole("button", { name: "Change Password" }));
+    expect(dialog.getByText("Enter your current password.")).toBeTruthy();
+    expect(dialog.getByText("Enter a code from your authenticator app.")).toBeTruthy();
+
+    await user.type(dialog.getByLabelText("Current password"), "old password");
+    await user.type(dialog.getByLabelText("New password"), "too short");
+    await user.type(dialog.getByLabelText("Repeat new password"), "different");
+    await user.type(dialog.getByLabelText("Authentication code"), "123456");
+    await user.click(dialog.getByRole("button", { name: "Change Password" }));
+    expect(dialog.getByText("Use at least 12 characters.")).toBeTruthy();
+    expect(dialog.getByText("The passwords do not match.")).toBeTruthy();
+    expect(sent).toBeUndefined();
+
+    await user.clear(dialog.getByLabelText("New password"));
+    await user.type(dialog.getByLabelText("New password"), "a brand new password");
+    await user.clear(dialog.getByLabelText("Repeat new password"));
+    await user.type(dialog.getByLabelText("Repeat new password"), "a brand new password");
+    await user.click(dialog.getByRole("button", { name: "Change Password" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(sent).toEqual({
+      current_password: "old password",
+      new_password: "a brand new password",
+      code: "123456",
+    });
+  });
+
+  it("says when the current password is wrong", async () => {
+    const user = userEvent.setup();
+    signIn(ADA);
+    respond("POST", "/api/v1/me/password", 401, { code: "invalid_credentials" });
+    const { router } = renderApp("/dashboard");
+    await mainNav();
+    await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Change password" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Change Password" }));
+    expect(dialog.queryByLabelText("Authentication code")).toBeNull();
+    await user.type(dialog.getByLabelText("Current password"), "wrong password");
+    await user.type(dialog.getByLabelText("New password"), "a brand new password");
+    await user.type(dialog.getByLabelText("Repeat new password"), "a brand new password");
+    await user.click(dialog.getByRole("button", { name: "Change Password" }));
+    expect(await dialog.findByText("Incorrect password.")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/dashboard");
   });
 
   it("still signs out locally when the server call fails", async () => {

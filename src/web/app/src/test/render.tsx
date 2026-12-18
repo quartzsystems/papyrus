@@ -106,6 +106,9 @@ export function sessionFor(user: User, permissions?: ServerPermission[]) {
     csrf_token: "csrf",
     expires_at: "2099-01-01T00:00:00Z",
     mfa_enrollment_required: false,
+    password_change_required: false,
+    version: "0.0.0",
+    build_id: "test",
   };
 }
 

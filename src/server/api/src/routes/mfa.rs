@@ -211,7 +211,7 @@ fn open_secret(state: &AppState, user: UserId, row: &db::mfa::Totp) -> ApiResult
 }
 
 /// Checks the current password again, as login does, counting a wrong one.
-async fn check_password(
+pub(crate) async fn check_password(
     state: &AppState,
     ip: Option<IpAddr>,
     user: &User,
@@ -234,13 +234,13 @@ async fn check_password(
 
 /// A second factor that matched, before it is used up.
 #[derive(Clone, Copy)]
-enum Factor {
+pub(crate) enum Factor {
     Totp(u64),
     Recovery([u8; 32]),
 }
 
 impl Factor {
-    fn method(self) -> &'static str {
+    pub(crate) fn method(self) -> &'static str {
         match self {
             Self::Totp(_) => "totp",
             Self::Recovery(_) => "recovery_code",
@@ -277,7 +277,7 @@ async fn consume(tx: &mut db::PgConnection, user: UserId, factor: Factor) -> Api
 
 /// Checks and uses up a code for a signed-in user's sensitive change. A wrong
 /// one counts towards the lock, as at sign-in.
-async fn reauthenticate(
+pub(crate) async fn reauthenticate(
     state: &AppState,
     tx: &mut db::PgConnection,
     user: UserId,

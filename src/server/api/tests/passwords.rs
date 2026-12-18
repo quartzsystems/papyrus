@@ -285,7 +285,7 @@ async fn passwords_follow_access_and_permissions(pool: PgPool) {
         )
         .await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
-    let outsider = app.login("ro@example.com", PW).await;
+    let outsider = app.first_login("ro@example.com", PW).await;
     for (method, path) in [
         (Method::GET, format!("/api/v1/passwords/{id}")),
         (Method::POST, format!("/api/v1/passwords/{id}/reveal")),
@@ -319,7 +319,7 @@ async fn passwords_follow_access_and_permissions(pool: PgPool) {
         )
         .await;
     assert_eq!(res.status, StatusCode::CREATED);
-    let reader = app.login("ro2@example.com", PW).await;
+    let reader = app.first_login("ro2@example.com", PW).await;
     let res = app
         .send(
             Method::POST,
@@ -402,8 +402,8 @@ async fn access_limits_who_sees_a_password(pool: PgPool) {
             .await;
         assert_eq!(res.status, StatusCode::CREATED);
     }
-    let ed = app.login("ed@example.com", PW).await;
-    let eve = app.login("eve@example.com", PW).await;
+    let ed = app.first_login("ed@example.com", PW).await;
+    let eve = app.first_login("eve@example.com", PW).await;
     let options = app
         .send(
             Method::GET,

@@ -87,3 +87,22 @@ export function useResetUserMfa() {
     onSuccess: refresh,
   });
 }
+
+/**
+ * POST /api/v1/users/{id}/password: a temporary password for someone else.
+ * They must replace it when they sign in, it expires after 7 days, and they
+ * are signed out now.
+ */
+export function useResetUserPassword() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ id, password }: { id: string; password: string }): Promise<void> => {
+      const { error, response } = await api.POST("/api/v1/users/{id}/password", {
+        params: { path: { id } },
+        body: { password },
+      });
+      if (!response.ok) throw new ApiProblem(response.status, error);
+    },
+    onSuccess: refresh,
+  });
+}

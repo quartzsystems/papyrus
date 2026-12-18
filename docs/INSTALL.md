@@ -101,6 +101,19 @@ Keep the host's clock synchronized (NTP, for example `systemd-timesyncd` or
 `chrony`). Two-factor codes are valid for 30 seconds, with one step of drift either
 side; a clock more than about a minute off rejects every code.
 
+### A user who forgot their password
+
+An administrator or user manager gives them a temporary password from the user's
+edit page in Admin / Users. If no administrator can sign in, set one on the server:
+
+```sh
+sudo -u papyrus papyrus admin reset-password --email you@example.com
+```
+
+It asks for the password twice (the instance's password policy applies), signs the
+user out everywhere and writes a `user.password_reset` audit entry. They must choose
+their own at the next sign-in, and the temporary one stops working after 7 days.
+
 ### A user locked out of two-factor authentication
 
 An administrator can reset another user's two-factor authentication from the user's

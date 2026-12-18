@@ -56,6 +56,11 @@ pub struct SessionInfo {
     /// they set one up, only `GET /me`, `GET /me/mfa`, the enrollment steps
     /// and signing out work; everything else is `403 mfa_enrollment_required`.
     pub mfa_enrollment_required: bool,
+    /// The password was set by someone else. Until the user chooses their
+    /// own at `POST /me/password`, only `GET /me`, `GET /password-policy`,
+    /// that change and signing out work; everything else is
+    /// `403 password_change_required`. It comes before MFA enrollment.
+    pub password_change_required: bool,
     /// The product version this instance runs.
     pub version: String,
     /// The build identifier.
@@ -71,6 +76,7 @@ impl From<&db::sessions::ActiveSession> for SessionInfo {
             csrf_token: s.csrf_token.clone(),
             expires_at: s.expires_at,
             mfa_enrollment_required: s.mfa_enrollment_required(),
+            password_change_required: s.password_change_required,
             version: release::VERSION.to_owned(),
             build_id: release::BUILD_ID.to_owned(),
         }
@@ -161,7 +167,9 @@ pub async fn login(
         }
     };
 
-    let Some(creds) = creds.filter(|_| verified) else {
+    // An expired temporary password is as good as a wrong one.
+    let now = OffsetDateTime::now_utc();
+    let Some(creds) = creds.filter(|c| verified && !c.password_expired(now)) else {
         record_login_failure(&state, ip, email.as_ref()).await?;
         return Err(invalid_credentials());
     };

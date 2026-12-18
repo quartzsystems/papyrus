@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  u.mfa_required, u.password_hash\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.email = $1 and u.archived_at is null",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  u.mfa_required, u.password_hash, u.password_change_required,\n                  u.password_expires_at\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.email = $1 and u.archived_at is null",
   "describe": {
     "columns": [
       {
@@ -185,6 +185,28 @@
             "name": "password_hash"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "password_change_required",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_change_required"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "password_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_expires_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -210,8 +232,10 @@
       null,
       null,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "a94d6550e066a44060b5d632342f5b430cd520dc7162b4fea40b36cc6f9c440d"
+  "hash": "b5d0f64ad324c08d4d3aee7492cc9da74a4de3892ae8cd8d05384b4a8e8f8fbc"
 }

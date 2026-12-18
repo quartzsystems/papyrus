@@ -256,6 +256,49 @@ describe("Admin / Users", () => {
     expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
   });
 
+  it("gives another user a temporary password from the edit page, never yourself", async () => {
+    const { user, table } = await openUsers();
+    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await screen.findByRole("heading", { name: "Edit User" });
+    expect(screen.queryByRole("button", { name: "Reset Password" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    let sent: { id: string | undefined; body: unknown } | undefined;
+    respondWith("POST", "/api/v1/users/{id}/password", (body, request) => {
+      sent = { id: request.params?.path?.id, body };
+      return result(204);
+    });
+    await user.click(
+      row(await screen.findByRole("table", { name: "Users" }), "Grace Hopper").getByRole("link", {
+        name: "Edit Grace Hopper",
+      }),
+    );
+    await screen.findByRole("heading", { name: "Edit User" });
+    await user.click(screen.getByRole("button", { name: "Reset Password" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Reset Password" }));
+    expect(dialog.getByText(/grace@example\.com/)).toBeTruthy();
+    expect(dialog.getByText(/It is temporary: .* expires after 7 days\./)).toBeTruthy();
+    // The policy is checked before sending.
+    await user.type(dialog.getByLabelText("Temporary password"), "short");
+    await user.click(dialog.getByRole("button", { name: "Reset Password" }));
+    expect(dialog.getByText("Use at least 12 characters and a digit.")).toBeTruthy();
+    expect(sent).toBeUndefined();
+    await user.clear(dialog.getByLabelText("Temporary password"));
+    await user.type(dialog.getByLabelText("Temporary password"), "a temporary password 7");
+    await user.click(dialog.getByRole("button", { name: "Reset Password" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(sent).toEqual({ id: GRACE.id, body: { password: "a temporary password 7" } });
+    expect(screen.getByText(/A temporary password is set/)).toBeTruthy();
+  });
+
+  it("says a new user's password is temporary", async () => {
+    const { user } = await openUsers();
+    await user.click(screen.getByRole("link", { name: "New" }));
+    expect(await screen.findByText(/It is temporary: they must choose their own/)).toBeTruthy();
+  });
+
   it("requires two-factor authentication of one user", async () => {
     const { user, table } = await openUsers();
     let sent: unknown;

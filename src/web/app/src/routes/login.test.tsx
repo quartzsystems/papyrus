@@ -322,3 +322,91 @@ describe("setting up two-factor authentication when the instance requires it", (
     expect(screen.queryByRole("heading", { name: "Save your recovery codes" })).toBeNull();
   });
 });
+
+describe("choosing a new password after signing in with a temporary one", () => {
+  const POLICY = {
+    min_length: 12,
+    require_uppercase: false,
+    require_lowercase: false,
+    require_digit: false,
+    require_symbol: false,
+  };
+
+  beforeEach(() => {
+    respond("GET", "/api/v1/password-policy", 200, POLICY);
+  });
+
+  function requireChange(then: { mfa_enrollment_required: boolean }) {
+    respondWith("POST", "/api/v1/auth/login", () => {
+      const session = { ...sessionFor(ADA), password_change_required: true };
+      respond("GET", "/api/v1/me", 200, session);
+      return result(200, session);
+    });
+    let sent: unknown;
+    respondWith("POST", "/api/v1/me/password", (body) => {
+      sent = body;
+      respond("GET", "/api/v1/me", 200, { ...sessionFor(ADA), ...then });
+      return result(204);
+    });
+    return () => sent;
+  }
+
+  it("asks for a new one, not the current one again, then goes on", async () => {
+    const sent = requireChange({ mfa_enrollment_required: false });
+    const { user, email, password, router } = await openLogin("/login?redirect=%2Forganizations");
+    await user.type(email, "ada@example.com");
+    await user.type(password, "temporary password");
+    await user.keyboard("{Enter}");
+
+    expect(await screen.findByRole("heading", { name: "Choose a new password" })).toBeTruthy();
+    expect(screen.queryByLabelText("Current password")).toBeNull();
+    await user.type(screen.getByLabelText("New password"), "temporary password");
+    await user.type(screen.getByLabelText("Repeat new password"), "temporary password");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Choose a password different from the current one.")).toBeTruthy();
+
+    await user.clear(screen.getByLabelText("New password"));
+    await user.type(screen.getByLabelText("New password"), "one only I know");
+    await user.clear(screen.getByLabelText("Repeat new password"));
+    await user.type(screen.getByLabelText("Repeat new password"), "one only I know");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/organizations");
+    });
+    expect(sent()).toEqual({ current_password: "temporary password", new_password: "one only I know" });
+  });
+
+  it("goes on to set up two-factor authentication when that is required too", async () => {
+    requireChange({ mfa_enrollment_required: true });
+    respond("POST", "/api/v1/me/mfa/totp/enroll", 200, {
+      secret: "JBSWY3DPEHPK3PXP",
+      otpauth_uri: "otpauth://totp/Papyrus:ada?secret=JBSWY3DPEHPK3PXP&issuer=Papyrus",
+      expires_at: "2099-01-01T00:00:00Z",
+    });
+    const { user, email, password } = await openLogin();
+    await user.type(email, "ada@example.com");
+    await user.type(password, "temporary password");
+    await user.keyboard("{Enter}");
+    await user.type(await screen.findByLabelText("New password"), "one only I know");
+    await user.type(screen.getByLabelText("Repeat new password"), "one only I know");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findByRole("heading", { name: "Set up two-factor authentication" }),
+    ).toBeTruthy();
+    // The new password starts the setup; it is not asked again.
+    await waitFor(() => {
+      expect(api.POST).toHaveBeenCalledWith("/api/v1/me/mfa/totp/enroll", {
+        body: { password: "one only I know" },
+      });
+    });
+  });
+
+  it("sends a session that must change it from the app to the card, asking the current one", async () => {
+    respond("GET", "/api/v1/me", 200, { ...sessionFor(ADA), password_change_required: true });
+    const { router } = renderApp("/organizations");
+    expect(await screen.findByRole("heading", { name: "Choose a new password" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.search).toEqual({ redirect: "/organizations" });
+    expect(screen.getByLabelText("Current password")).toBeTruthy();
+  });
+});

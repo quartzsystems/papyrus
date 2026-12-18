@@ -34,6 +34,9 @@ pub struct ActiveSession {
     /// A second factor is required of this user: by the instance setting or
     /// their own account's (read with the session).
     pub require_mfa: bool,
+    /// The user's password was set by someone else: until they choose their
+    /// own, the session reaches only the password change.
+    pub password_change_required: bool,
 }
 
 impl ActiveSession {
@@ -79,7 +82,7 @@ pub async fn find_active<'e>(
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
                          where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
-                  u.mfa_required,
+                  u.mfa_required, u.password_change_required,
                   (u.mfa_required
                    or coalesce((select (st.value ->> 'require_mfa')::boolean from settings st
                                 where st.key = 'security'), false)) as "require_mfa!",
@@ -108,6 +111,7 @@ pub async fn find_active<'e>(
         .collect();
     let (id, csrf_token, expires_at) = (r.session_id, r.csrf_token.clone(), r.expires_at);
     let require_mfa = r.require_mfa;
+    let password_change_required = r.password_change_required;
     let user = user_row!(r)?;
     let access = Access::for_user(&user, custom, group_organizations);
     Ok(Some(ActiveSession {
@@ -117,6 +121,7 @@ pub async fn find_active<'e>(
         user,
         access,
         require_mfa,
+        password_change_required,
     }))
 }
 

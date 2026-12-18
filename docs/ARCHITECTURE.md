@@ -61,7 +61,8 @@ axum or sqlx, so they are unit-tested without a database.
    While the instance requires MFA and the session's user has none, it lets through
    only `MFA_ENROLLMENT_ROUTES` (`session.rs`) and answers everything else with
    `403 mfa_enrollment_required`. The same query that loads the session reads that
-   setting.
+   setting. Before that, a user who must replace a temporary password gets only
+   `PASSWORD_CHANGE_ROUTES` and `403 password_change_required` for the rest.
 3. The handler builds an `authz::Actor` from the session and calls
    `authz::authorize(actor, action, resource)` before doing anything else.
    An organization the actor cannot access does not exist for them: every route
@@ -127,6 +128,19 @@ The `security` row of `settings` holds `require_mfa` and the password policy. Wi
 gets `mfa_enrollment_required: true`; the web app's sign-in card then walks them
 through enrollment (`/me/mfa/totp/enroll`, `/me/mfa/totp/confirm`) before anything
 else.
+
+A password someone else set is temporary: the one a user is created with, and
+one an administrator or user manager sets (`POST /users/{id}/password`, or
+`papyrus admin reset-password`). `users.password_change_required` is set with it
+and `password_expires_at` seven days on; after that the login answers
+`invalid_credentials` as for a wrong password. Until the user chooses their own
+(`POST /me/password`), `require_session` lets through only `GET /me`,
+`POST /me/password`, `GET /password-policy` and `POST /auth/logout`, and every
+other route is `403 password_change_required`. This gate runs before the MFA one,
+so a new user on an instance that requires two-factor authentication first
+chooses a password, then sets up the authenticator. Changing one's own password
+needs the current one, and a code when two-factor authentication is on; it ends
+every other session of the user. Setting one for someone else ends all of theirs.
 
 ## Secrets
 

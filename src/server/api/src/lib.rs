@@ -143,6 +143,8 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::users::list, routes::users::create))
         .routes(routes!(routes::users::update, routes::users::delete))
         .routes(routes!(routes::users::avatar))
+        .routes(routes!(routes::users::change_my_password))
+        .routes(routes!(routes::users::reset_password))
         .routes(routes!(routes::roles::list, routes::roles::create))
         .routes(routes!(routes::roles::update, routes::roles::delete))
         .routes(routes!(routes::groups::list, routes::groups::create))

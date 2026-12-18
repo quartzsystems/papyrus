@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set password_hash = $2, password_changed_at = now(),\n                  password_change_required = $3,\n                  password_expires_at = case when $3 then now() + make_interval(days => $4) end,\n                  updated_at = now()\n           where id = $1 and archived_at is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f2dc0b2321a314691840fb06cc2ac3923b8da62721f7465f50e848ec82679db"
+}

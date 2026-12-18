@@ -19,6 +19,71 @@ use crate::Error;
 pub struct Credentials {
     pub user: User,
     pub password_hash: String,
+    /// The password was set by someone else and must be replaced.
+    pub password_change_required: bool,
+    /// When a temporary password stops working.
+    pub password_expires_at: Option<OffsetDateTime>,
+}
+
+impl Credentials {
+    /// A temporary password past its time: it signs nobody in.
+    pub fn password_expired(&self, now: OffsetDateTime) -> bool {
+        self.password_expires_at.is_some_and(|at| at <= now)
+    }
+}
+
+/// Who chose a password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordOrigin {
+    /// The user, who knows it alone.
+    Own,
+    /// Someone else: it must be changed at the next sign-in, and works for
+    /// [`TEMPORARY_PASSWORD_DAYS`] days.
+    Temporary,
+}
+
+/// How long a temporary password works.
+pub const TEMPORARY_PASSWORD_DAYS: i32 = 7;
+
+/// Sets a user's password hash. `Temporary` requires a change and expires.
+pub async fn set_password<'e>(
+    ex: impl PgExecutor<'e>,
+    id: UserId,
+    password_hash: &str,
+    origin: PasswordOrigin,
+) -> Result<(), Error> {
+    let temporary = origin == PasswordOrigin::Temporary;
+    let r = sqlx::query!(
+        r#"update users set password_hash = $2, password_changed_at = now(),
+                  password_change_required = $3,
+                  password_expires_at = case when $3 then now() + make_interval(days => $4) end,
+                  updated_at = now()
+           where id = $1 and archived_at is null"#,
+        id.as_uuid(),
+        password_hash,
+        temporary,
+        TEMPORARY_PASSWORD_DAYS,
+    )
+    .execute(ex)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    Ok(())
+}
+
+/// Makes the password a user was created with temporary.
+pub async fn require_password_change<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<(), Error> {
+    sqlx::query!(
+        r#"update users set password_change_required = true,
+                  password_expires_at = now() + make_interval(days => $2)
+           where id = $1"#,
+        id.as_uuid(),
+        TEMPORARY_PASSWORD_DAYS,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
 }
 
 /// The columns of a user row, as the queries here select them.
@@ -167,7 +232,8 @@ pub async fn find_credentials<'e>(
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
                          where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
-                  u.mfa_required, u.password_hash
+                  u.mfa_required, u.password_hash, u.password_change_required,
+                  u.password_expires_at
            from users u left join user_avatars a on a.user_id = u.id
            where u.email = $1 and u.archived_at is null"#,
         email.as_str(),
@@ -176,9 +242,13 @@ pub async fn find_credentials<'e>(
     .await?;
     row.map(|r| {
         let password_hash = r.password_hash.clone();
+        let (password_change_required, password_expires_at) =
+            (r.password_change_required, r.password_expires_at);
         Ok(Credentials {
             user: user_row!(r)?,
             password_hash,
+            password_change_required,
+            password_expires_at,
         })
     })
     .transpose()

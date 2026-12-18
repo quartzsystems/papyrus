@@ -32,6 +32,7 @@ import type { Organization } from "./organizationsQuery";
 import { BUILT_IN_ORDER, BUILT_IN_ROLES, type RoleKey } from "./roles";
 import type { Roles } from "./rolesQueries";
 import { UserMfaField } from "./UserMfaField";
+import { TEMPORARY_NOTE, UserPasswordField } from "./UserPasswordField";
 import { useCreateUser, useUpdateUser } from "./users";
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -271,11 +272,14 @@ export function UserForm({
         {isNew && (
           <PasswordInput
             label="Password"
-            description={`${policy.data === undefined ? "" : `${describePolicy(policy.data)} `}They sign in with it; tell them in person or over a secure channel.`}
+            description={`${policy.data === undefined ? "" : `${describePolicy(policy.data)} `}${TEMPORARY_NOTE} Tell them in person or over a secure channel.`}
             autoComplete="new-password"
             key={form.key("password")}
             {...form.getInputProps("password")}
           />
+        )}
+        {user !== null && !isMe && !(user.role === "admin" && !canManageAdmins) && (
+          <UserPasswordField user={user} />
         )}
         <UserMfaField
           user={user}

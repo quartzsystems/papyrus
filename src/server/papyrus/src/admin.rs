@@ -38,6 +38,17 @@ pub enum AdminCommand {
         #[arg(long)]
         email: String,
     },
+    /// Give a user a temporary password and sign them out
+    ///
+    /// For someone who forgot theirs. They must choose a new one when they
+    /// sign in with it, and it stops working after seven days. The password
+    /// is prompted for on a terminal, or read as one line from standard input
+    /// otherwise.
+    ResetPassword {
+        /// E-mail address of the user
+        #[arg(long)]
+        email: String,
+    },
 }
 
 pub async fn run(config: &Config, command: AdminCommand) -> Result<()> {
@@ -48,7 +59,60 @@ pub async fn run(config: &Config, command: AdminCommand) -> Result<()> {
             last_name,
         } => create(config, &email, &first_name, &last_name).await,
         AdminCommand::ResetMfa { email } => reset_mfa(config, &email).await,
+        AdminCommand::ResetPassword { email } => {
+            let pool = connect(config).await?;
+            let password = read_password()?;
+            reset_password_in(&pool, &email, password).await
+        }
     }
+}
+
+/// `reset-password` against an open pool.
+pub async fn reset_password_in(pool: &db::PgPool, email: &str, password: String) -> Result<()> {
+    let email = model::Email::parse(email)?;
+    let policy = db::settings::security(pool).await?.password_policy;
+    authn::check_password_policy(&password)?;
+    policy.check(&password)?;
+    let hash = tokio::task::spawn_blocking(move || authn::hash_password(&password)).await??;
+
+    let mut tx = pool.begin().await?;
+    let Some(creds) = db::users::find_credentials(&mut *tx, &email).await? else {
+        bail!("there is no active user with the e-mail address {email}");
+    };
+    let user = db::users::get_active_for_update(&mut *tx, creds.user.id).await?;
+    db::users::set_password(
+        &mut *tx,
+        user.id,
+        &hash,
+        db::users::PasswordOrigin::Temporary,
+    )
+    .await?;
+    let sessions = db::sessions::delete_for_user(&mut *tx, user.id).await?;
+    let challenges = db::mfa::delete_challenges_for_user(&mut *tx, user.id).await?;
+    db::audit::record(
+        &mut *tx,
+        &db::audit::Entry {
+            actor_id: None,
+            organization_id: None,
+            action: "user.password_reset",
+            resource_type: "user",
+            resource_id: Some(user.id.as_uuid()),
+            ip: None,
+            detail: serde_json::json!({
+                "via": "cli",
+                "email": user.email.as_str(),
+                "sessions_ended": sessions,
+                "challenges_ended": challenges,
+            }),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    println!(
+        "set a temporary password for {email}, valid for {} days; signed out of {sessions} session(s)",
+        db::users::TEMPORARY_PASSWORD_DAYS
+    );
+    Ok(())
 }
 
 /// Connects and refuses to work on a schema that is not current.
@@ -209,5 +273,70 @@ mod tests {
         assert_eq!(detail["had_mfa"], true);
 
         assert!(reset_mfa_in(&pool, "nobody@example.com").await.is_err());
+    }
+
+    #[sqlx::test(migrator = "db::MIGRATOR")]
+    async fn reset_password_sets_a_temporary_one_and_is_audited(pool: db::PgPool) {
+        let new = model::NewUser::new("forgot@example.com", "F", "", model::Role::Editor).unwrap();
+        let hash = authn::hash_password("the old password!").unwrap();
+        let user = db::users::create(&mut pool.acquire().await.unwrap(), &new, &hash)
+            .await
+            .unwrap();
+        db::sessions::create(
+            &pool,
+            &db::sessions::NewSession {
+                token_hash: &[3; 32],
+                user_id: user.id,
+                csrf_token: "c",
+                ip: None,
+                user_agent: None,
+                expires_at: time::OffsetDateTime::now_utc() + time::Duration::hours(1),
+            },
+        )
+        .await
+        .unwrap();
+
+        // The policy applies here too.
+        assert!(
+            reset_password_in(&pool, "forgot@example.com", "short".into())
+                .await
+                .is_err()
+        );
+        reset_password_in(&pool, "Forgot@Example.com", "a brand new password".into())
+            .await
+            .unwrap();
+        let email = model::Email::parse("forgot@example.com").unwrap();
+        let creds = db::users::find_credentials(&pool, &email)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(authn::verify_password(
+            "a brand new password",
+            &creds.password_hash
+        ));
+        assert!(creds.password_change_required);
+        let left = creds.password_expires_at.unwrap() - time::OffsetDateTime::now_utc();
+        assert!(left > time::Duration::days(6) && left <= time::Duration::days(7));
+        assert!(
+            db::sessions::find_active(&pool, &[3; 32])
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let detail: serde_json::Value = sqlx::query_scalar(
+            "select detail from audit_log where action = 'user.password_reset' and resource_id = $1",
+        )
+        .bind(user.id.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(detail["via"], "cli");
+        assert_eq!(detail["sessions_ended"], 1);
+        assert!(!detail.to_string().contains("brand new"));
+        assert!(
+            reset_password_in(&pool, "nobody@example.com", "a brand new password".into())
+                .await
+                .is_err()
+        );
     }
 }

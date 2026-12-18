@@ -263,6 +263,11 @@ returns `403` code `mfa_enrollment_required`. Keep the allowed list in one const
 beside the middleware. Read the setting once per request in the query that already
 loads the session, not with a second round trip.
 
+(SEC1 item 6 added a gate before this one: a user who must replace a temporary
+password gets `403 password_change_required` on every route but `GET /me`,
+`POST /me/password`, `GET /password-policy` and `POST /auth/logout`, so they choose a
+password first and then enroll.)
+
 ### Authorization actions to add
 
 `MfaRead`, `MfaManage` on `Resource::User(self)` (own account only, any role),

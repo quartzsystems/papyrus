@@ -27,8 +27,9 @@ interface GuardArgs {
 
 /**
  * For every page inside the app frame: signed-out users go to the login page,
- * which brings them back here afterwards. So do users who must set up
- * two-factor authentication first: the login card does that. `remember` false
+ * which brings them back here afterwards. So do users who must choose a new
+ * password or set up two-factor authentication first: the login card does
+ * that. `remember` false
  * drops the way back (used for paths that do not exist).
  */
 export async function requireUser(
@@ -36,7 +37,7 @@ export async function requireUser(
   remember = true,
 ): Promise<AppContext> {
   const session = await ensureSession(context.queryClient);
-  if (session === null || session.mfa_enrollment_required) {
+  if (session === null || session.password_change_required || session.mfa_enrollment_required) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- the router's control flow
     throw redirect({
       to: "/login",
@@ -53,11 +54,11 @@ export async function requireUser(
 
 /**
  * For pages only signed-out users see (the login page), and users who must
- * still set up two-factor authentication.
+ * still choose a password or set up two-factor authentication.
  */
 export async function requireSignedOut({ context }: GuardArgs): Promise<void> {
   const session = await ensureSession(context.queryClient);
-  if (session !== null && !session.mfa_enrollment_required) {
+  if (session !== null && !session.password_change_required && !session.mfa_enrollment_required) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- the router's control flow
     throw redirect({ to: HOME_PATH, replace: true });
   }

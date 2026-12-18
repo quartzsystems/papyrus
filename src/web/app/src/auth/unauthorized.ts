@@ -14,6 +14,7 @@ const CREDENTIAL_ENDPOINTS = new Set([
   "/api/v1/me/mfa/totp/enroll",
   "/api/v1/me/mfa/totp/disable",
   "/api/v1/me/mfa/recovery-codes",
+  "/api/v1/me/password",
 ]);
 
 /**
@@ -24,7 +25,9 @@ const CREDENTIAL_ENDPOINTS = new Set([
  *
  * A 403 `mfa_enrollment_required` means the instance now requires two-factor
  * authentication and this user has none: the session is fetched again and the
- * login card walks them through setting it up, then returns here.
+ * login card walks them through setting it up, then returns here. A 403
+ * `password_change_required` (an administrator just reset the password) goes
+ * the same way, to choosing a new password.
  */
 export function installUnauthorizedHandler(
   queryClient: QueryClient,

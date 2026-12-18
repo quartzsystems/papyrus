@@ -26,12 +26,12 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::{Json, Path},
-    hashing,
+    hashing, routes,
     session::{ClientIp, CurrentSession},
     views::{RoleView, UserView},
 };
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateUser {
     pub email: String,
@@ -60,8 +60,69 @@ pub struct CreateUser {
     #[serde(default)]
     pub mfa_required: bool,
     /// The first password, as the password policy (`GET /password-policy`)
-    /// requires. The user can sign in with it right away.
+    /// requires. It is temporary: the user must choose their own when they
+    /// first sign in, and it stops working after seven days.
     pub password: String,
+}
+
+/// Your new sign-in password.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePassword {
+    pub current_password: String,
+    /// As the password policy (`GET /password-policy`) requires, and not the
+    /// current one.
+    pub new_password: String,
+    /// A code from the authenticator app, or a recovery code: required when
+    /// you use two-factor authentication.
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+impl std::fmt::Debug for ChangePassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangePassword").finish_non_exhaustive()
+    }
+}
+
+/// A temporary password for someone else.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResetPassword {
+    /// As the password policy requires. The user must replace it when they
+    /// sign in with it, and it stops working after seven days.
+    pub password: String,
+}
+
+impl std::fmt::Debug for ResetPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResetPassword").finish_non_exhaustive()
+    }
+}
+
+/// Checks a new password against the absolute bounds and the instance's
+/// policy, naming `field` in the problem.
+async fn check_new_password(
+    state: &AppState,
+    field: &'static str,
+    password: &str,
+) -> ApiResult<()> {
+    authn::check_password_policy(password)
+        .map_err(|e| ValidationError::new(field, e.to_string()))?;
+    db::settings::security(&state.pool)
+        .await?
+        .password_policy
+        .check(password)
+        .map_err(|e| ValidationError::new(field, e.message))?;
+    Ok(())
+}
+
+impl std::fmt::Debug for CreateUser {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreateUser")
+            .field("email", &self.email)
+            .finish_non_exhaustive()
+    }
 }
 
 fn yes() -> bool {
@@ -242,12 +303,7 @@ pub async fn create(
     authorize_grants(&current, false, body.all_organizations, &[], &organizations)?;
     authorize_group_changes(&current, &[], &groups)?;
     let new = NewUser::new(&body.email, &body.first_name, &body.last_name, role)?;
-    authn::check_password_policy(&body.password)
-        .map_err(|e| ValidationError::new("password", e.to_string()))?;
-    db::settings::security(&state.pool)
-        .await?
-        .password_policy
-        .check(&body.password)?;
+    check_new_password(&state, "password", &body.password).await?;
     let hash = hashing::hash(&state, body.password).await?;
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
@@ -260,6 +316,8 @@ pub async fn create(
     if body.mfa_required {
         db::users::set_mfa_required(&mut *tx, created.id, true).await?;
     }
+    // The creator knows it: the user replaces it at their first sign-in.
+    db::users::require_password_change(&mut *tx, created.id).await?;
     let user = db::users::get(&mut *tx, created.id).await?;
     let mut detail = role_detail(user.role);
     detail["email"] = user.email.as_str().into();
@@ -492,6 +550,160 @@ pub async fn delete(
             "user.delete",
             id,
             serde_json::json!({ "email": user.email.as_str(), "sessions_ended": sessions }),
+        ),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Change your sign-in password. Needs the current one, and a code from the
+/// authenticator app or a recovery code if you use two-factor
+/// authentication. Your other sessions end; this one stays.
+#[utoipa::path(
+    post,
+    path = "/me/password",
+    tag = "users",
+    operation_id = "changeMyPassword",
+    request_body = ChangePassword,
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = NO_CONTENT, description = "Changed; your other sessions are signed out"),
+        (status = UNAUTHORIZED, description = "The current password is wrong (invalid_credentials), or no valid session",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "The new password breaks the policy or is the current one (validation_failed), the code is missing (mfa_code_required) or wrong (mfa_invalid_code)",
+            body = Problem, content_type = "application/problem+json"),
+        (status = TOO_MANY_REQUESTS, description = "Too many wrong passwords or codes",
+            body = Problem, content_type = "application/problem+json"),
+        (status = SERVICE_UNAVAILABLE, description = "Too many password checks at once (busy)",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn change_my_password(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Json(body): Json<ChangePassword>,
+) -> ApiResult<StatusCode> {
+    let user = current.user().clone();
+    current.authorize(Action::PasswordChangeOwn, Resource::User(user.id))?;
+    check_new_password(&state, "new_password", &body.new_password).await?;
+    if body.new_password == body.current_password {
+        return Err(ValidationError::new(
+            "new_password",
+            "must be different from the current password",
+        )
+        .into());
+    }
+    let totp = db::mfa::totp(&state.pool, user.id)
+        .await?
+        .filter(db::mfa::Totp::is_confirmed);
+    let code = match (&totp, body.code.as_deref().map(str::trim)) {
+        (Some(_), None | Some("")) => {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "mfa_code_required",
+                "Enter a code from your authenticator app or a recovery code.",
+            ));
+        }
+        (_, code) => code,
+    };
+    routes::mfa::check_password(&state, ip, &user, body.current_password).await?;
+    let hash = hashing::hash(&state, body.new_password).await?;
+
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let mut detail = serde_json::json!({});
+    if let (Some(row), Some(code)) = (&totp, code) {
+        let factor = routes::mfa::reauthenticate(&state, &mut tx, user.id, row, code).await?;
+        detail["with"] = factor.method().into();
+    }
+    db::users::set_password(&mut *tx, user.id, &hash, db::users::PasswordOrigin::Own).await?;
+    let sessions = db::sessions::delete_others(&mut *tx, user.id, current.0.id).await?;
+    let challenges = db::mfa::delete_challenges_for_user(&mut *tx, user.id).await?;
+    detail["other_sessions_ended"] = sessions.into();
+    detail["challenges_ended"] = challenges.into();
+    detail["was_temporary"] = current.0.password_change_required.into();
+    db::audit::record(
+        &mut *tx,
+        &audit(&current, ip, "user.password_changed", user.id, detail),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Give a user a temporary password, for someone who forgot theirs. They must
+/// replace it when they sign in with it, it stops working after seven days,
+/// and they are signed out everywhere now. Not for your own: use
+/// `POST /me/password`.
+#[utoipa::path(
+    post,
+    path = "/users/{id}/password",
+    tag = "users",
+    operation_id = "resetUserPassword",
+    params(("id" = Uuid, Path, description = "User id")),
+    request_body = ResetPassword,
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = NO_CONTENT, description = "Set; the user is signed out everywhere"),
+        (status = FORBIDDEN, description = "Not allowed",
+            body = Problem, content_type = "application/problem+json"),
+        (status = NOT_FOUND, description = "No such user",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "It is your own account (own_account)",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "The password breaks the policy",
+            body = Problem, content_type = "application/problem+json"),
+        (status = SERVICE_UNAVAILABLE, description = "Too many password checks at once (busy)",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn reset_password(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+    Json(body): Json<ResetPassword>,
+) -> ApiResult<StatusCode> {
+    let id = UserId::from_uuid(id);
+    current.authorize(Action::UserPasswordReset, Resource::User(id))?;
+    if id == current.user().id {
+        return Err(ApiError::conflict(
+            "own_account",
+            "To change your own password, use your account menu.",
+        ));
+    }
+    // Before the hashing; checked again under the row lock below.
+    let target = db::users::get(&state.pool, id).await?;
+    if !target.is_active() {
+        return Err(ApiError::not_found("The resource does not exist."));
+    }
+    if target.role.is_admin() {
+        current.authorize(Action::AdministratorManage, Resource::Instance)?;
+    }
+    check_new_password(&state, "password", &body.password).await?;
+    let hash = hashing::hash(&state, body.password).await?;
+
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let user = db::users::get_active_for_update(&mut *tx, id).await?;
+    if user.role.is_admin() {
+        current.authorize(Action::AdministratorManage, Resource::Instance)?;
+    }
+    db::users::set_password(&mut *tx, id, &hash, db::users::PasswordOrigin::Temporary).await?;
+    let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
+    let challenges = db::mfa::delete_challenges_for_user(&mut *tx, id).await?;
+    db::audit::record(
+        &mut *tx,
+        &audit(
+            &current,
+            ip,
+            "user.password_reset",
+            id,
+            serde_json::json!({
+                "email": user.email.as_str(),
+                "sessions_ended": sessions,
+                "challenges_ended": challenges,
+            }),
         ),
     )
     .await?;

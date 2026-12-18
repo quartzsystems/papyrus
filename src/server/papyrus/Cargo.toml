@@ -38,6 +38,7 @@ zeroize = "1.9.2"
 [dev-dependencies]
 http-body-util = "0.1.5"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid"] }
+time = "0.3.55"
 tower = { version = "0.5.3", features = ["util"] }
 uuid = "1.29.3"
 

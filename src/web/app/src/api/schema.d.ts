@@ -284,6 +284,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change your sign-in password. Needs the current one, and a code from the
+         *     authenticator app or a recovery code if you use two-factor
+         *     authentication. Your other sessions end; this one stays.
+         */
+        post: operations["changeMyPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization-statuses": {
         parameters: {
             query?: never;
@@ -861,6 +882,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a user a temporary password, for someone who forgot theirs. They must
+         *     replace it when they sign in with it, it stops working after seven days,
+         *     and they are signed out everywhere now. Not for your own: use
+         *     `POST /me/password`.
+         */
+        post: operations["resetUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -894,6 +937,20 @@ export interface components {
              * @description Active users with the role.
              */
             user_count: number;
+        };
+        /** @description Your new sign-in password. */
+        ChangePassword: {
+            /**
+             * @description A code from the authenticator app, or a recovery code: required when
+             *     you use two-factor authentication.
+             */
+            code?: string | null;
+            current_password: string;
+            /**
+             * @description As the password policy (`GET /password-policy`) requires, and not the
+             *     current one.
+             */
+            new_password: string;
         };
         /** @description A code from the authenticator app being set up. */
         ConfirmRequest: {
@@ -959,7 +1016,8 @@ export interface components {
             organization_ids?: string[];
             /**
              * @description The first password, as the password policy (`GET /password-policy`)
-             *     requires. The user can sign in with it right away.
+             *     requires. It is temporary: the user must choose their own when they
+             *     first sign in, and it stops working after seven days.
              */
             password: string;
             /** @description Only administrators can make administrators. */
@@ -1325,6 +1383,14 @@ export interface components {
         RecoveryCodes: {
             recovery_codes: string[];
         };
+        /** @description A temporary password for someone else. */
+        ResetPassword: {
+            /**
+             * @description As the password policy requires. The user must replace it when they
+             *     sign in with it, and it stops working after seven days.
+             */
+            password: string;
+        };
         /** @description A stored password's value. */
         RevealedPassword: {
             password: string;
@@ -1378,6 +1444,13 @@ export interface components {
              *     and signing out work; everything else is `403 mfa_enrollment_required`.
              */
             mfa_enrollment_required: boolean;
+            /**
+             * @description The password was set by someone else. Until the user chooses their
+             *     own at `POST /me/password`, only `GET /me`, `GET /password-policy`,
+             *     that change and signing out work; everything else is
+             *     `403 password_change_required`. It comes before MFA enrollment.
+             */
+            password_change_required: boolean;
             /** @description What the user may do: their role's permissions. */
             permissions: components["schemas"]["PermissionView"][];
             user: components["schemas"]["UserView"];
@@ -2266,6 +2339,64 @@ export interface operations {
             };
             /** @description Too many wrong passwords */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeMyPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePassword"];
+            };
+        };
+        responses: {
+            /** @description Changed; your other sessions are signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The current password is wrong (invalid_credentials), or no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The new password breaks the policy or is the current one (validation_failed), the code is missing (mfa_code_required) or wrong (mfa_invalid_code) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong passwords or codes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many password checks at once (busy) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4191,6 +4322,76 @@ export interface operations {
             };
             /** @description It is your own account (own_account) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPassword"];
+            };
+        };
+        responses: {
+            /** @description Set; the user is signed out everywhere */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It is your own account (own_account) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The password breaks the policy */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many password checks at once (busy) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

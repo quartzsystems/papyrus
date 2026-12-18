@@ -23,10 +23,11 @@ import { requireSignedOut } from "../auth/guards";
 import { loginMessage, useLogin } from "../auth/login";
 import { useSignOut } from "../auth/logout";
 import { safeRedirect } from "../auth/redirect";
-import { refetchSession, sessionQueryOptions } from "../auth/session";
+import { refetchSession, sessionQueryOptions, type SessionInfo } from "../auth/session";
 import { Logo } from "../components/Logo";
 import { SignedOutCard } from "../components/SignedOutCard";
 import { usePageTitle } from "../components/usePageTitle";
+import { ChangePasswordStep } from "../login/ChangePasswordStep";
 import { CodeStep } from "../login/CodeStep";
 import { EnrollStep } from "../login/EnrollStep";
 import { RecoveryCodesStep } from "../login/RecoveryCodesStep";
@@ -48,6 +49,8 @@ type Step =
   | { kind: "password"; notice?: string }
   /** The password was right; a code from the app comes next. */
   | { kind: "code"; email: string }
+  /** Signed in with a password someone else set: the user chooses their own. */
+  | { kind: "change_password"; password: string | null }
   /** Signed in, but the instance requires an authenticator first. */
   | { kind: "enroll"; password: string | null }
   | { kind: "recovery_codes"; codes: string[] };
@@ -59,15 +62,25 @@ function LoginPage() {
   const queryClient = useQueryClient();
   const signOut = useSignOut();
   const [continuing, setContinuing] = useState(false);
-  // A session that must still set up two-factor authentication starts there.
-  const [step, setStep] = useState<Step>(() =>
-    queryClient.getQueryData(sessionQueryOptions.queryKey)?.mfa_enrollment_required === true
-      ? { kind: "enroll", password: null }
-      : { kind: "password" },
-  );
+  // A session that must still choose a password, or set up two-factor
+  // authentication, starts there.
+  const [step, setStep] = useState<Step>(() => {
+    const session = queryClient.getQueryData(sessionQueryOptions.queryKey);
+    if (session?.password_change_required === true) return { kind: "change_password", password: null };
+    if (session?.mfa_enrollment_required === true) return { kind: "enroll", password: null };
+    return { kind: "password" };
+  });
 
   const enter = () => {
     void navigate({ href: safeRedirect(search.redirect), replace: true });
+  };
+
+  const backToPassword = () => {
+    signOut.mutate(undefined, {
+      onSettled: () => {
+        setStep({ kind: "password" });
+      },
+    });
   };
 
   let body;
@@ -76,8 +89,9 @@ function LoginPage() {
       body = (
         <PasswordStep
           notice={step.notice}
-          onSignedIn={(enrollmentRequired, password) => {
-            if (enrollmentRequired) setStep({ kind: "enroll", password });
+          onSignedIn={(session, password) => {
+            if (session.password_change_required) setStep({ kind: "change_password", password });
+            else if (session.mfa_enrollment_required) setStep({ kind: "enroll", password });
             else enter();
           }}
           onMfaRequired={(email) => {
@@ -97,6 +111,20 @@ function LoginPage() {
         />
       );
       break;
+    case "change_password":
+      body = (
+        <ChangePasswordStep
+          password={step.password}
+          onChanged={(password) => {
+            // The hook read the session again; enrollment may come next.
+            const session = queryClient.getQueryData(sessionQueryOptions.queryKey);
+            if (session?.mfa_enrollment_required === true) setStep({ kind: "enroll", password });
+            else enter();
+          }}
+          onSignOut={backToPassword}
+        />
+      );
+      break;
     case "enroll":
       body = (
         <EnrollStep
@@ -104,13 +132,7 @@ function LoginPage() {
           onEnabled={(codes) => {
             setStep({ kind: "recovery_codes", codes });
           }}
-          onSignOut={() => {
-            signOut.mutate(undefined, {
-              onSettled: () => {
-                setStep({ kind: "password" });
-              },
-            });
-          }}
+          onSignOut={backToPassword}
         />
       );
       break;
@@ -130,7 +152,9 @@ function LoginPage() {
   }
 
   return (
-    <SignedOutCard wide={step.kind === "enroll" || step.kind === "recovery_codes"}>
+    <SignedOutCard
+      wide={step.kind === "enroll" || step.kind === "recovery_codes" || step.kind === "change_password"}
+    >
       <Stack gap="md">
         <Title order={1}>
           <Center>
@@ -151,8 +175,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+$/;
 interface PasswordStepProps {
   /** Why the user is back here, such as a sign-in that timed out. */
   notice?: string;
-  /** Signed in; `password` is kept only to set up an authenticator next. */
-  onSignedIn: (enrollmentRequired: boolean, password: string) => void;
+  /** Signed in; `password` is kept only for the step after (a new password, or an authenticator). */
+  onSignedIn: (session: SessionInfo, password: string) => void;
   onMfaRequired: (email: string) => void;
 }
 
@@ -185,7 +209,7 @@ function PasswordStep({ notice, onSignedIn, onMfaRequired }: PasswordStepProps) 
       {
         onSuccess: (result) => {
           if (result.kind === "mfa_required") onMfaRequired(email);
-          else onSignedIn(result.session.mfa_enrollment_required, values.password);
+          else onSignedIn(result.session, values.password);
         },
         onError: () => {
           form.setFieldValue("password", "");

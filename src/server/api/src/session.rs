@@ -47,6 +47,22 @@ fn allowed_before_enrollment(method: &Method, path: &str) -> bool {
         .any(|(m, p)| method.as_str() == *m && path == *p)
 }
 
+/// What a session may still reach while its user's password is temporary:
+/// their own session, the password change (with the policy it must meet) and
+/// signing out.
+pub const PASSWORD_CHANGE_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/api/v1/me"),
+    ("POST", "/api/v1/me/password"),
+    ("GET", "/api/v1/password-policy"),
+    ("POST", "/api/v1/auth/logout"),
+];
+
+fn allowed_before_password_change(method: &Method, path: &str) -> bool {
+    PASSWORD_CHANGE_ROUTES
+        .iter()
+        .any(|(m, p)| method.as_str() == *m && path == *p)
+}
+
 /// The authenticated session of the current request, put in place by
 /// [`require_session`].
 #[derive(Debug, Clone)]
@@ -200,7 +216,18 @@ pub async fn require_session(
         }
     }
 
-    if session.mfa_enrollment_required()
+    // First a password of their own, then (if required) a second factor: the
+    // enrollment gate applies only once the password is theirs, so the
+    // password change and its policy are not refused for lack of MFA.
+    if session.password_change_required {
+        if !allowed_before_password_change(req.method(), req.uri().path()) {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "password_change_required",
+                "Choose a new password to continue.",
+            ));
+        }
+    } else if session.mfa_enrollment_required()
         && !allowed_before_enrollment(req.method(), req.uri().path())
     {
         return Err(ApiError::new(
@@ -303,6 +330,27 @@ mod tests {
         assert!(!allowed_before_enrollment(
             &Method::POST,
             "/api/v1/me/mfa/totp/disable"
+        ));
+    }
+
+    #[test]
+    fn only_the_password_change_before_a_new_password() {
+        assert!(allowed_before_password_change(&Method::GET, "/api/v1/me"));
+        assert!(allowed_before_password_change(
+            &Method::POST,
+            "/api/v1/me/password"
+        ));
+        assert!(allowed_before_password_change(
+            &Method::POST,
+            "/api/v1/auth/logout"
+        ));
+        assert!(!allowed_before_password_change(
+            &Method::POST,
+            "/api/v1/me/mfa/totp/enroll"
+        ));
+        assert!(!allowed_before_password_change(
+            &Method::GET,
+            "/api/v1/organizations"
         ));
     }
 

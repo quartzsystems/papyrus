@@ -65,7 +65,8 @@ const enrollmentRequired: Middleware = {
       .clone()
       .json()
       .catch(() => null)) as { code?: string } | null;
-    if (problem?.code === "mfa_enrollment_required") enrollmentRequiredHandler();
+    if (problem?.code === "mfa_enrollment_required" || problem?.code === "password_change_required")
+      enrollmentRequiredHandler();
     return undefined;
   },
 };

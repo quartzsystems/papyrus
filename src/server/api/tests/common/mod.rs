@@ -157,6 +157,9 @@ impl TestApp {
     }
 }
 
+/// The password [`TestApp::first_login`] chooses.
+pub const OWN_PASSWORD: &str = "a password of my own choosing";
+
 /// A signed-in client: the session cookie and its CSRF token.
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -207,6 +210,29 @@ impl TestApp {
         let cookie = set_cookie.split(';').next().unwrap().to_owned();
         let csrf = res.json()["csrf_token"].as_str().unwrap().to_owned();
         Session { cookie, csrf }
+    }
+
+    /// The first sign-in of a user someone else created: with the temporary
+    /// password, then choosing [`OWN_PASSWORD`], as the web app makes them.
+    /// The session it returns stays signed in.
+    pub async fn first_login(&self, email: &str, temporary: &str) -> Session {
+        let res = self.try_login(email, temporary).await;
+        assert_eq!(res.status, StatusCode::OK, "login failed: {}", res.json());
+        assert_eq!(res.json()["password_change_required"], true);
+        let session = self.login(email, temporary).await;
+        let res = self
+            .send(
+                Method::POST,
+                "/api/v1/me/password",
+                Some(serde_json::json!({
+                    "current_password": temporary,
+                    "new_password": OWN_PASSWORD,
+                })),
+                &session,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.json());
+        session
     }
 
     /// A request as a signed-in client, with cookie and CSRF header.

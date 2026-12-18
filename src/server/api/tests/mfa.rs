@@ -977,3 +977,36 @@ async fn administrators_require_it_of_one_user(pool: PgPool) {
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
     assert_eq!(res.json()["mfa_required"], true);
 }
+
+/// With two-factor authentication on, changing the password needs a code as
+/// well as the current password.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn changing_the_password_needs_a_code_with_mfa(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let user = app
+        .create_user("m@example.com", PW, model::Role::ReadOnly)
+        .await;
+    let s = app.login("m@example.com", PW).await;
+    let on = enable(&app, &s, &user).await;
+    let change = |body: Value| app.send(Method::POST, "/api/v1/me/password", Some(body), &s);
+    let new = "another long password";
+
+    let res = change(json!({ "current_password": PW, "new_password": new })).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.json()["code"], "mfa_code_required");
+    let res = change(json!({ "current_password": PW, "new_password": new,
+        "code": wrong_code(&on.secret) }))
+    .await;
+    assert_eq!(res.json()["code"], "mfa_invalid_code");
+    let res = change(json!({ "current_password": PW, "new_password": new,
+        "code": on.recovery_codes[0] }))
+    .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.json());
+    let detail: Value =
+        sqlx::query_scalar("select detail from audit_log where action = 'user.password_changed'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(detail["with"], "recovery_code");
+    assert!(!detail.to_string().contains(new));
+}

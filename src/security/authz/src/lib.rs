@@ -89,6 +89,10 @@ pub enum Action {
     MfaManage,
     /// Turn off someone else's second factor, for a user who lost theirs.
     UserMfaReset,
+    /// Change one's own sign-in password.
+    PasswordChangeOwn,
+    /// Give someone else a temporary sign-in password.
+    UserPasswordReset,
     /// Read the instance settings.
     SettingsRead,
     /// Change the instance settings.
@@ -176,6 +180,10 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (OrganizationFavorite, Resource::Organization(org)) => actor.in_organization(org),
         (MfaRead | MfaManage, Resource::User(user)) => user == actor.user_id,
         (UserMfaReset, Resource::User(_)) => actor.can(P::UsersManage),
+        (PasswordChangeOwn, Resource::User(user)) => user == actor.user_id,
+        // The handler refuses one's own (409): that is a change, with the
+        // current password.
+        (UserPasswordReset, Resource::User(_)) => actor.can(P::UsersManage),
         (SettingsRead | SettingsUpdate, Resource::Instance) => actor.can(P::SettingsManage),
         (PasswordPolicyRead, Resource::Instance) => true,
         (PasswordRead | PasswordReveal, Resource::Organization(org)) => actor.in_organization(org),
@@ -557,6 +565,29 @@ mod tests {
         assert!(!ok(&c, Action::SettingsRead, Resource::Instance));
         assert!(!ok(&c, Action::MfaRead, Resource::Instance));
         assert!(!ok(&c, Action::SettingsUpdate, other));
+    }
+
+    #[test]
+    fn passwords_are_changed_by_their_owner_and_reset_by_user_managers() {
+        for role in [
+            Role::Admin,
+            Role::Manager,
+            Role::Editor,
+            Role::Creator,
+            Role::ReadOnly,
+        ] {
+            let a = all(role);
+            let a = actor(role, &a);
+            let own = Resource::User(a.user_id);
+            let other = Resource::User(UserId::new());
+            assert!(ok(&a, Action::PasswordChangeOwn, own), "{role:?}");
+            assert!(!ok(&a, Action::PasswordChangeOwn, other), "{role:?}");
+            assert_eq!(
+                ok(&a, Action::UserPasswordReset, other),
+                matches!(role, Role::Admin | Role::Manager),
+                "{role:?}"
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set password_change_required = true,\n                  password_expires_at = now() + make_interval(days => $2)\n           where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "79e9cb0aed0200e43a4bbec46c9a070c50aa76fb22d95bf6caa83a69735c5e0f"
+}

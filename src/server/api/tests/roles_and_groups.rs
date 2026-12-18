@@ -129,7 +129,8 @@ async fn roles_list_built_in_and_custom_ones(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
     assert_eq!(res.json()["custom_role_id"], json!(role_id));
-    let h = app.login("h@example.com", PW).await;
+    // Created through the API: a temporary password, replaced at once.
+    let h = app.first_login("h@example.com", PW).await;
     let me = app.send(Method::GET, "/api/v1/me", None, &h).await.json();
     assert_eq!(
         me["permissions"],
