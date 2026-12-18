@@ -17,13 +17,15 @@ That is all. On that push `release.yml`:
    non-empty `## X.Y.Z` section, it stops there and the run is green. This is what
    happens on every ordinary push.
 2. **ci** runs `ci.yml` as a reusable workflow: `just check`, the static musl build,
-   `ci/package.sh`, and the install/update test on Debian 12, Ubuntu 24.04 and
-   AlmaLinux 8 and 9.
+   `ci/package.sh`, and the install, update and uninstall test on Debian 12,
+   Ubuntu 24.04 and AlmaLinux 8 and 9.
 3. **publish** (the only job with `contents: write`) checks `SHA256SUMS`, then
    creates the release through the API. The API also creates the lightweight tag
    `vX.Y.Z` on the commit that was built. Notes come from `ci/version.sh notes`. The
-   assets are the `.deb`, the `.rpm`, `SHA256SUMS` and `install.sh`. The release is
-   marked latest, so `releases/latest/download/install.sh` serves it.
+   assets are the `.deb`, the `.rpm`, `install.sh`, `uninstall.sh` and `SHA256SUMS`
+   (which covers the other four). The release is marked latest, so
+   `releases/latest/download/install.sh` and `uninstall.sh` serve it. See
+   `docs/INSTALL.md` for what the two scripts do.
 
 CI makes no commits and uses no personal identity. A `concurrency` group keeps two
 release runs from racing.

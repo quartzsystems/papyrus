@@ -39,7 +39,7 @@ check-version:
     ci/version.sh check
 
 shellcheck:
-    shellcheck install.sh ci/*.sh
+    shellcheck install.sh uninstall.sh ci/*.sh
     shellcheck -s sh src/packaging/scripts/package-hooks.sh src/packaging/scripts/deb/* src/packaging/scripts/rpm/*.sh
 
 # Start the development PostgreSQL.

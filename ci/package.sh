@@ -13,7 +13,8 @@
 #   papyrus_<version>_amd64.deb
 #   papyrus-<version>-1.x86_64.rpm
 #   install.sh
-#   SHA256SUMS
+#   uninstall.sh
+#   SHA256SUMS      checksums of all of the above
 #
 # The version comes from ci/version.sh. --version is for the install/update
 # test only: it rebuilds this commit as if VERSION said X.Y.Z.
@@ -71,20 +72,24 @@ main() {
   mkdir -p "$out"
   local deb="papyrus_${version}_amd64.deb"
   local rpm="papyrus-${version}-1.x86_64.rpm"
-  rm -f "$out/$deb" "$out/$rpm" "$out/SHA256SUMS"
+  rm -f "$out/$deb" "$out/$rpm" "$out/install.sh" "$out/uninstall.sh" "$out/SHA256SUMS"
 
   cargo deb -p papyrus --no-build --no-strip --target "$TARGET" \
     --deb-version "$version" --output "$out/$deb"
   cargo generate-rpm -p src/server/papyrus --target "$TARGET" \
     --set-metadata "version = \"$version\"" --output "$out/$rpm"
 
-  if [ -f install.sh ]; then
-    cp install.sh "$out/install.sh"
-  fi
-  (cd "$out" && sha256sum "$deb" "$rpm" > SHA256SUMS)
+  local script
+  for script in install.sh uninstall.sh; do
+    [ -f "$script" ] || die "$script not found"
+    cp "$script" "$out/$script"
+  done
+  (cd "$out" && sha256sum "$deb" "$rpm" install.sh uninstall.sh > SHA256SUMS)
 
   echo "packaged $version into $out/:"
   ls -l "$out"
+  echo "release assets (SHA256SUMS):"
+  cat "$out/SHA256SUMS"
 }
 
 main "$@"

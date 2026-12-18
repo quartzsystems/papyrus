@@ -3,7 +3,8 @@
 # licensed under the terms of the MIT license which can be found in the
 # root directory of this project.
 
-# Install and update test for install.sh and the packages, in a container.
+# Install, update and uninstall test for install.sh, uninstall.sh and the
+# packages, in a container.
 #
 #   ci/install-test.sh IMAGE [DIST] [DIST_NEXT]
 #
@@ -11,7 +12,8 @@
 # (default dist-next/) the same commit packaged as a higher version
 # (ci/package.sh --out dist-next --version X.Y.Z). Both are served from a
 # local HTTP server through PAPYRUS_RELEASE_BASE. systemd does not run in the
-# container, so starting the service is not checked here.
+# container, so starting the service is not checked here. The uninstall cases
+# run a PostgreSQL server inside the container.
 
 set -euo pipefail
 
@@ -19,6 +21,65 @@ say() { printf '\n=== %s\n' "$*"; }
 fail() {
   printf 'install-test: FAIL: %s\n' "$*" >&2
   exit 1
+}
+
+# Fails if the package or its files are still installed.
+expect_software_gone() {
+  [ ! -e /usr/bin/papyrus ] || fail "$1: /usr/bin/papyrus still exists"
+  [ ! -e /usr/lib/systemd/system/papyrus.service ] || fail "$1: the unit still exists"
+  if command -v dpkg-query >/dev/null; then
+    [ "$(dpkg-query -W -f='${db:Status-Status}' papyrus 2>/dev/null || true)" != installed ] ||
+      fail "$1: the deb is still installed"
+  else
+    ! rpm -q papyrus >/dev/null 2>&1 || fail "$1: the rpm is still installed"
+  fi
+}
+
+# Fails unless the package, /etc/papyrus, /var/lib/papyrus and the user are gone.
+expect_everything_gone() {
+  expect_software_gone "$1"
+  [ ! -e /etc/papyrus ] || fail "$1: /etc/papyrus still exists"
+  [ ! -e /var/lib/papyrus ] || fail "$1: /var/lib/papyrus still exists"
+  ! getent passwd papyrus >/dev/null || fail "$1: user papyrus still exists"
+  ! getent group papyrus >/dev/null || fail "$1: group papyrus still exists"
+}
+
+# Points /etc/papyrus/config.toml at database URL $1.
+set_database_url() {
+  sed -i '/^database_url = /d' /etc/papyrus/config.toml
+  # Top-level keys must come before the first [table].
+  sed -i "0,/^\[/s||database_url = \"$1\"\n[|" /etc/papyrus/config.toml
+  grep -q "^database_url = \"$1\"$" /etc/papyrus/config.toml || fail "could not set database_url"
+}
+
+# Installs and starts PostgreSQL 15 or newer, without systemd.
+PG_PORT=5432
+start_postgres() {
+  if command -v apt-get >/dev/null; then
+    apt-get install -y -qq postgresql >/dev/null
+    local version
+    version="$(ls /etc/postgresql)"
+    pg_ctlcluster "$version" main start
+  else
+    dnf module reset -y -q postgresql >/dev/null 2>&1 || true
+    dnf module enable -y -q postgresql:15 >/dev/null
+    dnf install -y -q postgresql-server >/dev/null
+    install -d -o postgres -g postgres /run/postgresql
+    if [ ! -f /var/lib/pgsql/data/PG_VERSION ]; then
+      runuser -u postgres -- initdb -D /var/lib/pgsql/data --auth-local=peer --auth-host=scram-sha-256 >/dev/null
+    fi
+    runuser -u postgres -- pg_ctl -D /var/lib/pgsql/data -l /tmp/postgres.log -w start >/dev/null
+  fi
+  psql_super -c 'select version()' | head -1
+}
+
+# psql as the postgres superuser over the local socket.
+psql_super() {
+  (cd / && runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -At -p "$PG_PORT" -d postgres "$@")
+}
+
+database_exists() {
+  [ "$(psql_super -c "select count(*) from pg_database where datname = '$1'")" = 1 ]
 }
 
 # Fails unless the installed binary reports version $1.
@@ -64,7 +125,7 @@ inside() {
     apt-get update -qq
     apt-get install -y -qq curl ca-certificates python3 systemd >/dev/null
   else
-    dnf install -y -q python3 systemd >/dev/null
+    dnf install -y -q python3 systemd util-linux >/dev/null
   fi
 
   local v1 v2 rel=/srv/release
@@ -140,7 +201,103 @@ inside() {
   fi
   expect_version "$v2" "version changed after the refused downgrade"
 
-  say "PASS on $PRETTY_NAME: install $v1, no-op re-run, update to $v2 with config, key and state kept"
+  uninstall_tests "$base" "$v2"
+
+  say "PASS on $PRETTY_NAME: install $v1, no-op re-run, update to $v2 with config, key and state kept, every uninstall case"
+}
+
+uninstall_tests() {
+  local base="$1" v2="$2" out config_sum key_sum marker_sum
+  config_sum="$(sha256sum /etc/papyrus/config.toml)"
+  key_sum="$(sha256sum /etc/papyrus/master.key)"
+  marker_sum="$(sha256sum /var/lib/papyrus/install-test-marker)"
+
+  say "uninstall rejects unknown and misplaced flags"
+  if bash /repo/uninstall.sh --purge </dev/null; then fail "an unknown flag was accepted"; fi
+  if bash /repo/uninstall.sh --skip-database </dev/null; then fail "--skip-database without --delete-data was accepted"; fi
+  expect_version "$v2" "a rejected flag changed something"
+
+  say "default uninstall keeps config, key, state and user"
+  out="$(bash /repo/uninstall.sh </dev/null)"
+  echo "$out"
+  expect_software_gone "default uninstall"
+  [ "$(sha256sum /etc/papyrus/config.toml)" = "$config_sum" ] || fail "config.toml changed or lost on uninstall"
+  [ "$(sha256sum /etc/papyrus/master.key)" = "$key_sum" ] || fail "master.key changed or lost on uninstall"
+  [ "$(sha256sum /var/lib/papyrus/install-test-marker)" = "$marker_sum" ] || fail "state marker lost on uninstall"
+  id papyrus >/dev/null || fail "user papyrus removed by the default uninstall"
+  grep -q "/etc/papyrus/master.key" <<<"$out" || fail "the kept files were not listed"
+
+  say "uninstall when the package is already gone"
+  out="$(bash /repo/uninstall.sh </dev/null)"
+  echo "$out"
+  grep -q "not installed" <<<"$out" || fail "did not say it is not installed"
+
+  say "reinstall brings everything back"
+  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh
+  expect_version "$v2" "reinstall"
+  [ "$(sha256sum /etc/papyrus/master.key)" = "$key_sum" ] || fail "master.key changed on reinstall"
+  [ "$(sha256sum /etc/papyrus/config.toml)" = "$config_sum" ] || fail "config.toml changed on reinstall"
+  [ "$(sha256sum /var/lib/papyrus/install-test-marker)" = "$marker_sum" ] || fail "state marker changed on reinstall"
+
+  say "--delete-data without a terminal and without --yes refuses"
+  set_database_url "postgres://papyrus:secret@127.0.0.1:1/papyrus"
+  if setsid bash /repo/uninstall.sh --delete-data </dev/null; then
+    fail "--delete-data deleted without confirmation"
+  fi
+  expect_version "$v2" "a refused --delete-data removed the package"
+  [ "$(sha256sum /etc/papyrus/master.key)" = "$key_sum" ] || fail "a refused --delete-data touched master.key"
+
+  say "--delete-data with the database unreachable stops with nothing removed"
+  if out="$(bash /repo/uninstall.sh --delete-data --yes </dev/null 2>&1)"; then
+    echo "$out"
+    fail "--delete-data went ahead without reaching the database"
+  fi
+  echo "$out"
+  grep -q "cannot reach" <<<"$out" || fail "the failure did not say the database is unreachable"
+  ! grep -q secret <<<"$out" || fail "the database password was printed"
+  expect_version "$v2" "an unreachable database still removed the package"
+  [ "$(sha256sum /etc/papyrus/master.key)" = "$key_sum" ] || fail "master.key touched"
+  [ -f /var/lib/papyrus/install-test-marker ] || fail "state touched"
+  id papyrus >/dev/null || fail "user touched"
+
+  say "--skip-database deletes the local files and leaves the database"
+  out="$(bash /repo/uninstall.sh --delete-data --yes --skip-database </dev/null)"
+  echo "$out"
+  expect_everything_gone "--skip-database"
+  grep -q "NOT touched" <<<"$out" || fail "did not report the database as untouched"
+
+  say "uninstall when nothing is installed"
+  bash /repo/uninstall.sh </dev/null || fail "uninstall with nothing installed failed"
+  bash /repo/uninstall.sh --delete-data --yes </dev/null || fail "--delete-data with nothing installed failed"
+
+  say "--delete-data drops a database the configured role owns"
+  start_postgres
+  psql_super -c "create role papyrus login password 'pw-owner'"
+  psql_super -c "create database papyrus owner papyrus"
+  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh >/dev/null
+  set_database_url "postgres://papyrus:pw-owner@127.0.0.1:$PG_PORT/papyrus"
+  papyrus migrate
+  [ "$(psql_super -d papyrus -c "select count(*) from information_schema.tables where table_name = 'organizations'")" = 1 ] ||
+    fail "the database was not migrated"
+  out="$(bash /repo/uninstall.sh --delete-data --yes </dev/null)"
+  echo "$out"
+  expect_everything_gone "--delete-data"
+  ! database_exists papyrus || fail "database papyrus still exists"
+  [ "$(psql_super -c "select count(*) from pg_roles where rolname = 'papyrus'")" = 1 ] ||
+    fail "the PostgreSQL role was dropped"
+  ! grep -q pw-owner <<<"$out" || fail "the database password was printed"
+
+  say "--delete-data drops a database the role does not own, as the local superuser"
+  psql_super -c "create database papyrus"
+  psql_super -d papyrus -c "grant all on database papyrus to papyrus" -c "alter schema public owner to papyrus"
+  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh >/dev/null
+  set_database_url "postgres://papyrus:pw-owner@127.0.0.1:$PG_PORT/papyrus"
+  papyrus migrate
+  out="$(bash /repo/uninstall.sh --delete-data --yes </dev/null)"
+  echo "$out"
+  expect_everything_gone "--delete-data (not owner)"
+  ! database_exists papyrus || fail "database papyrus still exists"
+  grep -q "local postgres superuser" <<<"$out" || fail "the superuser path was not reported"
 }
 
 main() {

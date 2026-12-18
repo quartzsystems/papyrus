@@ -86,7 +86,7 @@ jobs:
         working-directory: dist
         run: |
           sha256sum --check --strict SHA256SUMS
-          ls "papyrus_${VERSION}_amd64.deb" "papyrus-${VERSION}-1.x86_64.rpm" install.sh
+          ls "papyrus_${VERSION}_amd64.deb" "papyrus-${VERSION}-1.x86_64.rpm" install.sh uninstall.sh
       - name: Create the tag and the release
         run: |
           ci/version.sh notes > "$RUNNER_TEMP/notes.md"
@@ -96,4 +96,4 @@ jobs:
             --title "Papyrus $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest \
-            dist/*.deb dist/*.rpm dist/SHA256SUMS dist/install.sh
+            dist/*.deb dist/*.rpm dist/SHA256SUMS dist/install.sh dist/uninstall.sh
