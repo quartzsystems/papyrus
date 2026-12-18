@@ -4,7 +4,10 @@
 
 //! Extractors whose rejections are problem+json instead of axum's plain text.
 
-use axum::extract::{FromRequest, rejection::JsonRejection};
+use axum::extract::{
+    FromRequest, FromRequestParts,
+    rejection::{JsonRejection, PathRejection, QueryRejection},
+};
 
 use crate::error::ApiError;
 
@@ -24,5 +27,27 @@ impl From<JsonRejection> for ApiError {
             JsonRejection::JsonDataError(e) => ApiError::validation(e.body_text()),
             other => ApiError::bad_request(other.body_text()),
         }
+    }
+}
+
+/// `axum::extract::Path`, rejecting with a problem document.
+#[derive(Debug, FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(ApiError))]
+pub struct Path<T>(pub T);
+
+impl From<PathRejection> for ApiError {
+    fn from(r: PathRejection) -> Self {
+        ApiError::not_found(r.body_text())
+    }
+}
+
+/// `axum::extract::Query`, rejecting with a problem document.
+#[derive(Debug, FromRequestParts)]
+#[from_request(via(axum::extract::Query), rejection(ApiError))]
+pub struct Query<T>(pub T);
+
+impl From<QueryRejection> for ApiError {
+    fn from(r: QueryRejection) -> Self {
+        ApiError::bad_request(r.body_text())
     }
 }

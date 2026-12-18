@@ -54,6 +54,7 @@ impl AppState {
     tags(
         (name = "system", description = "Liveness, readiness and version"),
         (name = "auth", description = "Sessions"),
+        (name = "organizations", description = "Client organizations"),
     )
 )]
 struct ApiDoc;
@@ -93,6 +94,15 @@ fn protected() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(routes::auth::logout))
         .routes(routes!(routes::auth::me))
+        .routes(routes!(
+            routes::organizations::list,
+            routes::organizations::create
+        ))
+        .routes(routes!(
+            routes::organizations::get,
+            routes::organizations::update
+        ))
+        .routes(routes!(routes::organizations::archive))
 }
 
 struct Parts {

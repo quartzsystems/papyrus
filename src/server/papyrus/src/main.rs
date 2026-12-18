@@ -6,6 +6,7 @@
 
 mod admin;
 mod config;
+mod keys;
 mod serve;
 mod telemetry;
 

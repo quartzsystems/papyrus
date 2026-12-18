@@ -30,3 +30,5 @@ toml = "1.2.3"
 tower-http = { version = "0.7.1", features = ["trace", "compression-gzip", "compression-br"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+vault = { path = "../../security/vault" }
+zeroize = "1.9.2"

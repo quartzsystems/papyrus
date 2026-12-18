@@ -12,6 +12,10 @@ use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 use crate::config::Config;
 
 pub async fn run(config: Config) -> Result<()> {
+    // Loaded and validated now so a missing or broken key stops startup. Secrets
+    // (milestone M2) will be sealed with data keys wrapped by this key.
+    let _master_key = crate::keys::load_master_key(&config.master_key_file)?;
+
     let pool = db::connect(config.database_url()?)
         .await
         .context("connecting to the database")?;

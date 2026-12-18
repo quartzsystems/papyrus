@@ -31,3 +31,10 @@ todo = "deny"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Password hashing is slow unoptimized; keep debug builds and tests usable.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

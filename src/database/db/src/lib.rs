@@ -12,6 +12,7 @@
 pub mod audit;
 mod error;
 pub mod migrate;
+pub mod organizations;
 pub mod sessions;
 pub mod users;
 

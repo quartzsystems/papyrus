@@ -32,6 +32,23 @@ impl CurrentSession {
     pub fn user(&self) -> &model::User {
         &self.0.user
     }
+
+    /// The actor for authorization decisions.
+    pub fn actor(&self) -> authz::Actor {
+        authz::Actor {
+            user_id: self.0.user.id,
+            role: self.0.user.role,
+        }
+    }
+
+    /// Checks `action` on `resource` for this session's user.
+    pub fn authorize(
+        &self,
+        action: authz::Action,
+        resource: authz::Resource,
+    ) -> Result<(), ApiError> {
+        Ok(authz::authorize(&self.actor(), action, resource)?)
+    }
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for CurrentSession {

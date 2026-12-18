@@ -130,6 +130,18 @@ impl From<db::Error> for ApiError {
     }
 }
 
+impl From<authz::Denied> for ApiError {
+    fn from(_: authz::Denied) -> Self {
+        Self::forbidden()
+    }
+}
+
+impl From<model::ValidationError> for ApiError {
+    fn from(e: model::ValidationError) -> Self {
+        Self::validation(e.to_string())
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let problem = Problem {

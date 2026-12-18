@@ -13,3 +13,5 @@ publish = false
 workspace = true
 
 [dependencies]
+model = { path = "../../core/model" }
+thiserror = "2.0.21"

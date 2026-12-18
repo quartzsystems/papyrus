@@ -183,6 +183,12 @@ pub async fn logout(
     ClientIp(ip): ClientIp,
     current: CurrentSession,
 ) -> ApiResult<impl IntoResponse> {
+    current.authorize(
+        authz::Action::SessionEnd,
+        authz::Resource::Session {
+            owner: current.user().id,
+        },
+    )?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     db::sessions::delete(&mut *tx, current.0.id).await?;
     db::audit::record(
@@ -219,6 +225,12 @@ pub async fn logout(
     )
 )]
 pub async fn me(current: CurrentSession) -> ApiResult<axum::Json<SessionInfo>> {
+    current.authorize(
+        authz::Action::SessionRead,
+        authz::Resource::Session {
+            owner: current.user().id,
+        },
+    )?;
     Ok(axum::Json(SessionInfo {
         user: UserView::from(current.user()),
         csrf_token: current.0.csrf_token.clone(),

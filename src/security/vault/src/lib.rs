@@ -3,3 +3,246 @@
 // root directory of this project.
 
 //! Envelope encryption for stored secrets.
+//!
+//! - The **master key** (32 random bytes, stored base64 in `master_key_file`)
+//!   only wraps data keys.
+//! - Each organization has a **data key**, stored wrapped by the master key with
+//!   the organization id as associated data.
+//! - Secret values are sealed with a data key, using the owning row id as
+//!   associated data, so a ciphertext copied to another row does not open.
+//!
+//! Sealed format: `version (1 byte) || nonce (24 bytes) || ciphertext || tag (16 bytes)`,
+//! XChaCha20-Poly1305 with a random nonce per message.
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use chacha20poly1305::{
+    Key, XChaCha20Poly1305, XNonce,
+    aead::{Aead, KeyInit, Payload},
+};
+use zeroize::Zeroizing;
+
+/// Length of every key, in bytes.
+pub const KEY_LEN: usize = 32;
+const NONCE_LEN: usize = 24;
+const TAG_LEN: usize = 16;
+const FORMAT_V1: u8 = 1;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    #[error("the master key must be {KEY_LEN} bytes encoded as base64")]
+    InvalidMasterKey,
+    #[error("the operating system random number generator failed")]
+    Random,
+    #[error("encryption failed")]
+    Seal,
+    /// Wrong key, wrong associated data, or tampered ciphertext. Deliberately
+    /// does not say which.
+    #[error("decryption failed")]
+    Open,
+    #[error("unsupported sealed format")]
+    Format,
+}
+
+fn random<const N: usize>() -> Result<[u8; N], Error> {
+    let mut buf = [0u8; N];
+    getrandom::fill(&mut buf).map_err(|_| Error::Random)?;
+    Ok(buf)
+}
+
+/// Seals `plaintext` under `key`, binding it to `aad`.
+fn seal(key: &[u8; KEY_LEN], plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
+    let cipher = XChaCha20Poly1305::new(&Key::from(*key));
+    let nonce = random::<NONCE_LEN>()?;
+    let ciphertext = cipher
+        .encrypt(
+            &XNonce::from(nonce),
+            Payload {
+                msg: plaintext,
+                aad,
+            },
+        )
+        .map_err(|_| Error::Seal)?;
+    let mut out = Vec::with_capacity(1 + NONCE_LEN + ciphertext.len());
+    out.push(FORMAT_V1);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&ciphertext);
+    Ok(out)
+}
+
+/// Opens a value sealed by [`seal`] with the same key and associated data.
+fn open(key: &[u8; KEY_LEN], sealed: &[u8], aad: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let (&version, rest) = sealed.split_first().ok_or(Error::Format)?;
+    if version != FORMAT_V1 {
+        return Err(Error::Format);
+    }
+    if rest.len() < NONCE_LEN + TAG_LEN {
+        return Err(Error::Open);
+    }
+    let (nonce, ciphertext) = rest.split_at(NONCE_LEN);
+    let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| Error::Open)?;
+    let cipher = XChaCha20Poly1305::new(&Key::from(*key));
+    cipher
+        .decrypt(
+            &XNonce::from(nonce),
+            Payload {
+                msg: ciphertext,
+                aad,
+            },
+        )
+        .map(Zeroizing::new)
+        .map_err(|_| Error::Open)
+}
+
+/// The instance master key. Never used to seal secret values directly.
+pub struct MasterKey(Zeroizing<[u8; KEY_LEN]>);
+
+impl std::fmt::Debug for MasterKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MasterKey(..)")
+    }
+}
+
+impl MasterKey {
+    /// Parses the contents of a master key file: base64 of 32 bytes, with
+    /// surrounding whitespace ignored.
+    pub fn from_base64(encoded: &str) -> Result<Self, Error> {
+        let bytes = Zeroizing::new(
+            STANDARD
+                .decode(encoded.trim())
+                .map_err(|_| Error::InvalidMasterKey)?,
+        );
+        let key: [u8; KEY_LEN] = bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| Error::InvalidMasterKey)?;
+        if key.iter().all(|b| *b == 0) {
+            return Err(Error::InvalidMasterKey);
+        }
+        Ok(Self(Zeroizing::new(key)))
+    }
+
+    /// A new random master key and its base64 encoding, for key files.
+    pub fn generate() -> Result<(Self, Zeroizing<String>), Error> {
+        let key = Zeroizing::new(random::<KEY_LEN>()?);
+        let encoded = Zeroizing::new(STANDARD.encode(*key));
+        Ok((Self(key), encoded))
+    }
+
+    /// Wraps a data key for storage, bound to its owner (the organization id).
+    pub fn wrap(&self, data_key: &DataKey, owner: &[u8]) -> Result<Vec<u8>, Error> {
+        seal(&self.0, data_key.0.as_slice(), owner)
+    }
+
+    /// Unwraps a stored data key for `owner`.
+    pub fn unwrap_key(&self, wrapped: &[u8], owner: &[u8]) -> Result<DataKey, Error> {
+        let bytes = open(&self.0, wrapped, owner)?;
+        let key: [u8; KEY_LEN] = bytes.as_slice().try_into().map_err(|_| Error::Open)?;
+        Ok(DataKey(Zeroizing::new(key)))
+    }
+}
+
+/// A per-organization data key that seals secret values.
+pub struct DataKey(Zeroizing<[u8; KEY_LEN]>);
+
+impl std::fmt::Debug for DataKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DataKey(..)")
+    }
+}
+
+impl DataKey {
+    pub fn generate() -> Result<Self, Error> {
+        Ok(Self(Zeroizing::new(random::<KEY_LEN>()?)))
+    }
+
+    /// Seals a secret value, bound to the id of the row that stores it.
+    pub fn seal(&self, plaintext: &[u8], row_id: &[u8]) -> Result<Vec<u8>, Error> {
+        seal(&self.0, plaintext, row_id)
+    }
+
+    /// Opens a secret value sealed for `row_id`.
+    pub fn open(&self, sealed: &[u8], row_id: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
+        open(&self.0, sealed, row_id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seal_open_round_trip() {
+        let dk = DataKey::generate().unwrap();
+        let sealed = dk.seal(b"hunter2", b"row-1").unwrap();
+        assert_eq!(sealed[0], FORMAT_V1);
+        assert_eq!(sealed.len(), 1 + NONCE_LEN + 7 + TAG_LEN);
+        assert_eq!(dk.open(&sealed, b"row-1").unwrap().as_slice(), b"hunter2");
+    }
+
+    #[test]
+    fn nonces_differ_per_message() {
+        let dk = DataKey::generate().unwrap();
+        assert_ne!(dk.seal(b"x", b"r").unwrap(), dk.seal(b"x", b"r").unwrap());
+    }
+
+    #[test]
+    fn wrong_row_id_does_not_open() {
+        let dk = DataKey::generate().unwrap();
+        let sealed = dk.seal(b"secret", b"row-1").unwrap();
+        assert_eq!(dk.open(&sealed, b"row-2").unwrap_err(), Error::Open);
+    }
+
+    #[test]
+    fn wrong_key_does_not_open() {
+        let sealed = DataKey::generate().unwrap().seal(b"secret", b"r").unwrap();
+        let other = DataKey::generate().unwrap();
+        assert_eq!(other.open(&sealed, b"r").unwrap_err(), Error::Open);
+    }
+
+    #[test]
+    fn tampering_is_detected() {
+        let dk = DataKey::generate().unwrap();
+        let mut sealed = dk.seal(b"secret", b"r").unwrap();
+        let last = sealed.len() - 1;
+        sealed[last] ^= 1;
+        assert_eq!(dk.open(&sealed, b"r").unwrap_err(), Error::Open);
+        assert_eq!(dk.open(&[], b"r").unwrap_err(), Error::Format);
+        assert_eq!(dk.open(&[9, 1, 2], b"r").unwrap_err(), Error::Format);
+        assert_eq!(dk.open(&[FORMAT_V1, 1, 2], b"r").unwrap_err(), Error::Open);
+    }
+
+    #[test]
+    fn envelope_wraps_data_keys_per_owner() {
+        let (mk, encoded) = MasterKey::generate().unwrap();
+        let reloaded = MasterKey::from_base64(&format!("{}\n", encoded.as_str())).unwrap();
+
+        let dk = DataKey::generate().unwrap();
+        let sealed_value = dk.seal(b"password", b"row").unwrap();
+        let wrapped = mk.wrap(&dk, b"org-1").unwrap();
+
+        let unwrapped = reloaded.unwrap_key(&wrapped, b"org-1").unwrap();
+        assert_eq!(
+            unwrapped.open(&sealed_value, b"row").unwrap().as_slice(),
+            b"password"
+        );
+        assert_eq!(
+            reloaded.unwrap_key(&wrapped, b"org-2").unwrap_err(),
+            Error::Open
+        );
+    }
+
+    #[test]
+    fn master_key_parsing_is_strict() {
+        assert!(MasterKey::from_base64("").is_err());
+        assert!(MasterKey::from_base64("not base64!").is_err());
+        assert!(MasterKey::from_base64(&STANDARD.encode([1u8; 16])).is_err());
+        assert!(MasterKey::from_base64(&STANDARD.encode([0u8; 32])).is_err());
+        assert!(MasterKey::from_base64(&STANDARD.encode([7u8; 32])).is_ok());
+    }
+
+    #[test]
+    fn keys_do_not_leak_through_debug() {
+        let (mk, encoded) = MasterKey::generate().unwrap();
+        assert!(!format!("{mk:?}").contains(encoded.as_str()));
+    }
+}
