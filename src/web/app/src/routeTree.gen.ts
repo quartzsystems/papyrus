@@ -28,6 +28,7 @@ import { Route as AppAdminGroupsRouteRouteImport } from './routes/_app/admin/gro
 import { Route as AppAdminImportRouteImport } from './routes/_app/admin/import'
 import { Route as AppAdminOrganizationStatusesRouteImport } from './routes/_app/admin/organization-statuses'
 import { Route as AppAdminOrganizationTypesRouteImport } from './routes/_app/admin/organization-types'
+import { Route as AppAdminPasswordCategoriesRouteImport } from './routes/_app/admin/password-categories'
 import { Route as AppAdminRolesRouteRouteImport } from './routes/_app/admin/roles/route'
 import { Route as AppAdminSettingsRouteImport } from './routes/_app/admin/settings'
 import { Route as AppAdminUsersRouteRouteImport } from './routes/_app/admin/users/route'
@@ -131,6 +132,12 @@ const AppAdminOrganizationTypesRoute =
   AppAdminOrganizationTypesRouteImport.update({
     id: '/organization-types',
     path: '/organization-types',
+    getParentRoute: () => AppAdminRoute,
+  } as any)
+const AppAdminPasswordCategoriesRoute =
+  AppAdminPasswordCategoriesRouteImport.update({
+    id: '/password-categories',
+    path: '/password-categories',
     getParentRoute: () => AppAdminRoute,
   } as any)
 const AppAdminRolesRouteRoute = AppAdminRolesRouteRouteImport.update({
@@ -308,6 +315,7 @@ export interface FileRoutesByFullPath {
   '/admin/import': typeof AppAdminImportRoute
   '/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
   '/admin/organization-types': typeof AppAdminOrganizationTypesRoute
+  '/admin/password-categories': typeof AppAdminPasswordCategoriesRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/organizations/new': typeof AppOrganizationsNewRoute
   '/admin/': typeof AppAdminIndexRoute
@@ -346,6 +354,7 @@ export interface FileRoutesByTo {
   '/admin/import': typeof AppAdminImportRoute
   '/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
   '/admin/organization-types': typeof AppAdminOrganizationTypesRoute
+  '/admin/password-categories': typeof AppAdminPasswordCategoriesRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/organizations/new': typeof AppOrganizationsNewRoute
   '/admin': typeof AppAdminIndexRoute
@@ -390,6 +399,7 @@ export interface FileRoutesById {
   '/_app/admin/import': typeof AppAdminImportRoute
   '/_app/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
   '/_app/admin/organization-types': typeof AppAdminOrganizationTypesRoute
+  '/_app/admin/password-categories': typeof AppAdminPasswordCategoriesRoute
   '/_app/admin/settings': typeof AppAdminSettingsRoute
   '/_app/organizations/new': typeof AppOrganizationsNewRoute
   '/_app/admin/': typeof AppAdminIndexRoute
@@ -436,6 +446,7 @@ export interface FileRouteTypes {
     | '/admin/import'
     | '/admin/organization-statuses'
     | '/admin/organization-types'
+    | '/admin/password-categories'
     | '/admin/settings'
     | '/organizations/new'
     | '/admin/'
@@ -474,6 +485,7 @@ export interface FileRouteTypes {
     | '/admin/import'
     | '/admin/organization-statuses'
     | '/admin/organization-types'
+    | '/admin/password-categories'
     | '/admin/settings'
     | '/organizations/new'
     | '/admin'
@@ -517,6 +529,7 @@ export interface FileRouteTypes {
     | '/_app/admin/import'
     | '/_app/admin/organization-statuses'
     | '/_app/admin/organization-types'
+    | '/_app/admin/password-categories'
     | '/_app/admin/settings'
     | '/_app/organizations/new'
     | '/_app/admin/'
@@ -657,6 +670,13 @@ declare module '@tanstack/react-router' {
       path: '/organization-types'
       fullPath: '/admin/organization-types'
       preLoaderRoute: typeof AppAdminOrganizationTypesRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
+    '/_app/admin/password-categories': {
+      id: '/_app/admin/password-categories'
+      path: '/password-categories'
+      fullPath: '/admin/password-categories'
+      preLoaderRoute: typeof AppAdminPasswordCategoriesRouteImport
       parentRoute: typeof AppAdminRoute
     }
     '/_app/admin/roles': {
@@ -1001,6 +1021,7 @@ interface AppAdminRouteChildren {
   AppAdminImportRoute: typeof AppAdminImportRoute
   AppAdminOrganizationStatusesRoute: typeof AppAdminOrganizationStatusesRoute
   AppAdminOrganizationTypesRoute: typeof AppAdminOrganizationTypesRoute
+  AppAdminPasswordCategoriesRoute: typeof AppAdminPasswordCategoriesRoute
   AppAdminSettingsRoute: typeof AppAdminSettingsRoute
   AppAdminIndexRoute: typeof AppAdminIndexRoute
 }
@@ -1014,6 +1035,7 @@ const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminImportRoute: AppAdminImportRoute,
   AppAdminOrganizationStatusesRoute: AppAdminOrganizationStatusesRoute,
   AppAdminOrganizationTypesRoute: AppAdminOrganizationTypesRoute,
+  AppAdminPasswordCategoriesRoute: AppAdminPasswordCategoriesRoute,
   AppAdminSettingsRoute: AppAdminSettingsRoute,
   AppAdminIndexRoute: AppAdminIndexRoute,
 }

@@ -213,8 +213,11 @@ pub struct PasswordList {
     pub folders: Vec<FolderView>,
     /// Every password, archived ones included, by name.
     pub passwords: Vec<PasswordView>,
-    /// The categories in use, for suggestions.
+    /// The categories this organization's passwords have, for suggestions.
     pub categories: Vec<String>,
+    /// The categories every organization is offered, from the Admin list,
+    /// suggested before the ones only this organization uses.
+    pub standard_categories: Vec<String>,
 }
 
 /// A new password.
@@ -529,10 +532,12 @@ pub async fn list(
     let folders = db::passwords::folders(&mut *conn, org).await?;
     let passwords = db::passwords::list(&mut *conn, org, viewer(&current)).await?;
     let categories = db::passwords::categories(&mut *conn, org).await?;
+    let standard_categories = db::password_categories::names(&mut *conn).await?;
     Ok(axum::Json(PasswordList {
         folders: folders.into_iter().map(FolderView::from).collect(),
         passwords: passwords.iter().map(PasswordView::from).collect(),
         categories,
+        standard_categories,
     }))
 }
 

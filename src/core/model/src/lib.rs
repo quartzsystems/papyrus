@@ -29,10 +29,10 @@ pub use organization::{
     OrganizationPatch, OrganizationStatus, OrganizationType, organization_label_name,
 };
 pub use password::{
-    MAX_FOLDER_NAME_CHARS, MAX_PASSWORD_FIELD_CHARS, MAX_PASSWORD_NAME_CHARS,
-    MAX_PASSWORD_NOTES_CHARS, MAX_STORED_PASSWORD_BYTES, PasswordAccess, PasswordFields,
-    PasswordKind, StoredPassword, Strength, check_stored_password, is_safe_url,
-    password_folder_name,
+    MAX_FOLDER_NAME_CHARS, MAX_PASSWORD_CATEGORY_CHARS, MAX_PASSWORD_FIELD_CHARS,
+    MAX_PASSWORD_NAME_CHARS, MAX_PASSWORD_NOTES_CHARS, MAX_STORED_PASSWORD_BYTES, PasswordAccess,
+    PasswordFields, PasswordKind, StoredPassword, Strength, check_stored_password, is_safe_url,
+    password_category_name, password_folder_name,
 };
 pub use settings::{
     DEFAULT_IDLE_TIMEOUT_MINUTES, DEFAULT_PASSWORD_LENGTH, IDLE_TIMEOUT_MINUTES_RANGE,

@@ -15,33 +15,35 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconAlertCircle, IconArchive, IconPencil, IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { RequirePermission } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
 import { usePageTitle } from "../components/usePageTitle";
-import { labelsQueryOptions, type LabelKind, type LabelSummary } from "../organizations/queries";
 import { ArchiveLabelModal } from "./ArchiveLabelModal";
-import { LABEL_KIND_TEXT } from "./labelKinds";
+import type { AdminLabelKind } from "./labelKinds";
+import { LABEL_LISTS, type LabelList, type LabelRow } from "./labelLists";
 import { LabelNameModal } from "./LabelNameModal";
 
-/** Admin page for the organization types or statuses: add, rename and archive. */
-export function LabelsPage({ kind }: { kind: LabelKind }) {
+/**
+ * Admin page for one of the Default Types lists, such as organization types
+ * or password categories: add, rename and archive.
+ */
+export function LabelsPage({ kind }: { kind: AdminLabelKind }) {
   return (
     <RequirePermission permission="settings.manage">
-      <Labels kind={kind} />
+      <Labels list={LABEL_LISTS[kind]} />
     </RequirePermission>
   );
 }
 
-function Labels({ kind }: { kind: LabelKind }) {
-  const text = LABEL_KIND_TEXT[kind];
+function Labels({ list }: { list: LabelList }) {
+  const { text } = list;
   usePageTitle(text.title);
-  const labels = useQuery(labelsQueryOptions(kind));
-  const [editing, setEditing] = useState<LabelSummary | "new" | null>(null);
-  const [archiving, setArchiving] = useState<LabelSummary | null>(null);
+  const labels = list.useRows();
+  const [editing, setEditing] = useState<LabelRow | "new" | null>(null);
+  const [archiving, setArchiving] = useState<LabelRow | null>(null);
 
-  const columns: Column<LabelSummary>[] = [
+  const columns: Column<LabelRow>[] = [
     {
       key: "name",
       header: "Name",
@@ -53,10 +55,10 @@ function Labels({ kind }: { kind: LabelKind }) {
       ),
     },
     {
-      key: "organizations",
-      header: "Organizations",
-      sortValue: (l) => l.organization_count,
-      render: (l) => l.organization_count,
+      key: "count",
+      header: text.countHeader,
+      sortValue: (l) => l.count,
+      render: (l) => l.count,
     },
     {
       key: "actions",
@@ -107,7 +109,8 @@ function Labels({ kind }: { kind: LabelKind }) {
         </Button>
       </Group>
       <Text size="sm" c="dimmed">
-        {text.description} Archiving one stops it being offered; organizations that have it keep it.
+        {text.description} {text.renameNote} Archiving one stops it being offered;{" "}
+        {text.holder[1]} that have it keep it.
       </Text>
       {labels.isPending && (
         <Center py="xl">
@@ -126,7 +129,7 @@ function Labels({ kind }: { kind: LabelKind }) {
           </Text>
         ) : (
           <DataTable
-            id={`organization-${kind}s`}
+            id={list.tableId}
             label={text.title}
             columns={columns}
             rows={labels.data}
@@ -134,16 +137,14 @@ function Labels({ kind }: { kind: LabelKind }) {
           />
         ))}
       <LabelNameModal
-        kind={kind}
-        text={text}
+        list={list}
         editing={editing}
         onClose={() => {
           setEditing(null);
         }}
       />
       <ArchiveLabelModal
-        kind={kind}
-        text={text}
+        list={list}
         label={archiving}
         onClose={() => {
           setArchiving(null);

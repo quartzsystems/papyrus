@@ -206,3 +206,9 @@ All notable changes to Papyrus are recorded here. Add entries under
 - The plaintext `passwords.notes` column is dropped (migration 0021). Migrating
   stops with nothing changed if any row still holds notes text there; start
   the previous build once so `papyrus serve` seals them, then migrate again.
+- Password categories under Admin, Default Types: administrators add, rename
+  and archive them (`/api/v1/password-categories`), and the password form
+  suggests them in every organization before the organization's own. A
+  category stays free text. Renaming one renames it on every password that has
+  it, in every organization. Migration 0022 starts the list with Application,
+  Cloud, Email, Network, Server and Workstation.

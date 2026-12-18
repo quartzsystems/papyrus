@@ -201,6 +201,12 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::passwords::delete_folder
         ))
         .routes(routes!(routes::passwords::access_options))
+        .routes(routes!(
+            routes::password_categories::list,
+            routes::password_categories::create
+        ))
+        .routes(routes!(routes::password_categories::rename))
+        .routes(routes!(routes::password_categories::archive))
 }
 
 struct Parts {

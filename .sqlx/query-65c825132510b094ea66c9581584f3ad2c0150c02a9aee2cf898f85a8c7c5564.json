@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select c.id, c.name,\n                  (select count(*) from passwords p\n                   where lower(p.category) = lower(c.name) and p.category <> ''\n                     and p.archived_at is null) as \"password_count!\"\n           from password_categories c\n           where c.archived_at is null\n           order by lower(c.name)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "password_categories",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "password_categories",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "password_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "65c825132510b094ea66c9581584f3ad2c0150c02a9aee2cf898f85a8c7c5564"
+}

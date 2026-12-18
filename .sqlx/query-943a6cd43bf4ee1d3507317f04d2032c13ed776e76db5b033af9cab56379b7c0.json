@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update password_categories set archived_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "943a6cd43bf4ee1d3507317f04d2032c13ed776e76db5b033af9cab56379b7c0"
+}

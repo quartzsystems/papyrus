@@ -15,6 +15,8 @@ pub const MAX_PASSWORD_NAME_CHARS: usize = 200;
 pub const MAX_FOLDER_NAME_CHARS: usize = 100;
 /// The longest username, URL or category, in characters.
 pub const MAX_PASSWORD_FIELD_CHARS: usize = 500;
+/// The longest name on the Admin list of password categories, in characters.
+pub const MAX_PASSWORD_CATEGORY_CHARS: usize = 50;
 /// The longest notes, in characters.
 pub const MAX_PASSWORD_NOTES_CHARS: usize = 10_000;
 /// The longest stored password, in bytes.
@@ -159,6 +161,16 @@ pub fn password_folder_name(name: &str) -> Result<String, ValidationError> {
         return Err(ValidationError::new("name", "must not be empty"));
     }
     too_long("name", name, MAX_FOLDER_NAME_CHARS)?;
+    Ok(name.to_owned())
+}
+
+/// A valid name for the Admin list of password categories, trimmed.
+pub fn password_category_name(name: &str) -> Result<String, ValidationError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(ValidationError::new("name", "must not be empty"));
+    }
+    too_long("name", name, MAX_PASSWORD_CATEGORY_CHARS)?;
     Ok(name.to_owned())
 }
 
@@ -385,6 +397,9 @@ mod tests {
         );
         assert!(password_folder_name("  ").is_err());
         assert_eq!(password_folder_name(" Servers ").unwrap(), "Servers");
+        assert_eq!(password_category_name(" Network ").unwrap(), "Network");
+        assert!(password_category_name(" ").is_err());
+        assert!(password_category_name(&"x".repeat(MAX_PASSWORD_CATEGORY_CHARS + 1)).is_err());
         assert!(check_stored_password(&"x".repeat(MAX_STORED_PASSWORD_BYTES + 1)).is_err());
     }
 }

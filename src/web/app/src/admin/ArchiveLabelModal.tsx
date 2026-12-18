@@ -5,26 +5,26 @@
 import { Alert, Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useEffect } from "react";
-import { useArchiveLabel, type LabelKind, type LabelSummary } from "../organizations/queries";
-import type { LabelKindText } from "./labelKinds";
+import type { LabelList, LabelRow } from "./labelLists";
 
 interface Props {
-  kind: LabelKind;
-  text: LabelKindText;
+  list: LabelList;
   /** The one to archive; closed while null. */
-  label: LabelSummary | null;
+  label: LabelRow | null;
   onClose: () => void;
 }
 
-/** Asks before archiving a type or status. */
-export function ArchiveLabelModal({ kind, text, label, onClose }: Props) {
-  const archive = useArchiveLabel(kind);
+/** Asks before archiving an entry of a Default Types list. */
+export function ArchiveLabelModal({ list, label, onClose }: Props) {
+  const { text } = list;
+  const [one, many] = text.holder;
+  const archive = list.useArchive();
   const { reset } = archive;
   useEffect(() => {
     reset();
   }, [label, reset]);
 
-  const count = label?.organization_count ?? 0;
+  const count = label?.count ?? 0;
   const title = `Archive ${text.singular}`;
   return (
     <Modal opened={label !== null} onClose={onClose} title={title} centered>
@@ -36,13 +36,13 @@ export function ArchiveLabelModal({ kind, text, label, onClose }: Props) {
             </Alert>
           )}
           <Text size="sm">
-            Archive the {text.noun} <b>{label.name}</b>? It will no longer be offered when creating
-            or editing organizations.{" "}
+            Archive the {text.noun} <b>{label.name}</b>?{" "}
+            {`It will no longer be offered ${text.offered}. `}
             {count === 0
-              ? "No organizations have it."
+              ? `No ${many} have it.`
               : count === 1
-                ? "The 1 organization that has it keeps it."
-                : `The ${String(count)} organizations that have it keep it.`}
+                ? `The 1 ${one} that has it keeps it.`
+                : `The ${String(count)} ${many} that have it keep it.`}
           </Text>
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} data-autofocus>

@@ -85,6 +85,7 @@ beforeEach(() => {
     folders: [NETWORK],
     passwords: [ROUTER, WIFI, OLD],
     categories: ["Network", "Wireless"],
+    standard_categories: ["Email", "network"],
   });
 });
 
@@ -202,6 +203,18 @@ describe("Passwords", () => {
     await user.type(screen.getByLabelText(/^Password/, { selector: "input" }), "password");
     expect(screen.getByRole("img", { name: "Password strength: Very Weak" })).toBeTruthy();
 
+    // The Admin list first, then this organization's own, each once.
+    await user.click(screen.getByLabelText("Category", { selector: "input" }));
+    const listbox = within(await screen.findByRole("listbox"));
+    expect(listbox.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Email",
+      "network",
+      "Wireless",
+    ]);
+    expect(listbox.getByText("Standard")).toBeTruthy();
+    expect(listbox.getByText("Used in this organization")).toBeTruthy();
+    await user.click(listbox.getByRole("option", { name: "Wireless" }));
+
     // Security: shared with a user by name.
     const security = within(screen.getByRole("complementary", { name: "Security" }));
     expect(security.getByRole("radio", { name: /All users with access to Acme Corp/ })).toBeTruthy();
@@ -215,6 +228,7 @@ describe("Passwords", () => {
       name: "Guest Wi-Fi",
       password: "password",
       folder_id: NETWORK.id,
+      category: "Wireless",
       otp_secret: null,
       access: "specific",
       access_user_ids: [GRACE.id],

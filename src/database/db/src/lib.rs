@@ -18,6 +18,7 @@ pub mod maintenance;
 pub mod mfa;
 pub mod migrate;
 pub mod organizations;
+pub mod password_categories;
 pub mod passwords;
 pub mod roles;
 pub mod rotation;

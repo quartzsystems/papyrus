@@ -132,6 +132,45 @@ describe("Admin / Default Types", () => {
     expect(await add.findByText("There is already a type with this name.")).toBeTruthy();
   });
 
+  it("keeps the password categories, renaming them on passwords too", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    let categories = [
+      { id: "0192f0c4-0000-7000-8000-0000000000f1", name: "Network", password_count: 2 },
+    ];
+    let renamed: MockRequest | undefined;
+    respondWith("GET", "/api/v1/password-categories", () => result(200, categories));
+    respondWith("PATCH", "/api/v1/password-categories/{id}", (_body, request) => {
+      renamed = request;
+      categories = [{ ...categories[0], name: "Networking" } as (typeof categories)[0]];
+      return result(200, categories[0]);
+    });
+    renderApp("/admin/password-categories");
+    const table = within(await screen.findByRole("table", { name: "Password Categories" }));
+    expect(table.getByRole("columnheader", { name: /Passwords/ })).toBeTruthy();
+    expect(table.getByText("Network").closest("tr")?.textContent).toContain("2");
+
+    await user.click(screen.getByRole("button", { name: "Rename Network" }));
+    const rename = within(await screen.findByRole("dialog", { name: "Rename Category" }));
+    expect(rename.getByText(/Passwords in every organization that have it/)).toBeTruthy();
+    const name = rename.getByLabelText(/Name/);
+    await user.clear(name);
+    await user.type(name, "Networking");
+    await user.click(rename.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(renamed).toEqual({
+        params: { path: { id: "0192f0c4-0000-7000-8000-0000000000f1" } },
+        body: { name: "Networking" },
+      });
+    });
+    expect(await screen.findByText("Networking")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Archive Networking" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Archive Category" }));
+    expect(confirm.getByText(/offered as a category for passwords/)).toBeTruthy();
+    expect(confirm.getByText(/The 2 passwords that have it keep it/)).toBeTruthy();
+  });
+
   it("is only for those who change settings", async () => {
     signIn(GRACE);
     renderApp("/admin/organization-types");

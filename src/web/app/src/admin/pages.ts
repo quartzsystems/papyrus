@@ -9,6 +9,7 @@ import {
   IconHistory,
   IconProgressCheck,
   IconSettings,
+  IconTags,
   IconUserShield,
   IconUsers,
   IconUsersGroup,
@@ -26,7 +27,8 @@ export interface AdminPage {
     | "/admin/import"
     | "/admin/export"
     | "/admin/organization-types"
-    | "/admin/organization-statuses";
+    | "/admin/organization-statuses"
+    | "/admin/password-categories";
   icon: typeof IconSettings;
   /** The sidebar group it is listed under, if any; grouped pages come last. */
   section?: "Default Types";
@@ -59,6 +61,13 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     label: "Organization Statuses",
     to: "/admin/organization-statuses",
     icon: IconProgressCheck,
+    requires: "settings.manage",
+    section: "Default Types",
+  },
+  {
+    label: "Password Categories",
+    to: "/admin/password-categories",
+    icon: IconTags,
     requires: "settings.manage",
     section: "Default Types",
   },

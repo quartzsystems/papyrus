@@ -26,6 +26,7 @@ import { useQuery } from "@tanstack/react-query";
 import { IconAlertCircle, IconInfoCircle, IconRefresh, IconShieldLock } from "@tabler/icons-react";
 import { ApiProblem } from "../api/problem";
 import { useCurrentUser } from "../auth/guards";
+import { categoryOptions } from "./categories";
 import { passwordStrength } from "./passwordStrength";
 import {
   accessOptionsQueryOptions,
@@ -62,7 +63,10 @@ interface Props {
   /** The password to edit, or `null` for a new one. */
   password: PasswordDetail | null;
   folders: readonly Folder[];
+  /** The categories this organization's passwords have. */
   categories: readonly string[];
+  /** The Admin list of categories, suggested first. */
+  standardCategories: readonly string[];
   /** The folder a new password starts in. */
   initialFolder?: string | null;
   onDone: (saved: PasswordDetail | null) => void;
@@ -75,6 +79,7 @@ export function PasswordForm({
   password,
   folders,
   categories,
+  standardCategories,
   initialFolder = null,
   onDone,
 }: Props) {
@@ -182,7 +187,7 @@ export function PasswordForm({
           <Autocomplete
             label="Category"
             placeholder="Search or type a new one"
-            data={[...categories]}
+            data={categoryOptions(standardCategories, categories)}
             key={form.key("category")}
             {...form.getInputProps("category")}
           />

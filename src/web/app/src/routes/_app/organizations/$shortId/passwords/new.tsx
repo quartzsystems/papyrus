@@ -57,6 +57,7 @@ function NewPasswordPage() {
           password={null}
           folders={list.data.folders}
           categories={list.data.categories}
+          standardCategories={list.data.standard_categories}
           initialFolder={list.data.folders.some((f) => f.id === folder) ? folder : null}
           onDone={(saved) => {
             if (saved === null) {

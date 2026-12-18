@@ -87,6 +87,9 @@ pub enum Action {
     OrganizationLabelManage,
     /// Add an organization to, or take it from, one's own favorites.
     OrganizationFavorite,
+    /// List, add, rename or archive the password categories every
+    /// organization is offered: an instance setting.
+    PasswordCategoryManage,
     /// See one's own second-factor status.
     MfaRead,
     /// Set up, confirm or turn off one's own second factor, or get new
@@ -189,6 +192,7 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (OrganizationLabelCreate, Resource::Instance) => actor.can(P::OrganizationsCreate),
         (OrganizationLabelManage, Resource::Instance) => actor.can(P::SettingsManage),
         (OrganizationFavorite, Resource::Organization(org)) => actor.in_organization(org),
+        (PasswordCategoryManage, Resource::Instance) => actor.can(P::SettingsManage),
         (MfaRead | MfaManage, Resource::User(user)) => user == actor.user_id,
         (UserMfaReset, Resource::User(_)) => actor.can(P::UsersManage),
         (PasswordChangeOwn, Resource::User(user)) => user == actor.user_id,
@@ -357,6 +361,21 @@ mod tests {
         assert!(!ok(
             &manager,
             Action::OrganizationLabelManage,
+            Resource::Instance
+        ));
+        assert!(ok(
+            &admin,
+            Action::PasswordCategoryManage,
+            Resource::Instance
+        ));
+        assert!(!ok(
+            &manager,
+            Action::PasswordCategoryManage,
+            Resource::Instance
+        ));
+        assert!(!ok(
+            &reader,
+            Action::PasswordCategoryManage,
             Resource::Instance
         ));
     }

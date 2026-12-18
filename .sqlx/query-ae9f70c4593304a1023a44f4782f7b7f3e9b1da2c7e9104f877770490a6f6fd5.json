@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update passwords set category = $2\n         where lower(category) = lower($1) and category <> '' and category <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ae9f70c4593304a1023a44f4782f7b7f3e9b1da2c7e9104f877770490a6f6fd5"
+}

@@ -2,9 +2,10 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import type { LabelKind } from "../organizations/queries";
+/** The lists kept on the Admin pages under Default Types. */
+export type AdminLabelKind = "type" | "status" | "category";
 
-/** How the Admin pages name organization types and statuses. */
+/** How the Admin pages name one of those lists. */
 export interface LabelKindText {
   /** Page title, such as "Organization Types". */
   title: string;
@@ -14,21 +15,47 @@ export interface LabelKindText {
   noun: string;
   /** What the list is for. */
   description: string;
+  /** What has one, singular then plural, such as organization(s). */
+  holder: readonly [string, string];
+  /** Header of the column counting them, such as "Organizations". */
+  countHeader: string;
+  /** Where an archived one stops being offered, ending a sentence. */
+  offered: string;
+  /** What else a rename changes, if anything. */
+  renameNote?: string;
 }
 
-export const LABEL_KIND_TEXT: Record<LabelKind, LabelKindText> = {
+const ORGANIZATION_NOTE =
+  "Anyone who can create organizations can also add one while filling in an organization.";
+
+export const LABEL_KIND_TEXT: Record<AdminLabelKind, LabelKindText> = {
   type: {
     title: "Organization Types",
     singular: "Type",
     noun: "type",
-    description:
-      "The kinds of organization to choose from, such as Client or Vendor. Anyone who can create organizations can also add one while filling in an organization.",
+    description: `The kinds of organization to choose from, such as Client or Vendor. ${ORGANIZATION_NOTE}`,
+    holder: ["organization", "organizations"],
+    countHeader: "Organizations",
+    offered: "when creating or editing organizations",
   },
   status: {
     title: "Organization Statuses",
     singular: "Status",
     noun: "status",
+    description: `Where an organization stands, such as Active or Inactive. ${ORGANIZATION_NOTE}`,
+    holder: ["organization", "organizations"],
+    countHeader: "Organizations",
+    offered: "when creating or editing organizations",
+  },
+  category: {
+    title: "Password Categories",
+    singular: "Category",
+    noun: "category",
     description:
-      "Where an organization stands, such as Active or Inactive. Anyone who can create organizations can also add one while filling in an organization.",
+      "Suggested for a password's category in every organization, such as Network or Email. A password can still have a category that is not on the list.",
+    holder: ["password", "passwords"],
+    countHeader: "Passwords",
+    offered: "as a category for passwords",
+    renameNote: "Passwords in every organization that have it get the new name.",
   },
 };

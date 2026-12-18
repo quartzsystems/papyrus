@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update password_categories set name = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "52eb40d6c73d8d1274963fffc7e1eaf880b978fe20021652cd1fd812f99a2d17"
+}

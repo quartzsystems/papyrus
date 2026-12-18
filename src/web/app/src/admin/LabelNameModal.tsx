@@ -2,33 +2,27 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Alert, Button, Group, Modal, Stack, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useEffect } from "react";
 import { ApiProblem } from "../api/problem";
-import {
-  useCreateLabel,
-  useRenameLabel,
-  type LabelKind,
-  type LabelSummary,
-} from "../organizations/queries";
-import type { LabelKindText } from "./labelKinds";
+import type { LabelList, LabelRow } from "./labelLists";
 
 const MAX_CHARS = 50;
 
 interface Props {
-  kind: LabelKind;
-  text: LabelKindText;
+  list: LabelList;
   /** Open to add one (`"new"`) or to rename one; closed while null. */
-  editing: LabelSummary | "new" | null;
+  editing: LabelRow | "new" | null;
   onClose: () => void;
 }
 
-/** Adds a type or status, or renames one. */
-export function LabelNameModal({ kind, text, editing, onClose }: Props) {
-  const create = useCreateLabel(kind);
-  const rename = useRenameLabel(kind);
+/** Adds an entry to a Default Types list, or renames one. */
+export function LabelNameModal({ list, editing, onClose }: Props) {
+  const { text } = list;
+  const create = list.useCreate();
+  const rename = list.useRename();
   const save = editing === "new" ? create : rename;
   const form = useForm({
     initialValues: { name: "" },
@@ -86,6 +80,11 @@ export function LabelNameModal({ kind, text, editing, onClose }: Props) {
             key={form.key("name")}
             {...form.getInputProps("name")}
           />
+          {editing !== "new" && text.renameNote !== undefined && (
+            <Text size="sm" c="dimmed">
+              {text.renameNote}
+            </Text>
+          )}
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose}>
               Cancel

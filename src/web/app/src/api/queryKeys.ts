@@ -23,4 +23,6 @@ export const queryKeys = {
   passwords: ["passwords"],
   passwordLists: ["passwords", "list"],
   passwordDetails: ["passwords", "detail"],
+  /** The Admin list of password categories, with counts. */
+  passwordCategories: ["password-categories"],
 } as const;
