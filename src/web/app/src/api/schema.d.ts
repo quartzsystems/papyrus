@@ -160,6 +160,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organization-statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every organization status, by name. */
+        get: operations["listOrganizationStatuses"];
+        put?: never;
+        /** Add an organization status. */
+        post: operations["createOrganizationStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every organization type, by name. */
+        get: operations["listOrganizationTypes"];
+        put?: never;
+        /** Add an organization type. */
+        post: operations["createOrganizationType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -167,11 +203,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the organizations you can access, oldest first. */
+        /** List the organizations you can access, a page at a time. */
         get: operations["listOrganizations"];
         put?: never;
-        /** Create an organization. */
+        /** Create an organization, with its primary location if given. */
         post: operations["createOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/shortcuts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your recently opened organizations, newest first, and your favorites, by
+         *     name.
+         */
+        get: operations["organizationShortcuts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -185,14 +241,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get one organization. */
+        /**
+         * Get one organization, by id or short id. Counts as opening it: it goes to
+         *     the top of your recents.
+         */
         get: operations["getOrganization"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Update an organization's name or short name. */
+        /** Update an organization. */
         patch: operations["updateOrganization"];
         trace?: never;
     };
@@ -211,6 +270,49 @@ export interface paths {
          */
         post: operations["archiveOrganization"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add an organization to your favorites. */
+        put: operations["favoriteOrganization"];
+        post?: never;
+        /** Take an organization out of your favorites. */
+        delete: operations["unfavoriteOrganization"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An organization's logo. The URL comes from `logo_url` and changes with the
+         *     logo, so the response may be cached for good.
+         */
+        get: operations["getOrganizationLogo"];
+        /**
+         * Set or replace an organization's logo. The body is the image itself: PNG,
+         *     JPEG or WebP, at most 512 KiB. The format is read from the file.
+         */
+        put: operations["setOrganizationLogo"];
+        post?: never;
+        /** Remove an organization's logo. Succeeds whether or not it had one. */
+        delete: operations["removeOrganizationLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -346,9 +448,19 @@ export interface components {
              */
             user_count: number;
         };
-        CreateOrganization: {
+        /** @description A new organization type or status. */
+        CreateLabel: {
             name: string;
+        };
+        CreateOrganization: {
+            description?: string;
+            name: string;
+            primary_location?: components["schemas"]["LocationBody"] | null;
             short_name?: string | null;
+            /** Format: uuid */
+            status_id?: string | null;
+            /** Format: uuid */
+            type_id?: string | null;
         };
         CreateUser: {
             /**
@@ -445,30 +557,72 @@ export interface components {
             /** @description Product version. */
             version: string;
         };
+        /** @description An organization type or status. */
+        LabelView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description A location's name and postal address. Blank optional fields are empty. */
+        LocationBody: {
+            address_1: string;
+            address_2?: string;
+            city?: string;
+            /** @description ISO 3166-1 alpha-2 code, such as `US`. */
+            country?: string | null;
+            name: string;
+            postal_code?: string;
+            /** @description State, province or region. */
+            region?: string;
+        };
         /** @description Credentials for signing in. */
         LoginRequest: {
             email: string;
             password: string;
         };
+        /** @description An organization with its primary location. */
+        OrganizationDetail: components["schemas"]["OrganizationView"] & {
+            primary_location: components["schemas"]["LocationBody"] | null;
+        };
         /** @description One page of organizations. */
         OrganizationPage: {
             items: components["schemas"]["OrganizationView"][];
-            /** @description Pass as `cursor` to fetch the next page; absent on the last page. */
-            next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description How many organizations match the search.
+             */
+            matching: number;
+            /**
+             * Format: int64
+             * @description How many organizations you can access, without the search.
+             */
+            total: number;
         };
-        /** @description A client organization. */
+        /** @description A client organization, as the signed-in user sees it. */
         OrganizationView: {
             /**
              * Format: date-time
              * @description Set when the organization is archived.
              */
-            archived_at?: string | null;
+            archived_at: string | null;
             /** Format: date-time */
             created_at: string;
+            description: string;
+            /** @description Whether it is one of your favorites. */
+            favorite: boolean;
             /** Format: uuid */
             id: string;
+            /** @description Where to fetch the logo; changes with the logo. Absent without one. */
+            logo_url: string | null;
             name: string;
+            /**
+             * Format: int64
+             * @description A shorter id for addresses, such as `/organizations/123456789`.
+             */
+            short_id: number;
             short_name?: string | null;
+            status: components["schemas"]["LabelView"] | null;
+            type: components["schemas"]["LabelView"] | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -538,10 +692,35 @@ export interface components {
             permissions: components["schemas"]["PermissionView"][];
             user: components["schemas"]["UserView"];
         };
-        /** @description Partial update: omitted fields are unchanged; `short_name: null` clears it. */
+        /** @description An organization in your recents or favorites. */
+        ShortcutView: {
+            /** Format: uuid */
+            id: string;
+            logo_url: string | null;
+            name: string;
+            /** Format: int64 */
+            short_id: number;
+        };
+        /** @description Your recently opened organizations and your favorites. */
+        Shortcuts: {
+            /** @description By name. */
+            favorites: components["schemas"]["ShortcutView"][];
+            /** @description Newest first. */
+            recents: components["schemas"]["ShortcutView"][];
+        };
+        /**
+         * @description Partial update: omitted fields are unchanged; `null` clears an optional
+         *     one. `primary_location` replaces the primary location's address.
+         */
         UpdateOrganization: {
+            description?: string | null;
             name?: string | null;
+            primary_location?: components["schemas"]["LocationBody"] | null;
             short_name?: string | null;
+            /** Format: uuid */
+            status_id?: string | null;
+            /** Format: uuid */
+            type_id?: string | null;
         };
         /** @description Partial update: omitted fields are unchanged. */
         UpdateUser: {
@@ -1033,11 +1212,141 @@ export interface operations {
             };
         };
     };
+    listOrganizationStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelView"][];
+                };
+            };
+        };
+    };
+    createOrganizationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLabel"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelView"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listOrganizationTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelView"][];
+                };
+            };
+        };
+    };
+    createOrganizationType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLabel"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelView"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listOrganizations: {
         parameters: {
             query?: {
-                /** @description `next_cursor` from the previous page. */
-                cursor?: string;
+                /** @description Words that must each appear in the name, short name, type or status. */
+                q?: string;
+                /** @description Sort column (default name). */
+                sort?: "name" | "type" | "status" | "favorite";
+                /** @description Sort order (default asc). */
+                order?: "asc" | "desc";
+                /** @description How many to skip (default 0). */
+                offset?: number;
                 /** @description Page size, 1 to 200 (default 50). */
                 limit?: number;
                 /** @description Include archived organizations (default false). */
@@ -1058,7 +1367,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrganizationPage"];
                 };
             };
-            /** @description Invalid cursor or limit */
+            /** @description Invalid parameters */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1099,7 +1408,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationView"];
+                    "application/json": components["schemas"]["OrganizationDetail"];
                 };
             };
             /** @description Not allowed */
@@ -1122,12 +1431,32 @@ export interface operations {
             };
         };
     };
+    organizationShortcuts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recents and favorites */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shortcuts"];
+                };
+            };
+        };
+    };
     getOrganization: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description Organization id */
+                /** @description Organization id or short id */
                 id: string;
             };
             cookie?: never;
@@ -1140,7 +1469,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationView"];
+                    "application/json": components["schemas"]["OrganizationDetail"];
                 };
             };
             /** @description No such organization */
@@ -1176,7 +1505,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationView"];
+                    "application/json": components["schemas"]["OrganizationDetail"];
                 };
             };
             /** @description No such organization */
@@ -1226,7 +1555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationView"];
+                    "application/json": components["schemas"]["OrganizationDetail"];
                 };
             };
             /** @description No such organization */
@@ -1240,6 +1569,187 @@ export interface operations {
             };
             /** @description Already archived */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    favoriteOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is a favorite */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unfavoriteOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is not a favorite */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOrganizationLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": number[];
+                    "image/jpeg": number[];
+                    "image/webp": number[];
+                };
+            };
+            /** @description No such organization, or it has no logo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setOrganizationLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The image file */
+        requestBody: {
+            content: {
+                "image/jpeg": number[];
+                "image/png": number[];
+                "image/webp": number[];
+            };
+        };
+        responses: {
+            /** @description The organization, with the new logo_url */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationDetail"];
+                };
+            };
+            /** @description The organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The image is larger than 512 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is not a PNG, JPEG or WebP image */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeOrganizationLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization has no logo */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such organization */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

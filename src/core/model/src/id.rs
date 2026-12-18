@@ -105,3 +105,15 @@ id_type!(
     /// Identifies a group of users.
     GroupId
 );
+id_type!(
+    /// Identifies an organization type, such as Client or Vendor.
+    OrganizationTypeId
+);
+id_type!(
+    /// Identifies an organization status, such as Active.
+    OrganizationStatusId
+);
+id_type!(
+    /// Identifies one of an organization's locations.
+    LocationId
+);

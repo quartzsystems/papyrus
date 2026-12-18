@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update organizations\n           set name = $2, short_name = $3, type_id = $4, status_id = $5, description = $6\n           where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef300c9bdbdfa8b411e27133adccde8d4123c5396c3ee2d0958d3f5f1dd3988f"
+}

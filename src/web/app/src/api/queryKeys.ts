@@ -9,5 +9,11 @@ export const queryKeys = {
   users: ["users"],
   roles: ["roles"],
   groups: ["groups"],
+  /** Every organization the user can access, for pickers; also the prefix of the keys below. */
   organizations: ["organizations"],
+  organizationPages: ["organizations", "page"],
+  organizationShortcuts: ["organizations", "shortcuts"],
+  organizationDetails: ["organizations", "detail"],
+  organizationTypes: ["organization-types"],
+  organizationStatuses: ["organization-statuses"],
 } as const;

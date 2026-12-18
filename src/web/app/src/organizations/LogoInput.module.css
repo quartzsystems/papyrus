@@ -1,0 +1,29 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs);
+  min-height: 8rem;
+  padding: var(--mantine-spacing-md);
+  border: 1px dashed var(--mantine-color-dark-3);
+  border-radius: var(--mantine-radius-default);
+  text-align: center;
+}
+
+.zone[data-over] {
+  border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-color-dark-6);
+}
+
+.browse {
+  color: var(--mantine-primary-color-filled);
+  font-size: inherit;
+  text-decoration: underline;
+}

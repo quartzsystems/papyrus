@@ -88,7 +88,7 @@ function ReadOnlyPermission({
     <Group gap="sm" wrap="nowrap" align="flex-start">
       <ThemeIcon
         size="sm"
-        variant={on ? "light" : "transparent"}
+        variant={on ? "filled" : "transparent"}
         color={on ? undefined : "gray"}
         aria-label={on ? "Allowed" : "Not allowed"}
         role="img"

@@ -5,7 +5,7 @@
 // The whole theme: Mantine's defaults, used in the dark color scheme only (see
 // main.tsx), with the Quartz green as the primary color.
 
-import { createTheme, rem, type MantineColorsTuple } from "@mantine/core";
+import { ActionIcon, createTheme, rem, type MantineColorsTuple } from "@mantine/core";
 
 // Built around the three greens of the supplied Papyrus logo: #00d992 (5),
 // #009466 (7) and #00543a (9).
@@ -23,6 +23,21 @@ const quartz: MantineColorsTuple = [
 ];
 
 export const theme = createTheme({
+  components: {
+    // Red subtle icon buttons, such as a table's Delete, light up on hover in
+    // the same solid red as a Delete button (red.8), with a white icon.
+    ActionIcon: ActionIcon.extend({
+      vars: (_theme, props) =>
+        props.variant === "subtle" && props.color === "red"
+          ? {
+              root: {
+                "--ai-hover": "var(--mantine-color-red-8)",
+                "--ai-hover-color": "var(--mantine-color-white)",
+              },
+            }
+          : { root: {} },
+    }),
+  },
   colors: { quartz },
   primaryColor: "quartz",
   // The logo's bright green, with dark text on it. One shade for both schemes:

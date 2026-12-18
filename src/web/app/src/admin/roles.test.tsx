@@ -73,12 +73,12 @@ describe("Admin / Roles", () => {
     expect(
       await screen.findByText("Only administrators have these; a custom role cannot."),
     ).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: /Manage roles/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Manage Roles/ })).toBeNull();
 
     await user.type(screen.getByLabelText("Name"), "Night shift");
     await user.click(screen.getByLabelText("Start From", { selector: "input" }));
     await user.click(await screen.findByRole("option", { name: "Creator" }));
-    await user.click(screen.getByRole("checkbox", { name: /View activity logs/ }));
+    await user.click(screen.getByRole("checkbox", { name: /View Activity Logs/ }));
     await user.click(screen.getByRole("button", { name: "Create Role" }));
 
     await waitFor(() => {
@@ -100,7 +100,7 @@ describe("Admin / Roles", () => {
     renderApp(`/admin/roles/${String(HELP_DESK.short_id)}/edit`);
     const name = await screen.findByLabelText<HTMLInputElement>("Name");
     expect(name.value).toBe("Help desk");
-    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Manage users/ }).checked).toBe(
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Manage Users/ }).checked).toBe(
       true,
     );
     await user.click(screen.getByRole("button", { name: "Save" }));

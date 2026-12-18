@@ -14,15 +14,14 @@ export const organizationsQueryOptions = queryOptions({
   queryKey: queryKeys.organizations,
   queryFn: async (): Promise<Organization[]> => {
     const all: Organization[] = [];
-    let cursor: string | undefined;
-    do {
+    for (;;) {
       const { data, error, response } = await api.GET("/api/v1/organizations", {
-        params: { query: { limit: 200, cursor } },
+        params: { query: { limit: 200, offset: all.length } },
       });
       if (data === undefined) throw new ApiProblem(response.status, error);
       all.push(...data.items);
-      cursor = data.next_cursor ?? undefined;
-    } while (cursor !== undefined);
+      if (data.items.length === 0 || all.length >= data.matching) break;
+    }
     return all.sort((a, b) => a.name.localeCompare(b.name));
   },
 });

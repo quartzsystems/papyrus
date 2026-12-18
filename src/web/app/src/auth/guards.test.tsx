@@ -81,7 +81,7 @@ describe("route guards", () => {
     respond("GET", "/api/v1/users", 200, []);
     respond("GET", "/api/v1/roles", 200, { built_in: [], custom: [] });
     respond("GET", "/api/v1/groups", 200, []);
-    respond("GET", "/api/v1/organizations", 200, { items: [], next_cursor: null });
+    respond("GET", "/api/v1/organizations", 200, { items: [], matching: 0, total: 0 });
     const { router } = renderApp("/admin");
     expect(await screen.findByRole("heading", { level: 1, name: "Users" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/admin/users");

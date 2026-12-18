@@ -201,10 +201,12 @@ mod tests {
         )
         .await
         .unwrap();
-        let acme =
-            crate::organizations::create(&pool, &NewOrganization::new("Acme", None).unwrap())
-                .await
-                .unwrap();
+        let acme = crate::organizations::create(
+            &mut pool.acquire().await.unwrap(),
+            &NewOrganization::new("Acme", None).unwrap(),
+        )
+        .await
+        .unwrap();
         let input = GroupInput::new("Tier 1", "Help desk", true, [ada.id], [acme.id]).unwrap();
         let group = create(&mut conn, &input).await.unwrap();
         assert_eq!(group.member_ids, [ada.id]);
@@ -229,10 +231,12 @@ mod tests {
         tx.rollback().await.unwrap();
 
         // New organizations join groups that take them automatically.
-        let globex =
-            crate::organizations::create(&pool, &NewOrganization::new("Globex", None).unwrap())
-                .await
-                .unwrap();
+        let globex = crate::organizations::create(
+            &mut pool.acquire().await.unwrap(),
+            &NewOrganization::new("Globex", None).unwrap(),
+        )
+        .await
+        .unwrap();
         crate::organizations::add_to_auto_groups(&pool, globex.id)
             .await
             .unwrap();

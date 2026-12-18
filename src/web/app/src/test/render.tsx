@@ -120,3 +120,27 @@ export function renderApp(path: string) {
   const utils = render(<App queryClient={queryClient} router={router} />);
   return { ...utils, router, queryClient };
 }
+
+/** An organization as GET /api/v1/organizations lists it. */
+export function organization(id: string, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    short_id: 100000000 + Number.parseInt(id.slice(-4), 16),
+    name,
+    short_name: null,
+    type: null,
+    status: null,
+    description: "",
+    logo_url: null,
+    favorite: false,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    archived_at: null,
+    ...extra,
+  };
+}
+
+/** A page of the organizations list holding `items`. */
+export function organizationPage(items: unknown[]) {
+  return { items, matching: items.length, total: items.length };
+}

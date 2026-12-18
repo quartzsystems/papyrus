@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into organization_visits (user_id, organization_id) values ($1, $2)\n         on conflict (user_id, organization_id)\n             do update set visited_at = greatest(now(), organization_visits.visited_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa3f7ca4590eacc4ffa1def05830f6bc0b0da56f809a6f930556a24f0f28242c"
+}

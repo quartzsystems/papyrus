@@ -7,23 +7,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "../auth/session";
 import { api, respond, respondWith, resetApi, result } from "../test/apiMock";
-import { ADA, GRACE, renderApp, signIn } from "../test/render";
+import { ADA, GRACE, organization, organizationPage, renderApp, signIn } from "../test/render";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
 
-const ACME = org("0192f0c4-0000-7000-8000-0000000000a1", "Acme");
-const GLOBEX = org("0192f0c4-0000-7000-8000-0000000000a2", "Globex");
-
-function org(id: string, name: string) {
-  return {
-    id,
-    name,
-    short_name: null,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    archived_at: null,
-  };
-}
+const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme");
+const GLOBEX = organization("0192f0c4-0000-7000-8000-0000000000a2", "Globex");
 
 const HELP_DESK = {
   id: "0192f0c4-0000-7000-8000-0000000000c1",
@@ -67,7 +56,7 @@ beforeEach(() => {
   respondWith("GET", "/api/v1/users", () => result(200, users));
   respond("GET", "/api/v1/roles", 200, ROLES);
   respond("GET", "/api/v1/groups", 200, [TIER1]);
-  respond("GET", "/api/v1/organizations", 200, { items: [ACME, GLOBEX], next_cursor: null });
+  respond("GET", "/api/v1/organizations", 200, organizationPage([ACME, GLOBEX]));
 });
 
 async function openUsers() {

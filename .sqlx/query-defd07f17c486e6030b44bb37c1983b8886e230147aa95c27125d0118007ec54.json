@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into organization_logos (organization_id, content_type, data)\n           values ($1, $2, $3)\n           on conflict (organization_id) do update\n               set content_type = excluded.content_type,\n                   data = excluded.data,\n                   updated_at = greatest(now(), organization_logos.updated_at + interval '1 millisecond')\n           returning updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organization_logos",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "defd07f17c486e6030b44bb37c1983b8886e230147aa95c27125d0118007ec54"
+}

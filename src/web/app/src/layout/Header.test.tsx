@@ -250,10 +250,7 @@ describe("sign out", () => {
 });
 
 describe("pages", () => {
-  it.each([
-    ["/dashboard", "Dashboard"],
-    ["/organizations", "Organizations"],
-  ])("%s is a placeholder with its title", async (path, title) => {
+  it.each([["/dashboard", "Dashboard"]])("%s is a placeholder with its title", async (path, title) => {
     signIn(GRACE);
     renderApp(path);
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeTruthy();

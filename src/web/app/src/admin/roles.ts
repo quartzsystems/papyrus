@@ -72,7 +72,7 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
       { key: "documentation.delete", label: "Delete", description: "Delete documentation." },
       {
         key: "documentation.permissions",
-        label: "Set access",
+        label: "Set Access",
         description: "Decide who can see individual items.",
       },
     ],
@@ -102,36 +102,36 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
     permissions: [
       {
         key: "users.manage",
-        label: "Manage users",
+        label: "Manage Users",
         description: "Add, edit and delete users, except administrators.",
       },
       {
         key: "groups.manage",
-        label: "Manage groups",
+        label: "Manage Groups",
         description: "Create groups, and edit the groups they belong to.",
       },
-      { key: "activity_logs.view", label: "View activity logs", description: "See who did what." },
+      { key: "activity_logs.view", label: "View Activity Logs", description: "See who did what." },
       {
         key: "data.import",
-        label: "Import data",
+        label: "Import Data",
         description: "Bring in data from elsewhere. Needs access to all organizations.",
       },
     ],
   },
   {
-    title: "Administrators only",
+    title: "Administrators Only",
     administratorOnly: true,
     permissions: [
-      { key: "data.export", label: "Export data", description: "Export everything." },
-      { key: "roles.manage", label: "Manage roles", description: "Create and change custom roles." },
+      { key: "data.export", label: "Export Data", description: "Export everything." },
+      { key: "roles.manage", label: "Manage Roles", description: "Create and change custom roles." },
       {
         key: "settings.manage",
-        label: "Change settings",
+        label: "Change Settings",
         description: "Change how Papyrus works for everyone.",
       },
       {
         key: "administrators.manage",
-        label: "Manage administrators",
+        label: "Manage Administrators",
         description: "Make, change and delete administrators.",
       },
     ],

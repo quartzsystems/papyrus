@@ -1,0 +1,186 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select o.id, o.short_id, o.name, o.short_name, o.type_id, o.status_id, o.description,\n                  l.updated_at as \"logo_updated_at?\", o.created_at, o.updated_at, o.archived_at,\n                  t.name as \"type_name?\", s.name as \"status_name?\",\n                  (f.user_id is not null) as \"favorite!\"\n           from organizations o\n           left join organization_logos l on l.organization_id = o.id\n           left join organization_types t on t.id = o.type_id\n           left join organization_statuses s on s.id = o.status_id\n           left join organization_favorites f on f.organization_id = o.id and f.user_id = $1\n           where ($2 or o.archived_at is null)\n             and ($3::uuid[] is null or o.id = any($3))\n             and not exists (\n                 select 1 from unnest($4::text[]) w\n                 where not (o.name ilike w or coalesce(o.short_name, '') ilike w\n                            or coalesce(t.name, '') ilike w or coalesce(s.name, '') ilike w))\n           order by\n             case when $5 = 'type' and not $6 then lower(t.name) end asc nulls last,\n             case when $5 = 'type' and $6 then lower(t.name) end desc nulls last,\n             case when $5 = 'status' and not $6 then lower(s.name) end asc nulls last,\n             case when $5 = 'status' and $6 then lower(s.name) end desc nulls last,\n             case when $5 = 'favorite' and not $6 then f.user_id is null end asc,\n             case when $5 = 'favorite' and $6 then f.user_id is null end desc,\n             case when $6 and $5 = 'name' then lower(o.name) end desc,\n             lower(o.name) asc,\n             o.id\n           offset $7 limit $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "short_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "short_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "type_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "status_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "logo_updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organization_logos",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "type_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_types",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "status_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_statuses",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "favorite!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "199b5840a4793f5dd57f4471f511e27a1130c473f38cac1e14696eb0cd196c0b"
+}

@@ -76,6 +76,10 @@ pub enum Action {
     OrganizationRead,
     OrganizationUpdate,
     OrganizationArchive,
+    /// Add an organization type or status, for everyone to pick from.
+    OrganizationLabelCreate,
+    /// Add an organization to, or take it from, one's own favorites.
+    OrganizationFavorite,
 }
 
 /// What the action applies to.
@@ -141,6 +145,8 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (OrganizationArchive, Resource::Organization(org)) => {
             actor.can(P::OrganizationsArchive) && actor.in_organization(org)
         }
+        (OrganizationLabelCreate, Resource::Instance) => actor.can(P::OrganizationsCreate),
+        (OrganizationFavorite, Resource::Organization(org)) => actor.in_organization(org),
         // Any other pairing is a programming error; deny it.
         _ => false,
     };
@@ -256,6 +262,26 @@ mod tests {
             Resource::Organization(acme)
         ));
         assert!(ok(&reader, Action::OrganizationList, Resource::Instance));
+        assert!(ok(
+            &reader,
+            Action::OrganizationFavorite,
+            Resource::Organization(acme)
+        ));
+        assert!(!ok(
+            &reader,
+            Action::OrganizationFavorite,
+            Resource::Organization(other)
+        ));
+        assert!(!ok(
+            &reader,
+            Action::OrganizationLabelCreate,
+            Resource::Instance
+        ));
+        assert!(ok(
+            &admin,
+            Action::OrganizationLabelCreate,
+            Resource::Instance
+        ));
     }
 
     #[test]

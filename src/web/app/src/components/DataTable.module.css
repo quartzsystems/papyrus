@@ -1,0 +1,75 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+.th {
+  position: relative;
+}
+
+/* Once columns have widths, long text is cut short rather than wrapped. */
+.fixed .cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  max-width: 100%;
+  font-weight: inherit;
+  color: inherit;
+}
+
+.sortLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sortIcon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+
+.sort[data-sorted] .sortIcon {
+  color: var(--mantine-color-text);
+}
+
+/* The grip on a header's right edge: drag, or focus and use the arrow keys. */
+.handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 0.5rem;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.handle::after {
+  content: "";
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  right: 0;
+  width: 1px;
+  background: var(--mantine-color-dark-4);
+}
+
+.handle:hover::after,
+.handle:focus-visible::after,
+.handle[data-active]::after {
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--mantine-primary-color-filled);
+}
+
+.handle:focus-visible {
+  outline: none;
+}

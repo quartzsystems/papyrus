@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from organization_visits where user_id = $1 and organization_id not in (\n             select organization_id from organization_visits\n             where user_id = $1 order by visited_at desc limit $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28b7670c07896b8ff772c89abf09e06306ed9cafe80462d90dd999a78ece9c68"
+}

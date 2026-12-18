@@ -2,10 +2,9 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { createFileRoute } from "@tanstack/react-router";
-import { PagePlaceholder } from "../../components/PagePlaceholder";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_app/organizations")({
   staticData: { crumb: "Organizations" },
-  component: () => <PagePlaceholder title="Organizations" />,
+  component: Outlet,
 });

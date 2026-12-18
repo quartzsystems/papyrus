@@ -58,7 +58,8 @@ async fn login_and_organization_crud(pool: PgPool) {
         .send(Method::GET, "/api/v1/organizations", None, &s)
         .await;
     assert_eq!(res.json()["items"].as_array().unwrap().len(), 1);
-    assert_eq!(res.json()["next_cursor"], serde_json::Value::Null);
+    assert_eq!(res.json()["total"], 1);
+    assert_eq!(res.json()["matching"], 1);
 
     // Update: rename, then clear the short name.
     let res = app
@@ -237,36 +238,34 @@ async fn validation_pagination_and_not_found(pool: PgPool) {
         .await;
     }
     let mut seen = Vec::new();
-    let mut cursor: Option<String> = None;
-    loop {
-        let uri = match &cursor {
-            Some(c) => format!("/api/v1/organizations?limit=2&cursor={c}"),
-            None => "/api/v1/organizations?limit=2".to_owned(),
-        };
+    for offset in (0..6).step_by(2) {
+        let uri = format!("/api/v1/organizations?limit=2&offset={offset}");
         let page = app.send(Method::GET, &uri, None, &s).await.json();
+        assert_eq!(page["total"], 5);
         for item in page["items"].as_array().unwrap() {
             seen.push(item["name"].as_str().unwrap().to_owned());
         }
-        match page["next_cursor"].as_str() {
-            Some(c) => cursor = Some(c.to_owned()),
-            None => break,
-        }
     }
     assert_eq!(seen, ["Org 0", "Org 1", "Org 2", "Org 3", "Org 4"]);
+    let page = app
+        .send(
+            Method::GET,
+            "/api/v1/organizations?sort=name&order=desc&limit=1",
+            None,
+            &s,
+        )
+        .await
+        .json();
+    assert_eq!(page["items"][0]["name"], "Org 4");
 
     let res = app
         .send(Method::GET, "/api/v1/organizations?limit=0", None, &s)
         .await;
     assert_eq!(res.status, StatusCode::BAD_REQUEST);
     let res = app
-        .send(
-            Method::GET,
-            "/api/v1/organizations?cursor=garbage",
-            None,
-            &s,
-        )
+        .send(Method::GET, "/api/v1/organizations?sort=garbage", None, &s)
         .await;
-    assert_eq!(res.json()["code"], "invalid_cursor");
+    assert_eq!(res.status, StatusCode::BAD_REQUEST);
     let missing = uuid::Uuid::now_v7();
     let res = app
         .send(

@@ -17,7 +17,14 @@ pub use access::{
 };
 pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
 pub use error::ValidationError;
-pub use id::{AuditId, GroupId, OrganizationId, RoleId, SessionId, UserId};
-pub use organization::{NewOrganization, Organization, OrganizationPatch};
+pub use id::{
+    AuditId, GroupId, LocationId, OrganizationId, OrganizationStatusId, OrganizationTypeId, RoleId,
+    SessionId, UserId,
+};
+pub use organization::{
+    Address, AddressInput, Location, MAX_ORGANIZATION_DESCRIPTION_CHARS,
+    MAX_ORGANIZATION_LABEL_CHARS, NewOrganization, Organization, OrganizationLabel,
+    OrganizationPatch, OrganizationStatus, OrganizationType, organization_label_name,
+};
 pub use time::OffsetDateTime;
 pub use user::{Email, MAX_NAME_CHARS, NewUser, PersonName, User};

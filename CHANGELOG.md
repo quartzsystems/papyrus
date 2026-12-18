@@ -52,3 +52,22 @@ All notable changes to Papyrus are recorded here. Add entries under
 - Web UI: an Admin sidebar (Settings, Users, Roles, Groups, Activity Logs,
   Import Data, Export Data), a breadcrumb bar, a Users table with New User and
   Edit User pages and a delete confirmation, and 2px corners throughout.
+- Organizations have a type and a status, picked from lists that start with
+  Client, Prospect, Vendor, Partner and Internal, and Active and Inactive;
+  anyone who can create organizations adds more (`GET`/`POST
+  /api/v1/organization-types` and `/api/v1/organization-statuses`). They also
+  have a description, a nine-digit `short_id`, an optional logo (`GET`/`PUT`/
+  `DELETE /api/v1/organizations/{id}/logo`) and a primary location, the first
+  of their locations. Each user has favorite organizations (`PUT`/`DELETE
+  /api/v1/organizations/{id}/favorite`) and the ten they opened last
+  (`GET /api/v1/organizations/shortcuts`); `GET /api/v1/organizations/{id}`
+  takes the id or short id and counts as opening it.
+- `GET /api/v1/organizations` searches (`q`), sorts (`sort`, `order`) and
+  pages with `offset` and `limit`, returning `matching` and `total` counts;
+  `cursor` and `next_cursor` are gone.
+- Web UI: the Organizations page shows Recents, Favorites and a searchable
+  list with selection, favorite stars, edit and archive; New Organization and
+  Edit Organization pages, with types and statuses added as you type, the
+  primary location and a logo shrunk in the browser. Every table sorts by any
+  column and has resizable columns, remembered per browser. Permission names
+  are in title case, and red icon buttons hover in solid red.

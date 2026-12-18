@@ -119,6 +119,24 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::organizations::update
         ))
         .routes(routes!(routes::organizations::archive))
+        .routes(routes!(routes::organizations::shortcuts))
+        .routes(routes!(
+            routes::organizations::logo,
+            routes::organizations::set_logo,
+            routes::organizations::remove_logo
+        ))
+        .routes(routes!(
+            routes::organizations::favorite,
+            routes::organizations::unfavorite
+        ))
+        .routes(routes!(
+            routes::organizations::list_types,
+            routes::organizations::create_type
+        ))
+        .routes(routes!(
+            routes::organizations::list_statuses,
+            routes::organizations::create_status
+        ))
 }
 
 struct Parts {
