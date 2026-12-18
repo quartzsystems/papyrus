@@ -2,42 +2,35 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { NavLink, Text } from "@mantine/core";
-import { Link, useLocation } from "@tanstack/react-router";
-import { Fragment } from "react";
-import { adminPagesFor } from "../admin/pages";
+import { useLocation } from "@tanstack/react-router";
+import { adminPagesFor, type AdminPage } from "../admin/pages";
 import { usePermissions } from "../auth/guards";
-import classes from "./Sidebar.module.css";
+import { SidebarLink } from "./SidebarLink";
+import { SidebarSection } from "./SidebarSection";
 
 export function AdminSidebar() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const pages = adminPagesFor(usePermissions());
+  const link = ({ label, to, icon }: AdminPage) => (
+    <SidebarLink
+      key={to}
+      label={label}
+      icon={icon}
+      active={pathname === to || pathname.startsWith(`${to}/`)}
+      link={{ to }}
+    />
+  );
+  const sections = [...new Set(pages.flatMap((p) => p.section ?? []))];
   return (
     <>
-      <Text component="h2" className={classes.heading}>
-        Admin
-      </Text>
-      {pages.map(({ label, to, icon: Icon, section }, i) => {
-        const active = pathname === to || pathname.startsWith(`${to}/`);
-        const startsSection = section !== undefined && section !== pages[i - 1]?.section;
-        return (
-          <Fragment key={to}>
-            {startsSection && (
-              <Text component="h3" className={classes.section}>
-                {section}
-              </Text>
-            )}
-            <NavLink
-              label={label}
-              leftSection={<Icon aria-hidden size="1rem" stroke={1.75} />}
-              active={active}
-              aria-current={active ? "page" : undefined}
-              className={classes.item}
-              renderRoot={(props) => <Link to={to} {...props} />}
-            />
-          </Fragment>
-        );
-      })}
+      <SidebarSection id="admin" title="Admin" level={2}>
+        {pages.filter((p) => p.section === undefined).map(link)}
+      </SidebarSection>
+      {sections.map((section) => (
+        <SidebarSection key={section} id={`admin.${section}`} title={section}>
+          {pages.filter((p) => p.section === section).map(link)}
+        </SidebarSection>
+      ))}
     </>
   );
 }

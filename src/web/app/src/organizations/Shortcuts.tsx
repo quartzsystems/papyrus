@@ -2,21 +2,32 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Group, Stack, Text, Tooltip } from "@mantine/core";
+import { Group, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { IconClock, IconStarFilled } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { OrganizationAvatar } from "./OrganizationAvatar";
 import type { Shortcut } from "./queries";
+import classes from "./Shortcuts.module.css";
 
 function Tile({ org }: { org: Shortcut }) {
   return (
     <Tooltip label={org.name} openDelay={400}>
-      <Stack component="li" gap={6} align="center" w="6.5rem">
-        <OrganizationAvatar name={org.name} logoUrl={org.logo_url} />
-        <Text size="xs" ta="center" truncate w="100%">
-          {org.name}
-        </Text>
-      </Stack>
+      <li className={classes.tile}>
+        <UnstyledButton
+          className={classes.link}
+          renderRoot={(props) => (
+            <Link to="/organizations/$shortId" params={{ shortId: String(org.short_id) }} {...props} />
+          )}
+        >
+          <Stack gap={6} align="center">
+            <OrganizationAvatar name={org.name} logoUrl={org.logo_url} />
+            <Text size="xs" ta="center" truncate w="100%">
+              {org.name}
+            </Text>
+          </Stack>
+        </UnstyledButton>
+      </li>
     </Tooltip>
   );
 }

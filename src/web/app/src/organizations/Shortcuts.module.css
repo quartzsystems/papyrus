@@ -1,0 +1,21 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+.tile {
+  width: 6.5rem;
+}
+
+/* The whole tile opens the organization; it lights up on hover. */
+.link {
+  display: block;
+  width: 100%;
+  padding: var(--mantine-spacing-xs) 0;
+  border-radius: var(--mantine-radius-default);
+
+  @mixin hover {
+    background-color: var(--mantine-color-dark-6);
+  }
+}

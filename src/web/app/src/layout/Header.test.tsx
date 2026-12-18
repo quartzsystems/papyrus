@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../api/queryKeys";
 import { api, respond, resetApi } from "../test/apiMock";
-import { ADA, GRACE, renderApp, signIn } from "../test/render";
+import { ADA, GRACE, organization, renderApp, signIn } from "../test/render";
 import { isActiveTab } from "./HeaderTabs";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
@@ -75,10 +75,14 @@ describe("header", () => {
 
   it("keeps Organizations active on a nested path", async () => {
     signIn(ADA);
-    renderApp("/organizations/123");
+    respond("GET", "/api/v1/organizations/{id}", 200, {
+      ...organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme"),
+      primary_location: null,
+    });
+    renderApp("/organizations/123/contacts");
     const nav = await mainNav();
     expect(nav.getByRole("link", { name: "Organizations" }).getAttribute("aria-current")).toBe("page");
-    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Acme" })).toBeTruthy();
   });
 
   it("moves the active tab when another tab is followed", async () => {

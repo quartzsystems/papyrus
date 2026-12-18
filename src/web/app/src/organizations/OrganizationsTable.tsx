@@ -2,7 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { ActionIcon, Checkbox, Group, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Checkbox, Group, Text, Tooltip } from "@mantine/core";
 import { IconArchive, IconPencil, IconStar, IconStarFilled } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useCan } from "../auth/guards";
@@ -111,9 +111,22 @@ export function OrganizationsTable({
       header: "Name",
       sortable: true,
       render: (org) => (
-        <Text size="sm" fw={500} truncate>
+        <Anchor
+          size="sm"
+          fw={500}
+          c="inherit"
+          truncate
+          display="block"
+          renderRoot={(props) => (
+            <Link
+              to="/organizations/$shortId"
+              params={{ shortId: String(org.short_id) }}
+              {...props}
+            />
+          )}
+        >
           {org.name}
-        </Text>
+        </Anchor>
       ),
     },
     {

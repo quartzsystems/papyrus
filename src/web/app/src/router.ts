@@ -4,6 +4,7 @@
 
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
+import type { ComponentType } from "react";
 import type { SidebarName } from "./layout/sidebars";
 import { routeTree } from "./routeTree.gen";
 
@@ -38,7 +39,10 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     /** The sidebar this route and those below it show (see layout/sidebars). */
     sidebar?: SidebarName;
-    /** This route's label in the breadcrumb bar. */
-    crumb?: string;
+    /**
+     * This route's label in the breadcrumb bar: text, or a component for one
+     * that depends on data, such as the organization's name.
+     */
+    crumb?: string | ComponentType;
   }
 }

@@ -204,4 +204,78 @@ describe("Organizations", () => {
       expect((type as HTMLInputElement).value).toBe("Reseller");
     });
   });
+
+  it("opens an organization at Home, with its sidebar and breadcrumbs", async () => {
+    signIn(ADA);
+    localStorage.clear();
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/organizations/{id}", 200, {
+      ...ACME,
+      description: "Our biggest client.",
+      primary_location: {
+        name: "Head Office",
+        address_1: "1 Main Street",
+        address_2: "",
+        city: "Springfield",
+        region: "IL",
+        postal_code: "62701",
+        country: "US",
+      },
+    });
+    const { router } = renderApp("/organizations");
+    const table = within(await screen.findByRole("table", { name: "Organizations" }));
+    await user.click(table.getByRole("link", { name: "Acme Corp" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Acme Corp" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/organizations/${String(ACME.short_id)}`);
+    expect(screen.getByText("Head Office")).toBeTruthy();
+    expect(screen.getByText("Springfield, IL 62701")).toBeTruthy();
+    expect(screen.getByText("Our biggest client.")).toBeTruthy();
+    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+    expect(crumbs.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Organizations",
+      "Acme Corp",
+      "Home",
+    ]);
+
+    const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+    expect(sidebar.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Home",
+      "Contacts",
+      "Locations",
+      "Passwords",
+      "Documents",
+      "Vendors / Support",
+      "Configurations",
+    ]);
+    expect(sidebar.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
+    await user.click(sidebar.getByRole("link", { name: "Vendors / Support" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Vendors / Support" })).toBeTruthy();
+    expect(document.title).toBe("Vendors / Support · Acme Corp — Papyrus");
+    expect(crumbs.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Organizations",
+      "Acme Corp",
+      "Vendors / Support",
+    ]);
+    expect(sidebar.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBeNull();
+
+    // The Primary heading collapses its entries, and stays collapsed.
+    const toggle = sidebar.getByRole("button", { name: "Primary" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await user.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(localStorage.getItem("papyrus.sidebar.organization.primary.collapsed")).toBe("true");
+  });
+
+  it("says so when the organization does not exist", async () => {
+    signIn(ADA);
+    respond("GET", "/api/v1/organizations/{id}", 404, {
+      type: "about:blank",
+      title: "Not Found",
+      status: 404,
+      code: "not_found",
+      detail: "No such organization.",
+    });
+    renderApp("/organizations/999999999");
+    expect(await screen.findByText(/There is no such organization/)).toBeTruthy();
+  });
 });

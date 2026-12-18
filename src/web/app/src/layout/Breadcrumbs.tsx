@@ -46,7 +46,7 @@ export function Breadcrumbs() {
                   aria-current={last ? "page" : undefined}
                   activeOptions={{ exact: true }}
                 >
-                  {crumb.label}
+                  {typeof crumb.label === "string" ? crumb.label : <crumb.label />}
                 </Link>
               </li>
             </Fragment>

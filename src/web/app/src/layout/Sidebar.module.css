@@ -4,26 +4,41 @@
  * root directory of this project.
  */
 
-/* Shown in capitals; the text itself stays "Admin" for screen readers. */
-.heading {
+/* Room above a sidebar that starts with an entry rather than a heading. */
+.top {
+  padding-top: var(--mantine-spacing-xs);
+}
+
+/* A group of entries, such as Primary: titled like the heading, with an arrow
+   on the right that collapses it. */
+.sectionHeading {
   margin: 0;
+}
+
+.sectionToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
   padding: var(--mantine-spacing-md) var(--mantine-spacing-md) var(--mantine-spacing-xs);
   font-size: var(--mantine-font-size-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--mantine-color-text);
+
+  @mixin hover {
+    color: var(--mantine-color-white);
+  }
 }
 
-/* A group of pages, such as Default Types: smaller and quieter than the heading. */
-.section {
-  margin: 0;
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-md) var(--mantine-spacing-xs);
-  font-size: var(--mantine-font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+.chevron {
   color: var(--mantine-color-dimmed);
+  transition: transform 150ms ease;
+
+  &[data-collapsed] {
+    transform: rotate(-90deg);
+  }
 }
 
 /* Square like the header tabs; the current page is marked by a bar on the

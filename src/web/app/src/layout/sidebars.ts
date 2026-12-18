@@ -5,6 +5,7 @@
 import type { ComponentType } from "react";
 import type { Permission } from "../auth/permissions";
 import { AdminSidebar } from "./AdminSidebar";
+import { OrganizationSidebar } from "./OrganizationSidebar";
 
 interface Sidebar {
   /** Shown only to users with this permission. */
@@ -18,6 +19,7 @@ interface Sidebar {
  */
 const ALL = {
   admin: { requires: "admin.access", Content: AdminSidebar },
+  organization: { Content: OrganizationSidebar },
 } satisfies Record<string, Sidebar>;
 
 export type SidebarName = keyof typeof ALL;

@@ -79,3 +79,10 @@ All notable changes to Papyrus are recorded here. Add entries under
   its name can be used again. The lists now carry `organization_count`.
 - Web UI: a Default Types group in the Admin sidebar, with Organization Types
   and Organization Statuses pages to add, rename and archive them.
+- Web UI: organizations open from the list and from Recents and Favorites, at
+  `/organizations/<short id>`: the organization's name on top, breadcrumbs
+  such as Organizations / Name / Home, an overview on Home, and a sidebar with
+  Home and a Primary group (Contacts, Locations, Passwords, Documents,
+  Vendors / Support, Configurations; not built yet). Editing moves to
+  `/organizations/<short id>/edit`. Sidebar headings collapse with the arrow on
+  their right, remembered per browser.
