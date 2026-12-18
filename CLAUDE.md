@@ -65,7 +65,7 @@ may use `release`. Nothing in `core/` or `security/` depends on `db`, `api` or a
 ## Commands
 
 Needs: Rust (pinned by `rust-toolchain.toml`), `just`, `bun`, Docker,
-`shellcheck`, `cargo-deny`, `sqlx-cli` (`cargo install sqlx-cli --no-default-features
+`shellcheck`, `cargo-deny`, `cargo-nextest`, `sqlx-cli` (`cargo install sqlx-cli --no-default-features
 --features postgres,rustls`). On Windows, recipes run under Git for Windows' bash
 (`C:/Program Files/Git/bin/bash.exe`); packaging and the static build need Linux
 (CI, or Docker).
@@ -75,7 +75,7 @@ just db-up          start dev PostgreSQL (compose.dev.yml)
 just dev            PostgreSQL + server (:8080) + Vite (:5173)
 just check          everything CI checks; run before every commit
 just fmt            format Rust
-just test           Rust tests (needs just db-up)
+just test           Rust tests with cargo-nextest, then doc tests (needs just db-up)
 just prepare        refresh the .sqlx/ offline query cache
 just gen-api        regenerate src/web/app/src/api/schema.d.ts
 just web-test       web app tests in watch mode

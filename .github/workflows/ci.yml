@@ -48,7 +48,7 @@ jobs:
           bun-version-file: src/web/app/package.json
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          tool: just,cargo-deny,shellcheck
+          tool: just,cargo-deny,cargo-nextest,shellcheck
       - name: Install sqlx-cli
         run: command -v sqlx || cargo install --locked sqlx-cli --no-default-features --features postgres,rustls
       - run: just check

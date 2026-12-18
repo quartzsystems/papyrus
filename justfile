@@ -28,9 +28,12 @@ clippy:
 deny:
     cargo deny check
 
-# Run all Rust tests (integration tests need DATABASE_URL; see `just db-up`).
+# Run all Rust tests (integration tests need DATABASE_URL; see `just db-up`):
+# cargo-nextest runs every test binary at once, then cargo the doc tests,
+# which nextest does not run.
 test:
-    cargo test --workspace
+    cargo nextest run --workspace --no-tests=pass
+    cargo test --workspace --doc
 
 check-headers:
     ci/headers.sh
