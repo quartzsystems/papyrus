@@ -87,7 +87,6 @@
   z-index: 1;
   background-color: var(--mantine-color-body);
   background-image: linear-gradient(var(--papyrus-row-bg, transparent), var(--papyrus-row-bg, transparent));
-  box-shadow: inset calc(0.0625rem * var(--mantine-scale)) 0 0 var(--mantine-color-dark-4);
 }
 
 tr:hover > .sticky {

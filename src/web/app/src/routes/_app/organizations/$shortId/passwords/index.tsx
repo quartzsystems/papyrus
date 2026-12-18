@@ -198,14 +198,6 @@ function PasswordsPage() {
             </Menu.Target>
             <Menu.Dropdown>
               <Menu.Item
-                leftSection={<IconFolderPlus aria-hidden size="1rem" />}
-                onClick={() => {
-                  setEditingFolder("new");
-                }}
-              >
-                Folder
-              </Menu.Item>
-              <Menu.Item
                 leftSection={<IconKey aria-hidden size="1rem" />}
                 onClick={() => {
                   void navigate({
@@ -216,6 +208,14 @@ function PasswordsPage() {
                 }}
               >
                 Password
+              </Menu.Item>
+              <Menu.Item
+                leftSection={<IconFolderPlus aria-hidden size="1rem" />}
+                onClick={() => {
+                  setEditingFolder("new");
+                }}
+              >
+                Folder
               </Menu.Item>
             </Menu.Dropdown>
           </Menu>

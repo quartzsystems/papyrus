@@ -34,7 +34,11 @@ export function SidebarLink({
       label={collapsed ? undefined : label}
       aria-label={collapsed ? label : undefined}
       data-collapsed={collapsed || undefined}
-      classNames={{ body: classes.itemBody, label: classes.itemLabel }}
+      classNames={{
+        body: classes.itemBody,
+        label: classes.itemLabel,
+        section: classes.itemSection,
+      }}
       leftSection={<IconComponent aria-hidden size="1rem" stroke={1.75} />}
       active={active}
       rightSection={
@@ -50,7 +54,12 @@ export function SidebarLink({
     />
   );
   return (
-    <Tooltip label={label} position="right" disabled={!collapsed} openDelay={150}>
+    <Tooltip
+      label={label}
+      position="right"
+      disabled={!collapsed}
+      openDelay={150}
+    >
       {entry}
     </Tooltip>
   );

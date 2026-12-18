@@ -5,7 +5,13 @@
 // The whole theme: Mantine's defaults, used in the dark color scheme only (see
 // main.tsx), with the Quartz green as the primary color.
 
-import { ActionIcon, createTheme, rem, type MantineColorsTuple } from "@mantine/core";
+import {
+  ActionIcon,
+  createTheme,
+  rem,
+  Tooltip,
+  type MantineColorsTuple,
+} from "@mantine/core";
 
 // Built around the three greens of the supplied Papyrus logo: #00d992 (5),
 // #009466 (7) and #00543a (9).
@@ -36,6 +42,21 @@ export const theme = createTheme({
               },
             }
           : { root: {} },
+    }),
+    // Dark like the menus rather than Mantine's white, set off by a border.
+    Tooltip: Tooltip.extend({
+      vars: () => ({
+        tooltip: {
+          "--tooltip-bg": "var(--mantine-color-dark-6)",
+          "--tooltip-color": "var(--mantine-color-text)",
+        },
+      }),
+      styles: {
+        tooltip: {
+          border: `${rem(1)} solid var(--mantine-color-dark-4)`,
+          boxShadow: "var(--mantine-shadow-md)",
+        },
+      },
     }),
   },
   colors: { quartz },

@@ -74,12 +74,17 @@
   white-space: nowrap;
 }
 
-/* Icons only: centered in the narrow sidebar. */
+/* Icons only: centered in the narrow sidebar. The empty label area would
+   otherwise stretch and push the icon left. */
 .item[data-collapsed] {
   justify-content: center;
   padding-inline: 0;
 
-  & :global(.mantine-NavLink-section) {
-    margin-inline-end: 0;
+  & .itemBody {
+    display: none;
+  }
+
+  & .itemSection {
+    margin-inline: 0;
   }
 }
