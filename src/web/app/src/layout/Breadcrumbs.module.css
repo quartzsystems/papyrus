@@ -5,7 +5,8 @@
  */
 
 /* 32px under the header, from the sidebar's edge (or the left, without one)
-   to the right; stays in place while the page scrolls. */
+   to the right; stays in place while the page scrolls. Halfway between the
+   page and the header, so it stands apart from both and from the sidebar. */
 .bar {
   position: sticky;
   top: var(--app-shell-header-offset, 0rem);
@@ -14,7 +15,7 @@
   align-items: center;
   height: calc(2rem * var(--mantine-scale));
   padding-inline: var(--mantine-spacing-md);
-  background-color: var(--mantine-color-dark-8);
+  background-color: color-mix(in srgb, var(--mantine-color-dark-7), var(--mantine-color-dark-8));
   border-bottom: calc(0.0625rem * var(--mantine-scale)) solid var(--papyrus-edge);
   font-size: var(--mantine-font-size-xs);
   white-space: nowrap;
