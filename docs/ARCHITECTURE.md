@@ -47,7 +47,8 @@ axum or sqlx, so they are unit-tested without a database.
    unless the handler set its own; `/api/` responses without a `Cache-Control` get
    `no-store`. Pictures and logos keep `immutable` and their `sandbox` policy; the
    debug-only Swagger page at `/api/docs` has its own policy for its CDN.
-2. `/api/v1` routes are split into public (`health`, `ready`, `auth/login`,
+2. `/api/v1` routes are split into public (`health`, which answers only
+   `{"status": "ok"}`, `ready`, `auth/login`,
    `auth/mfa/verify`) and protected. The protected router is wrapped in the session
    middleware: it reads the session cookie, looks up the session by the SHA-256 of
    its token, rejects with 401 problem+json if absent or expired, and for mutating
@@ -58,6 +59,13 @@ axum or sqlx, so they are unit-tested without a database.
    setting.
 3. The handler builds an `authz::Actor` from the session and calls
    `authz::authorize(actor, action, resource)` before doing anything else.
+   An organization the actor cannot access does not exist for them: every route
+   that names one goes through `organizations::authorize_in`, which answers
+   `404 No such organization` for it (by id or short id alike) and keeps `403`
+   for one they see but may not act on, as passwords they may not see are 404.
+   `GET /users` and `GET /groups` leave out of `organization_ids` the
+   organizations the actor cannot access, and an update keeps those it was not
+   shown.
 4. Mutations run in a transaction that also inserts the `audit_log` row.
 5. Errors are RFC 9457 `application/problem+json` with a stable `code`.
 

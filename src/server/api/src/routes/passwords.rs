@@ -489,7 +489,7 @@ pub async fn list(
 ) -> ApiResult<axum::Json<PasswordList>> {
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut conn, &id).await?;
-    current.authorize(Action::PasswordRead, Resource::Organization(org))?;
+    crate::routes::organizations::authorize_in(&current, Action::PasswordRead, org)?;
     let folders = db::passwords::folders(&mut *conn, org).await?;
     let passwords = db::passwords::list(&mut *conn, org, viewer(&current)).await?;
     let categories = db::passwords::categories(&mut *conn, org).await?;
@@ -544,7 +544,7 @@ pub async fn create(
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut tx, &org).await?;
-    current.authorize(Action::PasswordCreate, Resource::Organization(org))?;
+    crate::routes::organizations::authorize_in(&current, Action::PasswordCreate, org)?;
     writable(&mut tx, org).await?;
     let key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
     let id = Uuid::now_v7();
@@ -1048,7 +1048,7 @@ pub async fn create_folder(
     let name = model::password_folder_name(&body.name)?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut tx, &org).await?;
-    current.authorize(Action::PasswordCreate, Resource::Organization(org))?;
+    crate::routes::organizations::authorize_in(&current, Action::PasswordCreate, org)?;
     writable(&mut tx, org).await?;
     let folder = db::passwords::create_folder(&mut *tx, org, &name)
         .await
@@ -1091,7 +1091,7 @@ pub async fn access_options(
 ) -> ApiResult<axum::Json<AccessOptions>> {
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut conn, &id).await?;
-    current.authorize(Action::PasswordRead, Resource::Organization(org))?;
+    crate::routes::organizations::authorize_in(&current, Action::PasswordRead, org)?;
     let (users, groups) = db::passwords::access_candidates(&mut conn, org).await?;
     Ok(axum::Json(AccessOptions {
         users: users.into_iter().map(AccessCandidate::from).collect(),

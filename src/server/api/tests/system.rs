@@ -10,13 +10,25 @@ use axum::http::StatusCode;
 use common::TestApp;
 use sqlx::PgPool;
 
+const PW: &str = "correct horse battery staple";
+
+/// Health says it is up and nothing else; the version is for signed-in users.
 #[sqlx::test(migrator = "db::MIGRATOR")]
-async fn health_reports_version(pool: PgPool) {
+async fn health_says_only_ok_and_me_reports_version(pool: PgPool) {
     let app = TestApp::new(pool);
     let (status, body) = app.get("/api/v1/health").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["status"], "ok");
-    assert_eq!(body["version"], release::VERSION);
+    assert_eq!(body, serde_json::json!({ "status": "ok" }));
+
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
+        .await;
+    let s = app.login("a@example.com", PW).await;
+    let me = app
+        .send(axum::http::Method::GET, "/api/v1/me", None, &s)
+        .await
+        .json();
+    assert_eq!(me["version"], release::VERSION);
+    assert_eq!(me["build_id"], release::BUILD_ID);
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

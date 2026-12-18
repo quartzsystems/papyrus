@@ -285,10 +285,31 @@ pub(crate) async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Orga
     if let Ok(uuid) = id.parse::<Uuid>() {
         return Ok(OrganizationId::from_uuid(uuid));
     }
-    let short_id = id
-        .parse::<i64>()
-        .map_err(|_| ApiError::not_found("No such organization."))?;
-    Ok(db::organizations::id_for_short_id(conn, short_id).await?)
+    let short_id = id.parse::<i64>().map_err(|_| no_such_organization())?;
+    db::organizations::id_for_short_id(conn, short_id)
+        .await
+        .map_err(|e| match e {
+            db::Error::NotFound => no_such_organization(),
+            other => other.into(),
+        })
+}
+
+pub(crate) fn no_such_organization() -> ApiError {
+    ApiError::not_found("No such organization.")
+}
+
+/// Checks `action` on an organization. One the actor cannot access does not
+/// exist for them (404, as for passwords they may not see); one they can see
+/// but may not act on is 403.
+pub(crate) fn authorize_in(
+    current: &CurrentSession,
+    action: Action,
+    org: OrganizationId,
+) -> ApiResult<()> {
+    current
+        .authorize(Action::OrganizationRead, Resource::Organization(org))
+        .map_err(|_| no_such_organization())?;
+    current.authorize(action, Resource::Organization(org))
 }
 
 /// Maps an unknown type or status to a validation error.
@@ -471,7 +492,7 @@ pub async fn get(
 ) -> ApiResult<axum::Json<OrganizationDetail>> {
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let id = resolve(&mut tx, &id).await?;
-    current.authorize(Action::OrganizationRead, Resource::Organization(id))?;
+    authorize_in(&current, Action::OrganizationRead, id)?;
     let view = detail(&mut tx, id, &current).await?;
     if view.organization.archived_at.is_none() {
         db::organizations::record_visit(&mut tx, current.user().id, id).await?;
@@ -507,7 +528,7 @@ pub async fn update(
     Json(body): Json<UpdateOrganization>,
 ) -> ApiResult<axum::Json<OrganizationDetail>> {
     let id = OrganizationId::from_uuid(id);
-    current.authorize(Action::OrganizationUpdate, Resource::Organization(id))?;
+    authorize_in(&current, Action::OrganizationUpdate, id)?;
     let patch = OrganizationPatch::new(
         body.name.as_deref(),
         body.short_name.as_ref().map(|s| s.as_deref()),
@@ -641,7 +662,7 @@ pub async fn archive(
     Path(id): Path<Uuid>,
 ) -> ApiResult<axum::Json<OrganizationDetail>> {
     let id = OrganizationId::from_uuid(id);
-    current.authorize(Action::OrganizationArchive, Resource::Organization(id))?;
+    authorize_in(&current, Action::OrganizationArchive, id)?;
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let before = db::organizations::get_for_update(&mut *tx, id).await?;
@@ -696,7 +717,7 @@ pub async fn logo(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Response> {
     let id = OrganizationId::from_uuid(id);
-    current.authorize(Action::OrganizationRead, Resource::Organization(id))?;
+    authorize_in(&current, Action::OrganizationRead, id)?;
     let stored = db::organizations::logo(&state.pool, id)
         .await?
         .ok_or_else(|| ApiError::not_found("This organization has no logo."))?;
@@ -759,7 +780,7 @@ pub async fn set_logo(
     body: Body,
 ) -> ApiResult<axum::Json<OrganizationDetail>> {
     let id = OrganizationId::from_uuid(id);
-    current.authorize(Action::OrganizationUpdate, Resource::Organization(id))?;
+    authorize_in(&current, Action::OrganizationUpdate, id)?;
     let data = axum::body::to_bytes(body, model::MAX_AVATAR_BYTES)
         .await
         .map_err(|_| {
@@ -825,7 +846,7 @@ pub async fn remove_logo(
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     let id = OrganizationId::from_uuid(id);
-    current.authorize(Action::OrganizationUpdate, Resource::Organization(id))?;
+    authorize_in(&current, Action::OrganizationUpdate, id)?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     db::organizations::get_for_update(&mut *tx, id).await?;
     if db::organizations::remove_logo(&mut *tx, id).await? {
@@ -855,7 +876,7 @@ async fn set_favorite(
     favorite: bool,
 ) -> ApiResult<StatusCode> {
     let id = OrganizationId::from_uuid(id);
-    current.authorize(Action::OrganizationFavorite, Resource::Organization(id))?;
+    authorize_in(current, Action::OrganizationFavorite, id)?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     db::organizations::get(&mut *tx, id).await?;
     if db::organizations::set_favorite(&mut *tx, current.user().id, id, favorite).await? {

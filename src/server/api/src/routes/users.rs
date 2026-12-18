@@ -146,6 +146,35 @@ fn authorize_group_changes(
     Ok(())
 }
 
+/// The organizations an actor limited to some cannot see, out of `ids`.
+pub(crate) fn hidden_organizations(
+    current: &CurrentSession,
+    ids: &[OrganizationId],
+) -> BTreeSet<OrganizationId> {
+    ids.iter()
+        .copied()
+        .filter(|o| !current.access().organizations.allows(*o))
+        .collect()
+}
+
+/// Leaves out of `ids` the organizations the actor cannot access, so their
+/// ids do not reach someone who may not know of them.
+pub(crate) fn visible_organization_ids(current: &CurrentSession, ids: &mut Vec<Uuid>) {
+    ids.retain(|o| {
+        current
+            .access()
+            .organizations
+            .allows(OrganizationId::from_uuid(*o))
+    });
+}
+
+/// A user as the actor may see them.
+fn user_view(current: &CurrentSession, user: &model::User) -> UserView {
+    let mut view = UserView::from(user);
+    visible_organization_ids(current, &mut view.organization_ids);
+    view
+}
+
 /// Ids as a set of typed ids.
 pub(crate) fn id_set<T: Ord>(ids: &[Uuid], f: fn(Uuid) -> T) -> BTreeSet<T> {
     ids.iter().copied().map(f).collect()
@@ -172,7 +201,9 @@ pub async fn list(
 ) -> ApiResult<axum::Json<Vec<UserView>>> {
     current.authorize(Action::UserList, Resource::Instance)?;
     let users = db::users::list_active(&state.pool).await?;
-    Ok(axum::Json(users.iter().map(UserView::from).collect()))
+    Ok(axum::Json(
+        users.iter().map(|u| user_view(&current, u)).collect(),
+    ))
 }
 
 /// Create a user who can sign in with the given password.
@@ -248,7 +279,7 @@ pub async fn create(
     Ok((
         StatusCode::CREATED,
         [(header::LOCATION, format!("/api/v1/users/{}", user.id))],
-        axum::Json(UserView::from(&user)),
+        axum::Json(user_view(&current, &user)),
     ))
 }
 
@@ -309,8 +340,14 @@ pub async fn update(
         current.authorize(Action::AdministratorManage, Resource::Instance)?;
     }
     let all = body.all_organizations.unwrap_or(before.all_organizations);
+    // The ones the actor cannot see were left out of what they were shown,
+    // so a list sent back keeps them.
     let organizations = match &body.organization_ids {
-        Some(ids) => id_set(ids, OrganizationId::from_uuid),
+        Some(ids) => {
+            let mut set = id_set(ids, OrganizationId::from_uuid);
+            set.extend(hidden_organizations(&current, &before.organization_ids));
+            set
+        }
         None => before.organization_ids.iter().copied().collect(),
     };
     let groups = match &body.group_ids {
@@ -383,7 +420,7 @@ pub async fn update(
         );
     }
     if changes.is_empty() {
-        return Ok(axum::Json(UserView::from(&before)));
+        return Ok(axum::Json(user_view(&current, &before)));
     }
     db::users::update(&mut *tx, id, &email, &name, role)
         .await
@@ -404,7 +441,7 @@ pub async fn update(
     .await?;
     let after = db::users::get(&mut *tx, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok(axum::Json(UserView::from(&after)))
+    Ok(axum::Json(user_view(&current, &after)))
 }
 
 /// Delete a user: they can no longer sign in and are signed out everywhere.

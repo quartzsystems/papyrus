@@ -6,15 +6,12 @@ use axum::Json;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-/// Liveness response.
+/// Liveness response. Says nothing about the build: signed-in users find the
+/// version in `GET /me`, operators in `papyrus --version`.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Health {
     /// Always `ok` when the process is serving requests.
     pub status: String,
-    /// Product version.
-    pub version: String,
-    /// Build identifier.
-    pub build_id: String,
 }
 
 /// Liveness: the process is up. Does not touch the database.
@@ -28,7 +25,5 @@ pub struct Health {
 pub async fn health() -> Json<Health> {
     Json(Health {
         status: "ok".to_owned(),
-        version: release::VERSION.to_owned(),
-        build_id: release::BUILD_ID.to_owned(),
     })
 }

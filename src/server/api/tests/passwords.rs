@@ -304,7 +304,7 @@ async fn passwords_follow_access_and_permissions(pool: PgPool) {
             &outsider,
         )
         .await;
-    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
 
     // Read-only users of Acme reveal, but do not change.
     let res = app

@@ -236,9 +236,10 @@ async fn organization_access_comes_from_the_user_and_groups(pool: PgPool) {
         .json();
     assert_eq!(org_names(&page), ["Acme"]);
     let globex_url = format!("/api/v1/organizations/{globex}");
+    // Not hers: it does not exist for her.
     assert_eq!(
         app.send(Method::GET, &globex_url, None, &e).await.status,
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
     let res = app
         .send(
@@ -312,7 +313,7 @@ async fn organization_access_comes_from_the_user_and_groups(pool: PgPool) {
         )
         .await
         .status,
-        StatusCode::FORBIDDEN
+        StatusCode::NOT_FOUND
     );
 }
 
@@ -406,4 +407,180 @@ async fn managers_cannot_grant_more_than_they_have(pool: PgPool) {
         give(json!({ "group_ids": [theirs_id] })).await.status,
         StatusCode::FORBIDDEN
     );
+}
+
+/// Someone limited to some organizations learns nothing of the others: they
+/// are 404 by id and by short id, and their ids are left out of users and
+/// groups. What they may see but not change stays 403.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn other_organizations_do_not_exist_for_a_limited_user(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let (_, admin) = signed_in(&app, "ada@example.com", model::Role::Admin).await;
+    let acme = new_org(&app, &admin, "Acme").await;
+    let globex = new_org(&app, &admin, "Globex").await;
+    let globex_short = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/organizations/{globex}"),
+            None,
+            &admin,
+        )
+        .await
+        .json()["short_id"]
+        .to_string();
+    let (manager, m) = signed_in(&app, "m@example.com", model::Role::Manager).await;
+    let limit = json!({ "all_organizations": false, "organization_ids": [acme] });
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/users/{}", manager.id),
+            Some(limit),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    // Someone in both, and a group with both.
+    let (both, _) = signed_in(&app, "b@example.com", model::Role::ReadOnly).await;
+    let both_url = format!("/api/v1/users/{}", both.id);
+    let res = app
+        .send(
+            Method::PATCH,
+            &both_url,
+            Some(json!({ "all_organizations": false, "organization_ids": [acme, globex] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/groups",
+            Some(json!({ "name": "Both", "member_ids": [manager.id], "organization_ids": [acme, globex] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    let group_url = format!("/api/v1/groups/{}", res.json()["id"].as_str().unwrap());
+    // The group would give the manager Globex: take him out of it again, but
+    // keep the group.
+    let res = app
+        .send(
+            Method::PUT,
+            &group_url,
+            Some(json!({ "name": "Both", "member_ids": [], "organization_ids": [acme, globex] })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    let me = app.send(Method::GET, "/api/v1/me", None, &m).await.json();
+    assert_eq!(me["all_organizations"], false);
+
+    for (method, path) in [
+        (Method::GET, format!("/api/v1/organizations/{globex}")),
+        (Method::GET, format!("/api/v1/organizations/{globex_short}")),
+        (Method::PATCH, format!("/api/v1/organizations/{globex}")),
+        (
+            Method::POST,
+            format!("/api/v1/organizations/{globex}/archive"),
+        ),
+        (Method::GET, format!("/api/v1/organizations/{globex}/logo")),
+        (
+            Method::DELETE,
+            format!("/api/v1/organizations/{globex}/logo"),
+        ),
+        (
+            Method::PUT,
+            format!("/api/v1/organizations/{globex}/favorite"),
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/organizations/{globex}/passwords"),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/organizations/{globex}/passwords"),
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/organizations/{globex_short}/passwords"),
+        ),
+        (
+            Method::POST,
+            format!("/api/v1/organizations/{globex}/password-folders"),
+        ),
+        (
+            Method::GET,
+            format!("/api/v1/organizations/{globex}/password-access"),
+        ),
+    ] {
+        let res = app
+            .send(method.clone(), &path, Some(json!({ "name": "x" })), &m)
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{method} {path}");
+        assert_eq!(
+            res.json()["detail"],
+            "No such organization.",
+            "{method} {path}"
+        );
+    }
+    // An unknown short id reads the same.
+    let res = app
+        .send(Method::GET, "/api/v1/organizations/123456789", None, &m)
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.json()["detail"], "No such organization.");
+    // An organization one sees but may not change is still 403.
+    let reader = app.login("b@example.com", PW).await;
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{acme}/archive"),
+            None,
+            &reader,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+
+    // No Globex id anywhere in what he lists.
+    for path in ["/api/v1/users", "/api/v1/groups"] {
+        let res = app.send(Method::GET, path, None, &m).await;
+        assert_eq!(res.status, StatusCode::OK, "{path}");
+        assert!(!res.body.is_empty());
+        let text = String::from_utf8(res.body).unwrap();
+        assert!(!text.contains(&globex), "{path}: {text}");
+        assert!(text.contains(&acme), "{path}");
+    }
+
+    // What he sends back without Globex keeps Globex: he cannot take away
+    // what he cannot see.
+    let res = app
+        .send(
+            Method::PATCH,
+            &both_url,
+            Some(json!({ "organization_ids": [acme], "first_name": "Bea" })),
+            &m,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    assert_eq!(res.json()["organization_ids"], json!([acme]));
+    let after = app
+        .send(Method::GET, "/api/v1/users", None, &admin)
+        .await
+        .json();
+    let after = after
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["email"] == "b@example.com")
+        .unwrap();
+    let mut ids: Vec<String> = after["organization_ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    ids.sort();
+    let mut want = vec![acme.clone(), globex.clone()];
+    want.sort();
+    assert_eq!(ids, want);
 }

@@ -21,7 +21,7 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::{Json, Path},
-    routes::users::{authorize_grants, id_set},
+    routes::users::{authorize_grants, hidden_organizations, id_set, visible_organization_ids},
     session::{ClientIp, CurrentSession},
 };
 
@@ -150,7 +150,17 @@ pub async fn list(
 ) -> ApiResult<axum::Json<Vec<GroupView>>> {
     current.authorize(Action::GroupList, Resource::Instance)?;
     let groups = db::groups::list(&state.pool).await?;
-    Ok(axum::Json(groups.iter().map(GroupView::from).collect()))
+    Ok(axum::Json(
+        groups.iter().map(|g| group_view(&current, g)).collect(),
+    ))
+}
+
+/// A group as the actor may see it: without the organizations they cannot
+/// access.
+fn group_view(current: &CurrentSession, group: &Group) -> GroupView {
+    let mut view = GroupView::from(group);
+    visible_organization_ids(current, &mut view.organization_ids);
+    view
 }
 
 /// Create a group. Someone who is not an administrator becomes a member, so
@@ -236,10 +246,14 @@ pub async fn update(
 ) -> ApiResult<axum::Json<GroupView>> {
     let id = GroupId::from_uuid(id);
     current.authorize(Action::GroupUpdate, Resource::Group(id))?;
-    let input = body.input(None)?;
+    let mut input = body.input(None)?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     db::groups::lock(&mut *tx, id).await?;
     let before = db::groups::get(&mut *tx, id).await?;
+    // What the actor was not shown, a list sent back keeps.
+    input
+        .organization_ids
+        .extend(hidden_organizations(&current, &before.organization_ids));
     authorize_grants(
         &current,
         before.auto_add_organizations,
@@ -262,7 +276,7 @@ pub async fn update(
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok(axum::Json(GroupView::from(&after)))
+    Ok(axum::Json(group_view(&current, &after)))
 }
 
 /// Delete a group. Its members lose the organizations it gave them.

@@ -147,3 +147,9 @@ All notable changes to Papyrus are recorded here. Add entries under
   cookie `__Secure-papyrus_mfa`. **Everyone is signed out by this upgrade**:
   sessions under the old `papyrus_session` name are no longer accepted, and
   signing out clears that name too.
+- `GET /api/v1/health` answers only `{"status": "ok"}`; the version and build id
+  moved to `GET /api/v1/me` (`version`, `build_id`) and stay in `papyrus
+  --version`. An organization you cannot access is `404 No such organization`
+  on every route, by id or short id, instead of `403`, and `GET /users` and
+  `GET /groups` no longer list the ids of organizations you cannot access
+  (saving a user or group keeps them).

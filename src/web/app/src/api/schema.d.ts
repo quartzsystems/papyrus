@@ -1041,14 +1041,13 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description Liveness response. */
+        /**
+         * @description Liveness response. Says nothing about the build: signed-in users find the
+         *     version in `GET /me`, operators in `papyrus --version`.
+         */
         Health: {
-            /** @description Build identifier. */
-            build_id: string;
             /** @description Always `ok` when the process is serving requests. */
             status: string;
-            /** @description Product version. */
-            version: string;
         };
         /** @description The name of a new organization type or status, or a new name for one. */
         LabelName: {
@@ -1368,6 +1367,8 @@ export interface components {
         SessionInfo: {
             /** @description Works in every organization, directly or as an administrator. */
             all_organizations: boolean;
+            /** @description The build identifier. */
+            build_id: string;
             csrf_token: string;
             /** Format: date-time */
             expires_at: string;
@@ -1380,6 +1381,8 @@ export interface components {
             /** @description What the user may do: their role's permissions. */
             permissions: components["schemas"]["PermissionView"][];
             user: components["schemas"]["UserView"];
+            /** @description The product version this instance runs. */
+            version: string;
         };
         /** @description An organization in your recents or favorites. */
         ShortcutView: {

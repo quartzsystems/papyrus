@@ -55,6 +55,10 @@ pub struct SessionInfo {
     /// they set one up, only `GET /me`, `GET /me/mfa`, the enrollment steps
     /// and signing out work; everything else is `403 mfa_enrollment_required`.
     pub mfa_enrollment_required: bool,
+    /// The product version this instance runs.
+    pub version: String,
+    /// The build identifier.
+    pub build_id: String,
 }
 
 impl From<&db::sessions::ActiveSession> for SessionInfo {
@@ -66,6 +70,8 @@ impl From<&db::sessions::ActiveSession> for SessionInfo {
             csrf_token: s.csrf_token.clone(),
             expires_at: s.expires_at,
             mfa_enrollment_required: s.mfa_enrollment_required(),
+            version: release::VERSION.to_owned(),
+            build_id: release::BUILD_ID.to_owned(),
         }
     }
 }
