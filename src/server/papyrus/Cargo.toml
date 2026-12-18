@@ -14,5 +14,14 @@ description = "Self-hosted IT documentation platform"
 workspace = true
 
 [dependencies]
-clap = { version = "4.6.10", features = ["derive"] }
+anyhow = "1.0.105"
+api = { path = "../api" }
+axum = "0.8.9"
+clap = { version = "4.6.10", features = ["derive", "env"] }
 release = { path = "../../core/release" }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal"] }
+toml = "1.2.3"
+tower-http = { version = "0.7.1", features = ["trace", "compression-gzip", "compression-br"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
