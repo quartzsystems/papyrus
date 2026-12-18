@@ -19,6 +19,8 @@ use tower::ServiceExt;
 pub struct TestApp {
     pub router: Router,
     pub pool: PgPool,
+    /// What the router was built with, for tests that need its keys.
+    pub state: api::AppState,
 }
 
 pub struct TestResponse {
@@ -49,8 +51,13 @@ impl TestApp {
     pub fn with_state(pool: PgPool, f: impl FnOnce(api::AppState) -> api::AppState) -> Self {
         let key = vault::DataKey::generate().unwrap();
         let organizations_key = vault::DataKey::generate().unwrap();
-        let router = api::app(f(api::AppState::new(pool.clone(), key, organizations_key)));
-        Self { router, pool }
+        let state = f(api::AppState::new(pool.clone(), key, organizations_key));
+        let router = api::app(state.clone());
+        Self {
+            router,
+            pool,
+            state,
+        }
     }
 
     /// A login as it reaches the server over TCP from `peer`, with an

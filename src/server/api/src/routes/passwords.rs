@@ -412,18 +412,54 @@ fn otp_secret(input: &str) -> ApiResult<authn::totp::Secret> {
 fn seal_password(key: &vault::DataKey, id: Uuid, value: &str) -> ApiResult<(Vec<u8>, u8)> {
     model::check_stored_password(value)?;
     let sealed = key
-        .seal(value.as_bytes(), id.as_bytes())
+        .seal(value.as_bytes(), &db::passwords::password_aad(id))
         .map_err(ApiError::internal)?;
     Ok((sealed, Strength::of(value).0))
 }
 
 fn seal_otp(key: &vault::DataKey, id: Uuid, secret: &authn::totp::Secret) -> ApiResult<Vec<u8>> {
-    key.seal(secret.as_bytes(), id.as_bytes())
+    key.seal(secret.as_bytes(), &db::passwords::otp_aad(id))
         .map_err(ApiError::internal)
 }
 
-async fn detail(conn: &mut PgConnection, id: Uuid) -> ApiResult<PasswordDetail> {
+/// Seals notes for password `id`; empty notes are none.
+fn seal_notes(key: &vault::DataKey, id: Uuid, notes: &str) -> ApiResult<Option<Vec<u8>>> {
+    if notes.is_empty() {
+        return Ok(None);
+    }
+    key.seal(notes.as_bytes(), &db::passwords::notes_aad(id))
+        .map(Some)
+        .map_err(ApiError::internal)
+}
+
+/// The notes of password `id` of `org`, opened; empty if there are none.
+async fn open_notes(
+    conn: &mut PgConnection,
+    wrapping: &vault::DataKey,
+    org: OrganizationId,
+    id: Uuid,
+) -> ApiResult<String> {
+    let Some(sealed) = db::passwords::sealed_notes(&mut *conn, id).await? else {
+        return Ok(String::new());
+    };
+    let key = db::passwords::organization_key(conn, wrapping, org).await?;
+    let notes = key
+        .open(&sealed, &db::passwords::notes_aad(id))
+        .map_err(ApiError::internal)?;
+    String::from_utf8(notes.to_vec()).map_err(ApiError::internal)
+}
+
+async fn detail(
+    conn: &mut PgConnection,
+    wrapping: &vault::DataKey,
+    id: Uuid,
+) -> ApiResult<PasswordDetail> {
     let p = db::passwords::get(&mut *conn, id).await?;
+    let notes = if p.has_notes {
+        open_notes(&mut *conn, wrapping, p.organization_id, id).await?
+    } else {
+        String::new()
+    };
     let folder_name = match p.folder_id {
         Some(f) => Some(db::passwords::folder(&mut *conn, f).await?.name),
         None => None,
@@ -431,7 +467,7 @@ async fn detail(conn: &mut PgConnection, id: Uuid) -> ApiResult<PasswordDetail> 
     let (users, groups) = db::passwords::access_lists(&mut *conn, id).await?;
     Ok(PasswordDetail {
         password: PasswordView::from(&p),
-        notes: p.notes,
+        notes,
         folder_name,
         access: p.access.into(),
         access_user_ids: users.into_iter().map(Uuid::from).collect(),
@@ -554,6 +590,7 @@ pub async fn create(
         Some(seal_password(&key, id, &value)?)
     };
     let sealed_otp = otp.as_ref().map(|s| seal_otp(&key, id, s)).transpose()?;
+    let sealed_notes = seal_notes(&key, id, &fields.notes)?;
     let created = db::passwords::create(
         &mut tx,
         &db::passwords::NewPassword {
@@ -565,6 +602,7 @@ pub async fn create(
                 .as_ref()
                 .map(|(s, strength)| (s.as_slice(), *strength)),
             otp: sealed_otp.as_deref(),
+            notes: sealed_notes.as_deref(),
             created_by: current.user().id,
         },
     )
@@ -598,7 +636,7 @@ pub async fn create(
         ),
     )
     .await?;
-    let view = detail(&mut tx, id).await?;
+    let view = detail(&mut tx, &state.organizations_key, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok((
         StatusCode::CREATED,
@@ -629,7 +667,9 @@ pub async fn get(
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let id = resolve(&mut conn, &id).await?;
     readable(&mut conn, &current, id).await?;
-    Ok(axum::Json(detail(&mut conn, id).await?))
+    Ok(axum::Json(
+        detail(&mut conn, &state.organizations_key, id).await?,
+    ))
 }
 
 /// Change a stored password.
@@ -683,7 +723,8 @@ pub async fn update(
         body.username.as_deref().unwrap_or(&before.username),
         body.url.as_deref().unwrap_or(&before.url),
         body.category.as_deref().unwrap_or(&before.category),
-        body.notes.as_deref().unwrap_or(&before.notes),
+        // Checked here when given; the stored notes were when they were saved.
+        body.notes.as_deref().unwrap_or_default(),
     )?;
     let folder = body.folder_id.unwrap_or(before.folder_id);
 
@@ -714,15 +755,22 @@ pub async fn update(
         serde_json::json!(before.folder_id),
         serde_json::json!(folder),
     );
-    // Notes may hold anything; the log says only that they changed.
-    let notes_changed = before.notes != fields.notes;
-    if !changes.is_empty() || notes_changed {
+    if !changes.is_empty() {
         db::passwords::update_fields(&mut tx, id, org, folder, &fields)
             .await
             .map_err(folder_problem)?;
     }
-    if notes_changed {
-        changes.insert("notes".into(), "changed".into());
+    // Notes may hold anything; the log says only that they changed.
+    if body.notes.is_some() {
+        let old = open_notes(&mut tx, &state.organizations_key, org, id).await?;
+        let old = Zeroizing::new(old);
+        if *old != fields.notes {
+            let key =
+                db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
+            let sealed = seal_notes(&key, id, &fields.notes)?;
+            db::passwords::set_notes(&mut *tx, id, sealed.as_deref()).await?;
+            changes.insert("notes".into(), "changed".into());
+        }
     }
 
     if new_value.is_some() || new_otp.is_some() {
@@ -809,7 +857,7 @@ pub async fn update(
         )
         .await?;
     }
-    let view = detail(&mut tx, id).await?;
+    let view = detail(&mut tx, &state.organizations_key, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(axum::Json(view))
 }
@@ -851,7 +899,7 @@ async fn set_archived(
         ),
     )
     .await?;
-    let view = detail(&mut tx, id).await?;
+    let view = detail(&mut tx, &state.organizations_key, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(axum::Json(view))
 }
@@ -980,7 +1028,7 @@ pub async fn reveal(
         .ok_or_else(|| ApiError::not_found("The password has no value stored."))?;
     let key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
     let value = key
-        .open(&sealed, id.as_bytes())
+        .open(&sealed, &db::passwords::password_aad(id))
         .map_err(ApiError::internal)?;
     let value = Zeroizing::new(String::from_utf8(value.to_vec()).map_err(ApiError::internal)?);
     db::audit::record(
@@ -1034,7 +1082,7 @@ pub async fn one_time_code(
         .ok_or_else(|| ApiError::not_found("The password has no one-time password."))?;
     let key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
     let secret = authn::totp::Secret::from_bytes(
-        &key.open(&sealed, id.as_bytes())
+        &key.open(&sealed, &db::passwords::otp_aad(id))
             .map_err(ApiError::internal)?,
     );
     let now = now_unix()?;

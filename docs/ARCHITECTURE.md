@@ -165,9 +165,18 @@ data key, with the owning row id as associated data.
 - Each organization has its own data key, in `organization_keys`, created on first
   use. It is wrapped by the `organizations` instance key (not by the master key,
   which `serve` does not keep), with the organization id as associated data.
-- Stored passwords (`passwords`) keep their value in `password_sealed` and their
-  TOTP secret in `otp_sealed`, each sealed with the organization's key and the
-  password id as associated data. Lists and reads never include them:
+- Stored passwords (`passwords`) keep their value in `password_sealed`, their
+  TOTP secret in `otp_sealed` and their notes in `notes_sealed`, each sealed with
+  the organization's key. The associated data names the column and the row:
+  `password:`, `otp:` or `notes:` followed by the 16 bytes of the password id
+  (`db::passwords::password_aad`, `otp_aad`, `notes_aad`), so a value copied to
+  another column or row does not open. `papyrus serve` converts what older
+  releases stored (value and secret sealed with the bare id, notes in the
+  plaintext `notes` column, now always empty) before it listens, one transaction
+  per organization, and refuses to start on a value that opens either way.
+  Names, usernames, URLs and categories stay in plaintext so lists can show,
+  search and sort them; put nothing secret in them. `GET /passwords/{id}` opens
+  the notes; lists never include them. Values and secrets are never read back:
   `POST /passwords/{id}/reveal` returns the value and `POST /passwords/{id}/otp`
   the current code, both `Cache-Control: no-store`, and each writes an audit row
   (`password.reveal`, `password.otp`). Together they are limited to 60 a minute per

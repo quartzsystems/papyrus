@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update passwords set notes_sealed = $2, notes = '' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47a8318c93ef95ca3ca78cf9d6439251b8b80c1c86d19076cbdb0cc4babd14a0"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes, access, created_by,\n                  password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords p\n           where organization_id = $1\n             and ($3 or p.access = 'organization' or p.created_by = $2\n                  or (p.access = 'specific'\n                      and (exists (select 1 from password_access_users au\n                                   where au.password_id = p.id and au.user_id = $2)\n                           or exists (select 1 from password_access_groups ag\n                                      join group_members gm on gm.group_id = ag.group_id\n                                      where ag.password_id = p.id and gm.user_id = $2))))\n           order by lower(name), id",
+  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes_sealed is not null as \"has_notes!\", access, created_by,\n                  password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords p\n           where organization_id = $1\n             and ($3 or p.access = 'organization' or p.created_by = $2\n                  or (p.access = 'specific'\n                      and (exists (select 1 from password_access_users au\n                                   where au.password_id = p.id and au.user_id = $2)\n                           or exists (select 1 from password_access_groups ag\n                                      join group_members gm on gm.group_id = ag.group_id\n                                      where ag.password_id = p.id and gm.user_id = $2))))\n           order by lower(name), id",
   "describe": {
     "columns": [
       {
@@ -104,14 +104,9 @@
       },
       {
         "ordinal": 9,
-        "name": "notes",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "passwords",
-            "name": "notes"
-          }
-        }
+        "name": "has_notes!",
+        "type_info": "Bool",
+        "origin": "Expression"
       },
       {
         "ordinal": 10,
@@ -220,7 +215,7 @@
       false,
       false,
       false,
-      false,
+      null,
       false,
       true,
       null,
@@ -232,5 +227,5 @@
       true
     ]
   },
-  "hash": "9763cd576b0e65fb0d34c5ebcf8d5f66e4e601c26713040a76e63c7f8b26382f"
+  "hash": "0f6d515a53f4f7e28b5b0fec5278cabc350d9df3f89872b1d24692e7b8b31cf7"
 }

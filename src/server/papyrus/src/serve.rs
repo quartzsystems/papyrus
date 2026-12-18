@@ -46,6 +46,19 @@ pub async fn run(config: Config) -> Result<()> {
             .with_context(context)?;
     drop(master_key);
 
+    // Before anything is served: stored passwords sealed the old way, and
+    // plaintext notes, are brought to the current sealing.
+    let converted = db::passwords::convert_sealing(&pool, &organizations_key)
+        .await
+        .context("converting stored passwords to the current sealing; nothing was served")?;
+    if converted != db::passwords::Conversion::default() {
+        tracing::info!(
+            resealed = converted.resealed,
+            notes_sealed = converted.notes_sealed,
+            "stored passwords converted to the current sealing"
+        );
+    }
+
     tokio::spawn(purge_expired(pool.clone()));
 
     let app = router(

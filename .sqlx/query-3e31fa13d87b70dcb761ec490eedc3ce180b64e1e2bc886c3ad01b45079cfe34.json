@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select notes_sealed from passwords where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "notes_sealed",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "notes_sealed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3e31fa13d87b70dcb761ec490eedc3ce180b64e1e2bc886c3ad01b45079cfe34"
+}

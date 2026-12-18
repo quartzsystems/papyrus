@@ -85,7 +85,8 @@ pub struct StoredPassword {
     pub url: String,
     pub kind: PasswordKind,
     pub category: String,
-    pub notes: String,
+    /// Notes are stored, sealed like the value.
+    pub has_notes: bool,
     pub access: PasswordAccess,
     /// Who created it; `None` once that account is gone.
     pub created_by: Option<UserId>,

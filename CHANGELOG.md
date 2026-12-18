@@ -183,3 +183,8 @@ All notable changes to Papyrus are recorded here. Add entries under
   Revealing passwords and one-time codes is limited to 60 a minute per user;
   more is refused with `429` and audited once a minute as
   `password.reveal_throttled`.
+- A stored password's notes are now encrypted like its value, and its value,
+  TOTP secret and notes are each sealed with associated data of their own, so
+  one cannot be swapped for another. `papyrus serve` converts existing
+  passwords and notes at startup, before it listens. Names, usernames, URLs and
+  categories stay unencrypted, for lists and search.

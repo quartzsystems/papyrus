@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes, access, created_by,\n                  password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords where id = $1",
+  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes_sealed is not null as \"has_notes!\", access, created_by,\n                  password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords where id = $1",
   "describe": {
     "columns": [
       {
@@ -104,14 +104,9 @@
       },
       {
         "ordinal": 9,
-        "name": "notes",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "passwords",
-            "name": "notes"
-          }
-        }
+        "name": "has_notes!",
+        "type_info": "Bool",
+        "origin": "Expression"
       },
       {
         "ordinal": 10,
@@ -218,7 +213,7 @@
       false,
       false,
       false,
-      false,
+      null,
       false,
       true,
       null,
@@ -230,5 +225,5 @@
       true
     ]
   },
-  "hash": "10ffb1a8b0438dd7b4c84fdb92ac2fda02b5234591f91f30b06cd37c1d3e6f12"
+  "hash": "72bfd670c0c3bb0219134265bf03fa29e8673eb7fe97c60945eec8f186701697"
 }

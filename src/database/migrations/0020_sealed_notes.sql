@@ -1,0 +1,8 @@
+-- Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+-- licensed under the terms of the MIT license which can be found in the
+-- root directory of this project.
+
+-- A password's notes are sealed like its value. `papyrus serve` moves existing
+-- notes here at startup and empties `notes`, which stays for this release and
+-- is dropped by a later one.
+alter table passwords add column notes_sealed bytea null;

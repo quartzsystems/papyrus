@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, password_sealed, otp_sealed, notes from passwords\n             where organization_id = $1 order by id for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "password_sealed",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "password_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "otp_sealed",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "otp_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "notes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "d290d979caa3d65a0905c15c8bc6152baf1757ce598b2289007a840968f4f50e"
+}

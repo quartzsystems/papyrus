@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update passwords\n                 set password_sealed = coalesce($2, password_sealed),\n                     otp_sealed = coalesce($3, otp_sealed),\n                     notes_sealed = coalesce($4, notes_sealed),\n                     notes = case when $4::bytea is null then notes else '' end\n                 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a26e367ac495fd7ba60bc90856003b3bf38c82016cfb50eb1b466c90643bdb0d"
+}

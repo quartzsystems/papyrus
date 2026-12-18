@@ -17,6 +17,29 @@ use crate::Error;
 /// The purpose of the instance key that wraps organizations' data keys.
 pub const ORGANIZATIONS_KEY: &str = "organizations";
 
+/// The associated data a password's value is sealed with: what the column is,
+/// then the password id. Each sealed column has its own, so a value moved to
+/// another column, or another row, does not open.
+pub fn password_aad(id: Uuid) -> Vec<u8> {
+    aad(b"password:", id)
+}
+
+/// The associated data of a password's TOTP secret; see [`password_aad`].
+pub fn otp_aad(id: Uuid) -> Vec<u8> {
+    aad(b"otp:", id)
+}
+
+/// The associated data of a password's notes; see [`password_aad`].
+pub fn notes_aad(id: Uuid) -> Vec<u8> {
+    aad(b"notes:", id)
+}
+
+fn aad(purpose: &[u8], id: Uuid) -> Vec<u8> {
+    let mut v = purpose.to_vec();
+    v.extend_from_slice(id.as_bytes());
+    v
+}
+
 /// A folder of passwords.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
@@ -92,7 +115,7 @@ macro_rules! stored {
             kind: PasswordKind::parse(&r.kind)
                 .ok_or_else(|| Error::Corrupt(format!("unknown password kind {:?}", r.kind)))?,
             category: r.category,
-            notes: r.notes,
+            has_notes: r.has_notes,
             access: PasswordAccess::parse(&r.access)
                 .ok_or_else(|| Error::Corrupt(format!("unknown password access {:?}", r.access)))?,
             created_by: r.created_by.map(UserId::from_uuid),
@@ -127,7 +150,7 @@ pub async fn list<'e>(
 ) -> Result<Vec<StoredPassword>, Error> {
     let rows = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes, access, created_by,
+                  category, notes_sealed is not null as "has_notes!", access, created_by,
                   password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
@@ -326,7 +349,7 @@ pub async fn access_candidates(
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<StoredPassword, Error> {
     let r = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes, access, created_by,
+                  category, notes_sealed is not null as "has_notes!", access, created_by,
                   password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
@@ -346,7 +369,7 @@ pub async fn get_for_update<'e>(
 ) -> Result<StoredPassword, Error> {
     let r = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes, access, created_by,
+                  category, notes_sealed is not null as "has_notes!", access, created_by,
                   password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
@@ -378,7 +401,7 @@ pub async fn organization_of<'e>(
         .ok_or(Error::NotFound)
 }
 
-/// A new password. `password` and `otp` are sealed for `id` already.
+/// A new password. `password`, `otp` and `notes` are sealed for `id` already.
 pub struct NewPassword<'a> {
     pub id: Uuid,
     pub organization: OrganizationId,
@@ -387,6 +410,7 @@ pub struct NewPassword<'a> {
     /// The sealed value and its strength.
     pub password: Option<(&'a [u8], u8)>,
     pub otp: Option<&'a [u8]>,
+    pub notes: Option<&'a [u8]>,
     pub created_by: UserId,
 }
 
@@ -400,7 +424,7 @@ pub async fn create(
     let (sealed, strength) = new.password.unzip();
     sqlx::query!(
         "insert into passwords (id, organization_id, folder_id, name, username, url, kind,
-                                category, notes, password_sealed, strength, otp_sealed,
+                                category, notes_sealed, password_sealed, strength, otp_sealed,
                                 created_by, password_changed_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
                  case when $10::bytea is null then null else now() end)",
@@ -412,7 +436,7 @@ pub async fn create(
         new.fields.url,
         PasswordKind::General.as_str(),
         new.fields.category,
-        new.fields.notes,
+        new.notes,
         sealed,
         strength.map(i16::from),
         new.otp,
@@ -423,7 +447,8 @@ pub async fn create(
     get(&mut *conn, new.id).await
 }
 
-/// Changes a password's plain fields and folder.
+/// Changes a password's plain fields and folder. Notes are sealed: see
+/// [`set_notes`].
 pub async fn update_fields(
     conn: &mut PgConnection,
     id: Uuid,
@@ -436,7 +461,7 @@ pub async fn update_fields(
     }
     sqlx::query!(
         "update passwords set folder_id = $2, name = $3, username = $4, url = $5,
-                category = $6, notes = $7
+                category = $6
          where id = $1",
         id,
         folder,
@@ -444,7 +469,6 @@ pub async fn update_fields(
         fields.username,
         fields.url,
         fields.category,
-        fields.notes,
     )
     .execute(conn)
     .await?;
@@ -484,6 +508,30 @@ pub async fn set_otp<'e>(
     .execute(ex)
     .await?;
     Ok(())
+}
+
+/// Replaces (or with `None` removes) the sealed notes.
+pub async fn set_notes<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    notes: Option<&[u8]>,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "update passwords set notes_sealed = $2, notes = '' where id = $1",
+        id,
+        notes
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// The sealed notes, if there are any.
+pub async fn sealed_notes<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Option<Vec<u8>>, Error> {
+    sqlx::query_scalar!("select notes_sealed from passwords where id = $1", id)
+        .fetch_optional(ex)
+        .await?
+        .ok_or(Error::NotFound)
 }
 
 /// The sealed password, if there is one.
@@ -663,6 +711,109 @@ pub async fn rename_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid, name: &str) ->
     Ok(())
 }
 
+/// What [`convert_sealing`] did.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Conversion {
+    /// Values and TOTP secrets sealed again with their own associated data.
+    pub resealed: u64,
+    /// Plaintext notes sealed into `notes_sealed`.
+    pub notes_sealed: u64,
+}
+
+/// Brings every stored password to the current sealing: the value and TOTP
+/// secret under [`password_aad`] and [`otp_aad`] (they were both sealed with
+/// the bare id before), and the notes sealed under [`notes_aad`], the plaintext
+/// column emptied. One transaction per organization; running it again changes
+/// nothing. A value that opens with neither the old nor the new associated
+/// data is an error naming the password, and nothing more of that
+/// organization is changed.
+pub async fn convert_sealing(
+    pool: &sqlx::PgPool,
+    wrapping: &vault::DataKey,
+) -> Result<Conversion, Error> {
+    let organizations = sqlx::query_scalar!(
+        "select distinct organization_id from passwords order by organization_id"
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut done = Conversion::default();
+    for organization in organizations {
+        let organization = OrganizationId::from_uuid(organization);
+        let mut tx = pool.begin().await?;
+        let rows = sqlx::query!(
+            "select id, password_sealed, otp_sealed, notes from passwords
+             where organization_id = $1 order by id for update",
+            organization.as_uuid()
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        let key = organization_key(&mut tx, wrapping, organization).await?;
+        for r in rows {
+            let password = reseal(&key, r.password_sealed, &password_aad(r.id), r.id, "value")?;
+            let otp = reseal(&key, r.otp_sealed, &otp_aad(r.id), r.id, "TOTP secret")?;
+            let notes = if r.notes.is_empty() {
+                None
+            } else {
+                Some(
+                    key.seal(r.notes.as_bytes(), &notes_aad(r.id))
+                        .map_err(|e| {
+                            Error::Corrupt(format!(
+                                "sealing the notes of password {} failed: {e}",
+                                r.id
+                            ))
+                        })?,
+                )
+            };
+            if password.is_none() && otp.is_none() && notes.is_none() {
+                continue;
+            }
+            done.resealed += u64::from(password.is_some()) + u64::from(otp.is_some());
+            done.notes_sealed += u64::from(notes.is_some());
+            sqlx::query!(
+                "update passwords
+                 set password_sealed = coalesce($2, password_sealed),
+                     otp_sealed = coalesce($3, otp_sealed),
+                     notes_sealed = coalesce($4, notes_sealed),
+                     notes = case when $4::bytea is null then notes else '' end
+                 where id = $1",
+                r.id,
+                password,
+                otp,
+                notes,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    Ok(done)
+}
+
+/// `Some(resealed)` for a value still sealed the old way (the bare id as
+/// associated data), `None` if it is current or absent.
+fn reseal(
+    key: &vault::DataKey,
+    sealed: Option<Vec<u8>>,
+    aad: &[u8],
+    id: Uuid,
+    what: &str,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(sealed) = sealed else {
+        return Ok(None);
+    };
+    if key.open(&sealed, aad).is_ok() {
+        return Ok(None);
+    }
+    let plain = key.open(&sealed, id.as_bytes()).map_err(|_| {
+        Error::Corrupt(format!(
+            "the {what} of password {id} opens with neither the old nor the new associated data"
+        ))
+    })?;
+    key.seal(&plain, aad)
+        .map(Some)
+        .map_err(|e| Error::Corrupt(format!("sealing the {what} of password {id} failed: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use sqlx::PgPool;
@@ -722,6 +873,7 @@ mod tests {
                 fields: &fields,
                 password: Some((b"sealed", 3)),
                 otp: None,
+                notes: None,
                 created_by: owner,
             },
         )
