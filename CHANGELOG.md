@@ -137,3 +137,6 @@ All notable changes to Papyrus are recorded here. Add entries under
 - The sidebar resizes from its edge (double-click for the default width) and
   collapses to icons, by its button or by dragging it narrow; long names end
   in an ellipsis. Page titles use em dashes throughout.
+- Failed sign-ins record the e-mail address only when it is one (otherwise
+  `"malformed": true`), and an e-mail over 254 bytes or a password over 1024
+  bytes is refused before any lookup or hashing.

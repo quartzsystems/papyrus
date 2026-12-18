@@ -124,6 +124,52 @@ async fn wrong_password_is_rejected_and_audited(pool: PgPool) {
     assert_eq!(failed, 3);
 }
 
+/// Something typed into the e-mail field that is not an address may be a
+/// password: it is never stored, and oversized fields are cut off early.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn failed_logins_never_store_what_is_not_an_address(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let secret = "MyS3cretPassw0rd!";
+    let res = app.try_login(secret, PW).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.json()["code"], "invalid_credentials");
+    let leaked: i64 =
+        sqlx::query_scalar("select count(*) from audit_log a where position($1 in a::text) > 0")
+            .bind(secret)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(leaked, 0);
+    let detail: serde_json::Value =
+        sqlx::query_scalar("select detail from audit_log where action = 'auth.login_failed'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        detail,
+        serde_json::json!({ "email": null, "malformed": true })
+    );
+
+    let huge = "a".repeat(100 * 1024);
+    let res = app.try_login(&huge, PW).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.json()["code"], "invalid_credentials");
+    let long_password = "p".repeat(authn::MAX_PASSWORD_BYTES + 1);
+    let res = app.try_login("a@example.com", &long_password).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(res.json()["code"], "invalid_credentials");
+    let sizes: Vec<i32> = sqlx::query_scalar(
+        "select octet_length(a::text) from audit_log a where action = 'auth.login_failed'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(sizes.len(), 3);
+    for size in sizes {
+        assert!(size < 200, "{size} bytes");
+    }
+}
+
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn mutating_requests_need_csrf(pool: PgPool) {
     let app = TestApp::new(pool);

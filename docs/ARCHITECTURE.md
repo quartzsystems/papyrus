@@ -73,7 +73,11 @@ M0 tables: `users`, `sessions`, `organizations`, `audit_log`.
 
 1. `POST /auth/login` checks the password (argon2id, in `spawn_blocking`). A user
    without a second factor gets a session at once: `200`, `SessionInfo` and the
-   `papyrus_session` cookie.
+   `papyrus_session` cookie. A failure writes `auth.login_failed` with the
+   address only when it parses as one, else `{ "email": null, "malformed": true }`,
+   so a password typed into the wrong field is never stored. An `email` over 254
+   bytes or a `password` over `authn::MAX_PASSWORD_BYTES` is refused at once,
+   with no lookup and no hashing.
 2. A user with a confirmed TOTP authenticator gets `202` and an `MfaChallenge`
    instead, and a `papyrus_mfa` cookie (`SameSite=Strict`, sent only to
    `/api/v1/auth/mfa`, five minutes). Its token's SHA-256 is a `login_challenges`

@@ -33,9 +33,9 @@ pub struct LoginRequest {
 
 impl std::fmt::Debug for LoginRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LoginRequest")
-            .field("email", &self.email)
-            .finish_non_exhaustive()
+        // Neither field: a password typed into the e-mail field must not
+        // reach a log either.
+        f.debug_struct("LoginRequest").finish_non_exhaustive()
     }
 }
 
@@ -126,13 +126,19 @@ pub async fn login(
     headers: HeaderMap,
     Json(req): Json<LoginRequest>,
 ) -> ApiResult<Response> {
+    let email = model::Email::parse(&req.email).ok();
+    // Out of bounds: no lookup, no hashing, only the failure row.
+    if req.email.len() > MAX_EMAIL_BYTES || req.password.len() > authn::MAX_PASSWORD_BYTES {
+        record_login_failure(&state, ip, email.as_ref()).await?;
+        return Err(invalid_credentials());
+    }
     if let Err(retry_after) = state.login_limiter.check(ip, &req.email) {
         return Err(ApiError::rate_limited(retry_after));
     }
 
-    let creds = match model::Email::parse(&req.email) {
-        Ok(email) => db::users::find_credentials(&state.pool, &email).await?,
-        Err(_) => None,
+    let creds = match &email {
+        Some(email) => db::users::find_credentials(&state.pool, email).await?,
+        None => None,
     };
 
     let password = req.password.clone();
@@ -153,19 +159,7 @@ pub async fn login(
 
     let Some(creds) = creds.filter(|_| verified) else {
         state.login_limiter.record_failure(ip, &req.email);
-        db::audit::record(
-            &state.pool,
-            &db::audit::Entry {
-                actor_id: None,
-                organization_id: None,
-                action: "auth.login_failed",
-                resource_type: "session",
-                resource_id: None,
-                ip,
-                detail: serde_json::json!({ "email": req.email.trim().to_lowercase() }),
-            },
-        )
-        .await?;
+        record_login_failure(&state, ip, email.as_ref()).await?;
         return Err(invalid_credentials());
     };
     let user = creds.user;
@@ -191,6 +185,36 @@ pub async fn login(
         axum::Json(info),
     )
         .into_response())
+}
+
+/// The longest e-mail address a login may carry, in bytes (RFC 5321).
+pub const MAX_EMAIL_BYTES: usize = 254;
+
+/// Writes `auth.login_failed`. The address is logged only when it is one:
+/// anything else may be a password typed into the wrong field.
+async fn record_login_failure(
+    state: &AppState,
+    ip: Option<IpAddr>,
+    email: Option<&model::Email>,
+) -> ApiResult<()> {
+    let detail = match email {
+        Some(email) => serde_json::json!({ "email": email.as_str() }),
+        None => serde_json::json!({ "email": null, "malformed": true }),
+    };
+    db::audit::record(
+        &state.pool,
+        &db::audit::Entry {
+            actor_id: None,
+            organization_id: None,
+            action: "auth.login_failed",
+            resource_type: "session",
+            resource_id: None,
+            ip,
+            detail,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 /// The `User-Agent` header, shortened for storage.
