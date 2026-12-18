@@ -68,10 +68,16 @@ check-sqlx:
 web-install:
     cd src/web/app && bun install --frozen-lockfile
 
-# Type-check and lint the web app.
+# Test, type-check and lint the web app. The tests run first: Vite's router
+# plugin regenerates src/routeTree.gen.ts on the way.
 web-check: web-install
+    cd src/web/app && bun run test
     cd src/web/app && bun run typecheck
     cd src/web/app && bun run lint
+
+# Run the web app's tests in watch mode.
+web-test:
+    cd src/web/app && bun x vitest
 
 # Build the web app into src/web/app/dist.
 web-build: web-install
