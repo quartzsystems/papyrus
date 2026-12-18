@@ -56,7 +56,7 @@ pub async fn find_active<'e>(
 ) -> Result<Option<ActiveSession>, Error> {
     let row = sqlx::query!(
         r#"select s.id, s.csrf_token, s.expires_at,
-                  u.id as user_id, u.email, u.display_name, u.role,
+                  u.id as user_id, u.email, u.first_name, u.last_name, u.role,
                   u.created_at, u.updated_at, u.archived_at
            from sessions s join users u on u.id = s.user_id
            where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null"#,
@@ -72,7 +72,8 @@ pub async fn find_active<'e>(
             user: to_user(
                 r.user_id,
                 r.email,
-                r.display_name,
+                r.first_name,
+                r.last_name,
                 &r.role,
                 r.created_at,
                 r.updated_at,
@@ -107,7 +108,7 @@ mod tests {
     use time::Duration;
 
     async fn user(pool: &PgPool) -> User {
-        let new = NewUser::new("s@example.com", "S", Role::Member).unwrap();
+        let new = NewUser::new("s@example.com", "S", "", Role::Member).unwrap();
         crate::users::create(pool, &new, "h").await.unwrap()
     }
 

@@ -169,7 +169,8 @@ Papyrus $version is installed. Next steps:
 
   1. Set database_url in /etc/papyrus/config.toml (PostgreSQL 15 or newer).
   2. Create the first administrator:
-       sudo -u papyrus papyrus admin create --email you@example.com
+       sudo -u papyrus papyrus admin create --email you@example.com \\
+         --first-name Ada --last-name Lovelace
      (run 'sudo -u papyrus papyrus migrate' first if the database is empty)
   3. Start the service:
        sudo systemctl enable --now papyrus

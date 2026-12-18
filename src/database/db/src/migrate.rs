@@ -153,6 +153,37 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn names_are_backfilled_from_the_email(pool: PgPool) {
+        MIGRATOR.run_to(4, &pool).await.unwrap();
+        sqlx::query(
+            "insert into users (id, email, display_name, password_hash, role) \
+             values (gen_random_uuid(), 'grace.hopper@example.com', 'Grace', 'h', 'admin')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        run(&pool).await.unwrap();
+        let (first, last): (String, String) =
+            sqlx::query_as("select first_name, last_name from users")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(first, "grace.hopper");
+        assert_eq!(last, "");
+        // An empty or untrimmed first name is rejected by the schema too.
+        for bad in ["", " x"] {
+            assert!(
+                sqlx::query("update users set first_name = $1")
+                    .bind(bad)
+                    .execute(&pool)
+                    .await
+                    .is_err(),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn audit_log_is_append_only(pool: PgPool) {
         run(&pool).await.unwrap();
         sqlx::query(

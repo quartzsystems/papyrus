@@ -27,12 +27,16 @@ impl From<model::Role> for RoleView {
     }
 }
 
-/// A user account.
+/// A user account. The full name is `first_name` and `last_name` joined by a
+/// space; it is derived by clients, never stored.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UserView {
     pub id: Uuid,
     pub email: String,
-    pub display_name: String,
+    /// Never empty.
+    pub first_name: String,
+    /// May be empty.
+    pub last_name: String,
     pub role: RoleView,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -43,7 +47,8 @@ impl From<&model::User> for UserView {
         Self {
             id: u.id.as_uuid(),
             email: u.email.to_string(),
-            display_name: u.display_name.clone(),
+            first_name: u.first_name.clone(),
+            last_name: u.last_name.clone(),
             role: u.role.into(),
             created_at: u.created_at,
         }

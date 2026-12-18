@@ -90,7 +90,19 @@ pub struct Session {
 
 impl TestApp {
     pub async fn create_user(&self, email: &str, password: &str, role: model::Role) -> model::User {
-        let new = model::NewUser::new(email, "Test User", role).unwrap();
+        self.create_named_user(email, password, role, "Test", "User")
+            .await
+    }
+
+    pub async fn create_named_user(
+        &self,
+        email: &str,
+        password: &str,
+        role: model::Role,
+        first_name: &str,
+        last_name: &str,
+    ) -> model::User {
+        let new = model::NewUser::new(email, first_name, last_name, role).unwrap();
         let hash = authn::hash_password(password).unwrap();
         db::users::create(&self.pool, &new, &hash).await.unwrap()
     }

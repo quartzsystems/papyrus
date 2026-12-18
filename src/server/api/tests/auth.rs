@@ -57,6 +57,49 @@ async fn login_me_logout(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn me_returns_names_and_role(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app
+        .create_named_user(
+            "ada@example.com",
+            PW,
+            model::Role::Admin,
+            " Ada ",
+            "Lovelace",
+        )
+        .await;
+    app.create_named_user("m@example.com", PW, model::Role::Member, "Grace", "")
+        .await;
+
+    let s = app.login("ada@example.com", PW).await;
+    let me = app.send(Method::GET, "/api/v1/me", None, &s).await;
+    assert_eq!(me.status, StatusCode::OK);
+    let user = &me.json()["user"];
+    assert_eq!(user["id"], admin.id.to_string());
+    assert_eq!(user["email"], "ada@example.com");
+    assert_eq!(user["first_name"], "Ada");
+    assert_eq!(user["last_name"], "Lovelace");
+    assert_eq!(user["role"], "admin");
+    assert!(user.get("display_name").is_none());
+
+    let s = app.login("m@example.com", PW).await;
+    let user = app.send(Method::GET, "/api/v1/me", None, &s).await.json()["user"].clone();
+    assert_eq!(user["first_name"], "Grace");
+    assert_eq!(user["last_name"], "");
+    assert_eq!(user["role"], "member");
+
+    // All five are required in the OpenAPI schema, so generated clients see them
+    // as non-optional.
+    let doc = serde_json::to_value(api::openapi()).unwrap();
+    let required = doc["components"]["schemas"]["UserView"]["required"]
+        .as_array()
+        .unwrap();
+    for field in ["id", "email", "first_name", "last_name", "role"] {
+        assert!(required.iter().any(|r| r == field), "{field} not required");
+    }
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn wrong_password_is_rejected_and_audited(pool: PgPool) {
     let app = TestApp::new(pool);
     app.create_user("a@example.com", PW, model::Role::Member)

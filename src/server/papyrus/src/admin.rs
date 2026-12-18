@@ -21,21 +21,27 @@ pub enum AdminCommand {
         /// E-mail address used to sign in
         #[arg(long)]
         email: String,
-        /// Display name [default: the part of the e-mail before '@']
+        /// First name (required, not empty)
         #[arg(long)]
-        name: Option<String>,
+        first_name: String,
+        /// Last name (may be empty: --last-name "")
+        #[arg(long)]
+        last_name: String,
     },
 }
 
 pub async fn run(config: &Config, command: AdminCommand) -> Result<()> {
     match command {
-        AdminCommand::Create { email, name } => create(config, &email, name.as_deref()).await,
+        AdminCommand::Create {
+            email,
+            first_name,
+            last_name,
+        } => create(config, &email, &first_name, &last_name).await,
     }
 }
 
-async fn create(config: &Config, email: &str, name: Option<&str>) -> Result<()> {
-    let default_name = email.split('@').next().unwrap_or(email);
-    let new = model::NewUser::new(email, name.unwrap_or(default_name), model::Role::Admin)?;
+async fn create(config: &Config, email: &str, first_name: &str, last_name: &str) -> Result<()> {
+    let new = model::NewUser::new(email, first_name, last_name, model::Role::Admin)?;
 
     let password = read_password()?;
     authn::check_password_policy(&password)?;
@@ -70,7 +76,13 @@ async fn create(config: &Config, email: &str, name: Option<&str>) -> Result<()> 
     .await?;
     tx.commit().await?;
 
-    println!("created administrator {} ({})", user.email, user.id);
+    let full_name = format!("{} {}", user.first_name, user.last_name);
+    println!(
+        "created administrator {} <{}> ({})",
+        full_name.trim_end(),
+        user.email,
+        user.id
+    );
     Ok(())
 }
 

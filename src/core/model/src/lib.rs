@@ -13,4 +13,4 @@ pub use error::ValidationError;
 pub use id::{AuditId, OrganizationId, SessionId, UserId};
 pub use organization::{NewOrganization, Organization, OrganizationPatch};
 pub use time::OffsetDateTime;
-pub use user::{Email, NewUser, Role, User};
+pub use user::{Email, MAX_NAME_CHARS, NewUser, PersonName, Role, User};

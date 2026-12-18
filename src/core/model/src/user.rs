@@ -87,7 +87,9 @@ impl fmt::Display for Email {
 pub struct User {
     pub id: UserId,
     pub email: Email,
-    pub display_name: String,
+    pub first_name: String,
+    /// May be empty.
+    pub last_name: String,
     pub role: Role,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
@@ -100,27 +102,58 @@ impl User {
     }
 }
 
+/// Longest first or last name, in characters.
+pub const MAX_NAME_CHARS: usize = 100;
+
+/// A user's first and last name, trimmed. The first name is required; the last
+/// name may be empty. The full name is derived, never stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonName {
+    pub first: String,
+    pub last: String,
+}
+
+impl PersonName {
+    pub fn new(first: &str, last: &str) -> Result<Self, ValidationError> {
+        let first = first.trim();
+        let last = last.trim();
+        if first.is_empty() || first.chars().count() > MAX_NAME_CHARS {
+            return Err(ValidationError::new(
+                "first_name",
+                format!("must be 1 to {MAX_NAME_CHARS} characters"),
+            ));
+        }
+        if last.chars().count() > MAX_NAME_CHARS {
+            return Err(ValidationError::new(
+                "last_name",
+                format!("must be at most {MAX_NAME_CHARS} characters"),
+            ));
+        }
+        Ok(Self {
+            first: first.to_owned(),
+            last: last.to_owned(),
+        })
+    }
+}
+
 /// Input for creating a user; validated on construction.
 #[derive(Debug, Clone)]
 pub struct NewUser {
     pub email: Email,
-    pub display_name: String,
+    pub name: PersonName,
     pub role: Role,
 }
 
 impl NewUser {
-    pub fn new(email: &str, display_name: &str, role: Role) -> Result<Self, ValidationError> {
-        let email = Email::parse(email)?;
-        let display_name = display_name.trim();
-        if display_name.is_empty() || display_name.chars().count() > 200 {
-            return Err(ValidationError::new(
-                "display_name",
-                "must be 1 to 200 characters",
-            ));
-        }
+    pub fn new(
+        email: &str,
+        first_name: &str,
+        last_name: &str,
+        role: Role,
+    ) -> Result<Self, ValidationError> {
         Ok(Self {
-            email,
-            display_name: display_name.to_owned(),
+            email: Email::parse(email)?,
+            name: PersonName::new(first_name, last_name)?,
             role,
         })
     }
@@ -160,10 +193,20 @@ mod tests {
     }
 
     #[test]
-    fn new_user_requires_a_name() {
-        assert!(NewUser::new("a@b.c", "  ", Role::Admin).is_err());
-        let u = NewUser::new("A@B.C", " Alice ", Role::Admin).unwrap();
-        assert_eq!(u.display_name, "Alice");
+    fn new_user_requires_a_first_name() {
+        assert!(NewUser::new("a@b.c", "  ", "Smith", Role::Admin).is_err());
+        let u = NewUser::new("A@B.C", " Alice ", " Smith ", Role::Admin).unwrap();
+        assert_eq!(u.name.first, "Alice");
+        assert_eq!(u.name.last, "Smith");
         assert_eq!(u.email.as_str(), "a@b.c");
+    }
+
+    #[test]
+    fn last_name_may_be_empty_but_not_too_long() {
+        let u = NewUser::new("a@b.c", "Alice", "   ", Role::Member).unwrap();
+        assert_eq!(u.name.last, "");
+        let long = "x".repeat(MAX_NAME_CHARS + 1);
+        assert!(PersonName::new("Alice", &long).is_err());
+        assert!(PersonName::new(&long, "").is_err());
     }
 }

@@ -17,10 +17,12 @@ pub struct Credentials {
     pub password_hash: String,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn to_user(
     id: Uuid,
     email: String,
-    display_name: String,
+    first_name: String,
+    last_name: String,
     role: &str,
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
@@ -29,7 +31,8 @@ pub(crate) fn to_user(
     Ok(User {
         id: UserId::from_uuid(id),
         email: Email::parse(&email).map_err(|e| Error::Corrupt(e.to_string()))?,
-        display_name,
+        first_name,
+        last_name,
         role: role
             .parse::<Role>()
             .map_err(|e| Error::Corrupt(e.to_string()))?,
@@ -47,12 +50,13 @@ pub async fn create<'e>(
 ) -> Result<User, Error> {
     let id = UserId::new();
     let row = sqlx::query!(
-        r#"insert into users (id, email, display_name, password_hash, role)
-           values ($1, $2, $3, $4, $5)
-           returning id, email, display_name, role, created_at, updated_at, archived_at"#,
+        r#"insert into users (id, email, first_name, last_name, password_hash, role)
+           values ($1, $2, $3, $4, $5, $6)
+           returning id, email, first_name, last_name, role, created_at, updated_at, archived_at"#,
         id.as_uuid(),
         new.email.as_str(),
-        new.display_name,
+        new.name.first,
+        new.name.last,
         password_hash,
         new.role.as_str(),
     )
@@ -67,7 +71,8 @@ pub async fn create<'e>(
     to_user(
         row.id,
         row.email,
-        row.display_name,
+        row.first_name,
+        row.last_name,
         &row.role,
         row.created_at,
         row.updated_at,
@@ -81,7 +86,7 @@ pub async fn find_credentials<'e>(
     email: &Email,
 ) -> Result<Option<Credentials>, Error> {
     let row = sqlx::query!(
-        r#"select id, email, display_name, role, password_hash, created_at, updated_at, archived_at
+        r#"select id, email, first_name, last_name, role, password_hash, created_at, updated_at, archived_at
            from users where email = $1 and archived_at is null"#,
         email.as_str(),
     )
@@ -92,7 +97,8 @@ pub async fn find_credentials<'e>(
             user: to_user(
                 r.id,
                 r.email,
-                r.display_name,
+                r.first_name,
+                r.last_name,
                 &r.role,
                 r.created_at,
                 r.updated_at,
@@ -107,7 +113,7 @@ pub async fn find_credentials<'e>(
 /// Fetches a user by id.
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error> {
     let r = sqlx::query!(
-        r#"select id, email, display_name, role, created_at, updated_at, archived_at
+        r#"select id, email, first_name, last_name, role, created_at, updated_at, archived_at
            from users where id = $1"#,
         id.as_uuid(),
     )
@@ -117,7 +123,8 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error>
     to_user(
         r.id,
         r.email,
-        r.display_name,
+        r.first_name,
+        r.last_name,
         &r.role,
         r.created_at,
         r.updated_at,
@@ -132,9 +139,11 @@ mod tests {
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn create_and_find(pool: PgPool) {
-        let new = NewUser::new("Admin@Example.com", "Admin", Role::Admin).unwrap();
+        let new = NewUser::new("Admin@Example.com", "Ada", "Lovelace", Role::Admin).unwrap();
         let user = create(&pool, &new, "$argon2id$hash").await.unwrap();
         assert_eq!(user.email.as_str(), "admin@example.com");
+        assert_eq!(user.first_name, "Ada");
+        assert_eq!(user.last_name, "Lovelace");
 
         let creds = find_credentials(&pool, &new.email).await.unwrap().unwrap();
         assert_eq!(creds.user.id, user.id);
@@ -144,7 +153,7 @@ mod tests {
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn duplicate_email_is_a_conflict(pool: PgPool) {
-        let new = NewUser::new("a@example.com", "A", Role::Member).unwrap();
+        let new = NewUser::new("a@example.com", "A", "", Role::Member).unwrap();
         create(&pool, &new, "h").await.unwrap();
         assert!(matches!(
             create(&pool, &new, "h").await,

@@ -239,14 +239,20 @@ export interface components {
             name?: string | null;
             short_name?: string | null;
         };
-        /** @description A user account. */
+        /**
+         * @description A user account. The full name is `first_name` and `last_name` joined by a
+         *     space; it is derived by clients, never stored.
+         */
         UserView: {
             /** Format: date-time */
             created_at: string;
-            display_name: string;
             email: string;
+            /** @description Never empty. */
+            first_name: string;
             /** Format: uuid */
             id: string;
+            /** @description May be empty. */
+            last_name: string;
             role: components["schemas"]["RoleView"];
         };
     };
