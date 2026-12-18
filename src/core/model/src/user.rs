@@ -94,6 +94,9 @@ pub struct User {
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
     pub archived_at: Option<OffsetDateTime>,
+    /// When the profile picture was last set; `None` without one, which means
+    /// the default picture.
+    pub avatar_updated_at: Option<OffsetDateTime>,
 }
 
 impl User {

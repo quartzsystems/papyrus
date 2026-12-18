@@ -15,6 +15,7 @@ export const ADA: User = {
   first_name: "Ada",
   last_name: "Lovelace",
   role: "admin",
+  avatar_url: null,
   created_at: "2026-01-01T00:00:00Z",
 };
 
@@ -24,6 +25,7 @@ export const GRACE: User = {
   first_name: "Grace",
   last_name: "Hopper",
   role: "member",
+  avatar_url: null,
   created_at: "2026-01-01T00:00:00Z",
 };
 

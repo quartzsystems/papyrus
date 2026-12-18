@@ -54,6 +54,7 @@ impl AppState {
     tags(
         (name = "system", description = "Liveness, readiness and version"),
         (name = "auth", description = "Sessions"),
+        (name = "users", description = "User accounts and profile pictures"),
         (name = "organizations", description = "Client organizations"),
         (name = "admin", description = "Instance administration"),
     )
@@ -96,6 +97,11 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::auth::logout))
         .routes(routes!(routes::auth::me))
         .routes(routes!(routes::admin::ping))
+        .routes(routes!(routes::users::avatar))
+        .routes(routes!(
+            routes::users::set_my_avatar,
+            routes::users::remove_my_avatar
+        ))
         .routes(routes!(
             routes::organizations::list,
             routes::organizations::create

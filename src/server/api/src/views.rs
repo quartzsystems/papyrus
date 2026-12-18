@@ -38,8 +38,20 @@ pub struct UserView {
     /// May be empty.
     pub last_name: String,
     pub role: RoleView,
+    /// Where to load the profile picture from, or null for the default
+    /// picture. The URL changes whenever the picture does, so it can be cached.
+    #[schema(required = true)]
+    pub avatar_url: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+}
+
+/// The URL of a user's profile picture as of `updated_at`.
+pub fn avatar_url(user: model::UserId, updated_at: OffsetDateTime) -> String {
+    format!(
+        "/api/v1/users/{user}/avatar?v={}",
+        updated_at.unix_timestamp_nanos() / 1_000_000
+    )
 }
 
 impl From<&model::User> for UserView {
@@ -50,6 +62,7 @@ impl From<&model::User> for UserView {
             first_name: u.first_name.clone(),
             last_name: u.last_name.clone(),
             role: u.role.into(),
+            avatar_url: u.avatar_updated_at.map(|at| avatar_url(u.id, at)),
             created_at: u.created_at,
         }
     }

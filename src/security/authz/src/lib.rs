@@ -27,6 +27,10 @@ pub enum Action {
     SessionRead,
     /// End one's own session.
     SessionEnd,
+    /// See a user's profile picture. Everyone signed in sees everyone's.
+    UserAvatarRead,
+    /// Set or remove a user's profile picture: one's own only.
+    UserAvatarUpdate,
     OrganizationList,
     OrganizationCreate,
     OrganizationRead,
@@ -43,6 +47,8 @@ pub enum Resource {
     Session { owner: UserId },
     /// One organization.
     Organization(OrganizationId),
+    /// One user account.
+    User(UserId),
 }
 
 /// The action is not allowed.
@@ -57,6 +63,8 @@ pub fn authorize(actor: &Actor, action: Action, resource: Resource) -> Result<()
     let allowed = match (action, resource) {
         (AdminAccess, Resource::Instance) => is_admin,
         (SessionRead | SessionEnd, Resource::Session { owner }) => owner == actor.user_id,
+        (UserAvatarRead, Resource::User(_)) => true,
+        (UserAvatarUpdate, Resource::User(user)) => user == actor.user_id,
         (OrganizationList, Resource::Instance) => true,
         (OrganizationCreate, Resource::Instance) => is_admin,
         (OrganizationRead, Resource::Organization(_)) => true,
@@ -116,6 +124,24 @@ mod tests {
         assert!(authorize(&m, Action::SessionEnd, own).is_ok());
         // Not even an admin acts on someone else's session through these actions.
         assert_eq!(authorize(&admin, Action::SessionEnd, own), Err(Denied));
+    }
+
+    #[test]
+    fn everyone_sees_pictures_but_changes_only_their_own() {
+        let m = actor(Role::Member);
+        let admin = actor(Role::Admin);
+        for a in [&m, &admin] {
+            assert!(authorize(a, Action::UserAvatarRead, Resource::User(UserId::new())).is_ok());
+        }
+        assert!(authorize(&m, Action::UserAvatarUpdate, Resource::User(m.user_id)).is_ok());
+        assert_eq!(
+            authorize(&admin, Action::UserAvatarUpdate, Resource::User(m.user_id)),
+            Err(Denied)
+        );
+        assert_eq!(
+            authorize(&m, Action::UserAvatarUpdate, Resource::Instance),
+            Err(Denied)
+        );
     }
 
     #[test]

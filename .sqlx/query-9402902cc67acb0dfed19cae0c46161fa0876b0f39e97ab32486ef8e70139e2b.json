@@ -1,44 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.id, s.csrf_token, s.expires_at,\n                  u.id as user_id, u.email, u.first_name, u.last_name, u.role,\n                  u.created_at, u.updated_at, u.archived_at\n           from sessions s join users u on u.id = s.user_id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null",
+  "query": "select u.id, u.email, u.first_name, u.last_name, u.role,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\"\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
-        "name": "csrf_token",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "csrf_token"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "expires_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "expires_at"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
-        "name": "user_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -48,7 +15,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 1,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -59,7 +26,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 2,
         "name": "first_name",
         "type_info": "Text",
         "origin": {
@@ -70,7 +37,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 3,
         "name": "last_name",
         "type_info": "Text",
         "origin": {
@@ -81,7 +48,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 4,
         "name": "role",
         "type_info": "Text",
         "origin": {
@@ -92,7 +59,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 5,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +70,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 6,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +81,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 7,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -123,11 +90,22 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "avatar_updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "user_avatars",
+            "name": "updated_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -138,11 +116,9 @@
       false,
       false,
       false,
-      false,
-      false,
-      false,
+      true,
       true
     ]
   },
-  "hash": "837050b39fa33a73635393dfa78781f7e19b0ca7c67734b53580ea3e2f9ebdf9"
+  "hash": "9402902cc67acb0dfed19cae0c46161fa0876b0f39e97ab32486ef8e70139e2b"
 }

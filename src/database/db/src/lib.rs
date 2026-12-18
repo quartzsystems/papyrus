@@ -10,6 +10,7 @@
 //! transaction.
 
 pub mod audit;
+pub mod avatars;
 mod error;
 pub mod maintenance;
 pub mod migrate;

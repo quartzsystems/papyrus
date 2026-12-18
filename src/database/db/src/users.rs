@@ -27,6 +27,7 @@ pub(crate) fn to_user(
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
     archived_at: Option<OffsetDateTime>,
+    avatar_updated_at: Option<OffsetDateTime>,
 ) -> Result<User, Error> {
     Ok(User {
         id: UserId::from_uuid(id),
@@ -39,6 +40,7 @@ pub(crate) fn to_user(
         created_at,
         updated_at,
         archived_at,
+        avatar_updated_at,
     })
 }
 
@@ -77,6 +79,8 @@ pub async fn create<'e>(
         row.created_at,
         row.updated_at,
         row.archived_at,
+        // A new user has no picture yet.
+        None,
     )
 }
 
@@ -86,8 +90,11 @@ pub async fn find_credentials<'e>(
     email: &Email,
 ) -> Result<Option<Credentials>, Error> {
     let row = sqlx::query!(
-        r#"select id, email, first_name, last_name, role, password_hash, created_at, updated_at, archived_at
-           from users where email = $1 and archived_at is null"#,
+        r#"select u.id, u.email, u.first_name, u.last_name, u.role, u.password_hash,
+                  u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?"
+           from users u left join user_avatars a on a.user_id = u.id
+           where u.email = $1 and u.archived_at is null"#,
         email.as_str(),
     )
     .fetch_optional(ex)
@@ -103,6 +110,7 @@ pub async fn find_credentials<'e>(
                 r.created_at,
                 r.updated_at,
                 r.archived_at,
+                r.avatar_updated_at,
             )?,
             password_hash: r.password_hash,
         })
@@ -113,8 +121,11 @@ pub async fn find_credentials<'e>(
 /// Fetches a user by id.
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error> {
     let r = sqlx::query!(
-        r#"select id, email, first_name, last_name, role, created_at, updated_at, archived_at
-           from users where id = $1"#,
+        r#"select u.id, u.email, u.first_name, u.last_name, u.role,
+                  u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?"
+           from users u left join user_avatars a on a.user_id = u.id
+           where u.id = $1"#,
         id.as_uuid(),
     )
     .fetch_optional(ex)
@@ -129,6 +140,7 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error>
         r.created_at,
         r.updated_at,
         r.archived_at,
+        r.avatar_updated_at,
     )
 }
 

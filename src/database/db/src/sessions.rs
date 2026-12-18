@@ -57,8 +57,10 @@ pub async fn find_active<'e>(
     let row = sqlx::query!(
         r#"select s.id, s.csrf_token, s.expires_at,
                   u.id as user_id, u.email, u.first_name, u.last_name, u.role,
-                  u.created_at, u.updated_at, u.archived_at
+                  u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?"
            from sessions s join users u on u.id = s.user_id
+           left join user_avatars a on a.user_id = u.id
            where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null"#,
         token_hash.as_slice(),
     )
@@ -78,6 +80,7 @@ pub async fn find_active<'e>(
                 r.created_at,
                 r.updated_at,
                 r.archived_at,
+                r.avatar_updated_at,
             )?,
         })
     })

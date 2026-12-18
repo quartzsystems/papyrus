@@ -4,11 +4,13 @@
 
 //! Domain types, identifiers and validation. No I/O.
 
+mod avatar;
 mod error;
 mod id;
 mod organization;
 mod user;
 
+pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
 pub use error::ValidationError;
 pub use id::{AuditId, OrganizationId, SessionId, UserId};
 pub use organization::{NewOrganization, Organization, OrganizationPatch};
