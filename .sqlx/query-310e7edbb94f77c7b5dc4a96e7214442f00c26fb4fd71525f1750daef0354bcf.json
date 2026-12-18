@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, name from organization_types order by lower(name)",
+  "query": "select t.id, t.name,\n                          (select count(*) from organizations o\n                           where o.type_id = t.id and o.archived_at is null) as \"organization_count!\"\n                   from organization_types t\n                   where t.archived_at is null\n                   order by lower(t.name)",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "name"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "organization_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -31,8 +37,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "2efca545c6d41572e84b722d8733acf18ad910f023c887a517e1bead07670817"
+  "hash": "310e7edbb94f77c7b5dc4a96e7214442f00c26fb4fd71525f1750daef0354bcf"
 }

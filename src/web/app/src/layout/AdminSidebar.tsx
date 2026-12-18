@@ -4,6 +4,7 @@
 
 import { NavLink, Text } from "@mantine/core";
 import { Link, useLocation } from "@tanstack/react-router";
+import { Fragment } from "react";
 import { adminPagesFor } from "../admin/pages";
 import { usePermissions } from "../auth/guards";
 import classes from "./Sidebar.module.css";
@@ -16,18 +17,25 @@ export function AdminSidebar() {
       <Text component="h2" className={classes.heading}>
         Admin
       </Text>
-      {pages.map(({ label, to, icon: Icon }) => {
+      {pages.map(({ label, to, icon: Icon, section }, i) => {
         const active = pathname === to || pathname.startsWith(`${to}/`);
+        const startsSection = section !== undefined && section !== pages[i - 1]?.section;
         return (
-          <NavLink
-            key={to}
-            label={label}
-            leftSection={<Icon aria-hidden size="1rem" stroke={1.75} />}
-            active={active}
-            aria-current={active ? "page" : undefined}
-            className={classes.item}
-            renderRoot={(props) => <Link to={to} {...props} />}
-          />
+          <Fragment key={to}>
+            {startsSection && (
+              <Text component="h3" className={classes.section}>
+                {section}
+              </Text>
+            )}
+            <NavLink
+              label={label}
+              leftSection={<Icon aria-hidden size="1rem" stroke={1.75} />}
+              active={active}
+              aria-current={active ? "page" : undefined}
+              className={classes.item}
+              renderRoot={(props) => <Link to={to} {...props} />}
+            />
+          </Fragment>
         );
       })}
     </>

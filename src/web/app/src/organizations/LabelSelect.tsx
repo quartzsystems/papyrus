@@ -5,13 +5,13 @@
 import { Select } from "@mantine/core";
 import { useState } from "react";
 import { ApiProblem } from "../api/problem";
-import type { Label } from "./queries";
+import type { Label, LabelKind } from "./queries";
 import { useCreateLabel } from "./queries";
 
 const NEW = "\u0000new:";
 
 interface Props {
-  kind: "type" | "status";
+  kind: LabelKind;
   label: string;
   labels: readonly Label[];
   value: string | null;

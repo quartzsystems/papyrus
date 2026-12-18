@@ -167,11 +167,51 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every organization status, by name. */
-        get: operations["listOrganizationStatuses"];
+        /**
+         * Every organization status still offered, by name, with how many
+         *     organizations have it.
+         */
+        get: operations["listOrganizationStatuss"];
         put?: never;
         /** Add an organization status. */
         post: operations["createOrganizationStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization-statuses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename an organization status. Organizations that have it show the new name. */
+        patch: operations["renameOrganizationStatus"];
+        trace?: never;
+    };
+    "/api/v1/organization-statuses/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive an organization status. It is no longer offered for new choices;
+         *     organizations that have it keep it.
+         */
+        post: operations["archiveOrganizationStatus"];
         delete?: never;
         options?: never;
         head?: never;
@@ -185,11 +225,51 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every organization type, by name. */
+        /**
+         * Every organization type still offered, by name, with how many
+         *     organizations have it.
+         */
         get: operations["listOrganizationTypes"];
         put?: never;
         /** Add an organization type. */
         post: operations["createOrganizationType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename an organization type. Organizations that have it show the new name. */
+        patch: operations["renameOrganizationType"];
+        trace?: never;
+    };
+    "/api/v1/organization-types/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive an organization type. It is no longer offered for new choices;
+         *     organizations that have it keep it.
+         */
+        post: operations["archiveOrganizationType"];
         delete?: never;
         options?: never;
         head?: never;
@@ -448,10 +528,6 @@ export interface components {
              */
             user_count: number;
         };
-        /** @description A new organization type or status. */
-        CreateLabel: {
-            name: string;
-        };
         CreateOrganization: {
             description?: string;
             name: string;
@@ -556,6 +632,21 @@ export interface components {
             status: string;
             /** @description Product version. */
             version: string;
+        };
+        /** @description The name of a new organization type or status, or a new name for one. */
+        LabelName: {
+            name: string;
+        };
+        /**
+         * @description An organization type or status still offered, with how many organizations
+         *     (not archived) have it.
+         */
+        LabelSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            organization_count: number;
         };
         /** @description An organization type or status. */
         LabelView: {
@@ -1212,7 +1303,7 @@ export interface operations {
             };
         };
     };
-    listOrganizationStatuses: {
+    listOrganizationStatuss: {
         parameters: {
             query?: never;
             header?: never;
@@ -1227,7 +1318,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LabelView"][];
+                    "application/json": components["schemas"]["LabelSummary"][];
                 };
             };
         };
@@ -1241,7 +1332,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateLabel"];
+                "application/json": components["schemas"]["LabelName"];
             };
         };
         responses: {
@@ -1251,7 +1342,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LabelView"];
+                    "application/json": components["schemas"]["LabelSummary"];
                 };
             };
             /** @description The name is taken */
@@ -1265,6 +1356,90 @@ export interface operations {
             };
             /** @description Invalid name */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renameOrganizationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Status id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelName"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelSummary"];
+                };
+            };
+            /** @description No such status, or it is archived */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archiveOrganizationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Status id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such status, or it is already archived */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1289,7 +1464,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LabelView"][];
+                    "application/json": components["schemas"]["LabelSummary"][];
                 };
             };
         };
@@ -1303,7 +1478,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateLabel"];
+                "application/json": components["schemas"]["LabelName"];
             };
         };
         responses: {
@@ -1313,7 +1488,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LabelView"];
+                    "application/json": components["schemas"]["LabelSummary"];
                 };
             };
             /** @description The name is taken */
@@ -1327,6 +1502,90 @@ export interface operations {
             };
             /** @description Invalid name */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renameOrganizationType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Type id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelName"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelSummary"];
+                };
+            };
+            /** @description No such type, or it is archived */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archiveOrganizationType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Type id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such type, or it is already archived */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -133,10 +133,14 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::organizations::list_types,
             routes::organizations::create_type
         ))
+        .routes(routes!(routes::organizations::rename_type))
+        .routes(routes!(routes::organizations::archive_type))
         .routes(routes!(
             routes::organizations::list_statuses,
             routes::organizations::create_status
         ))
+        .routes(routes!(routes::organizations::rename_status))
+        .routes(routes!(routes::organizations::archive_status))
 }
 
 struct Parts {

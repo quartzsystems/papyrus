@@ -345,38 +345,88 @@ pub async fn archive(conn: &mut PgConnection, id: OrganizationId) -> Result<Orga
 
 // Types and statuses.
 
-/// Every organization type, by name.
+/// Which list of labels: organization types or organization statuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelKind {
+    Type,
+    Status,
+}
+
+/// An organization type or status still offered, with how many organizations
+/// that are not archived have it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Label {
+    pub id: Uuid,
+    pub name: String,
+    pub organization_count: i64,
+}
+
+/// The types or statuses still offered, by name.
+pub async fn labels<'e>(ex: impl PgExecutor<'e>, kind: LabelKind) -> Result<Vec<Label>, Error> {
+    let rows = match kind {
+        LabelKind::Type => {
+            sqlx::query_as!(
+                Label,
+                r#"select t.id, t.name,
+                          (select count(*) from organizations o
+                           where o.type_id = t.id and o.archived_at is null) as "organization_count!"
+                   from organization_types t
+                   where t.archived_at is null
+                   order by lower(t.name)"#
+            )
+            .fetch_all(ex)
+            .await?
+        }
+        LabelKind::Status => {
+            sqlx::query_as!(
+                Label,
+                r#"select s.id, s.name,
+                          (select count(*) from organizations o
+                           where o.status_id = s.id and o.archived_at is null) as "organization_count!"
+                   from organization_statuses s
+                   where s.archived_at is null
+                   order by lower(s.name)"#
+            )
+            .fetch_all(ex)
+            .await?
+        }
+    };
+    Ok(rows)
+}
+
+/// The organization types still offered, by name.
 pub async fn types<'e>(ex: impl PgExecutor<'e>) -> Result<Vec<OrganizationType>, Error> {
-    let rows = sqlx::query!("select id, name from organization_types order by lower(name)")
-        .fetch_all(ex)
-        .await?;
-    Ok(rows
+    Ok(labels(ex, LabelKind::Type)
+        .await?
         .into_iter()
-        .map(|r| OrganizationLabel {
-            id: OrganizationTypeId::from_uuid(r.id),
-            name: r.name,
+        .map(|l| OrganizationLabel {
+            id: OrganizationTypeId::from_uuid(l.id),
+            name: l.name,
         })
         .collect())
 }
 
-/// Every organization status, by name.
+/// The organization statuses still offered, by name.
 pub async fn statuses<'e>(ex: impl PgExecutor<'e>) -> Result<Vec<OrganizationStatus>, Error> {
-    let rows = sqlx::query!("select id, name from organization_statuses order by lower(name)")
-        .fetch_all(ex)
-        .await?;
-    Ok(rows
+    Ok(labels(ex, LabelKind::Status)
+        .await?
         .into_iter()
-        .map(|r| OrganizationLabel {
-            id: OrganizationStatusId::from_uuid(r.id),
-            name: r.name,
+        .map(|l| OrganizationLabel {
+            id: OrganizationStatusId::from_uuid(l.id),
+            name: l.name,
         })
         .collect())
 }
 
-fn label_taken(constraint: &'static str) -> impl Fn(sqlx::Error) -> Error {
-    move |e| match &e {
+/// A taken name is `Conflict`.
+fn name_taken(e: sqlx::Error) -> Error {
+    match &e {
         sqlx::Error::Database(d)
-            if d.is_unique_violation() && d.constraint() == Some(constraint) =>
+            if d.is_unique_violation()
+                && matches!(
+                    d.constraint(),
+                    Some("organization_types_name_key" | "organization_statuses_name_key")
+                ) =>
         {
             Error::Conflict("the name is taken")
         }
@@ -384,23 +434,51 @@ fn label_taken(constraint: &'static str) -> impl Fn(sqlx::Error) -> Error {
     }
 }
 
+/// Adds a type or status. `name` must already be checked; a name taken by one
+/// still offered is `Conflict`.
+pub async fn create_label<'e>(
+    ex: impl PgExecutor<'e>,
+    kind: LabelKind,
+    name: &str,
+) -> Result<Label, Error> {
+    let id = Uuid::now_v7();
+    match kind {
+        LabelKind::Type => {
+            sqlx::query!(
+                "insert into organization_types (id, name) values ($1, $2)",
+                id,
+                name
+            )
+            .execute(ex)
+            .await
+        }
+        LabelKind::Status => {
+            sqlx::query!(
+                "insert into organization_statuses (id, name) values ($1, $2)",
+                id,
+                name
+            )
+            .execute(ex)
+            .await
+        }
+    }
+    .map_err(name_taken)?;
+    Ok(Label {
+        id,
+        name: name.to_owned(),
+        organization_count: 0,
+    })
+}
+
 /// Adds a type. `name` must already be checked; a taken name is `Conflict`.
 pub async fn create_type<'e>(
     ex: impl PgExecutor<'e>,
     name: &str,
 ) -> Result<OrganizationType, Error> {
-    let id = OrganizationTypeId::new();
-    sqlx::query!(
-        "insert into organization_types (id, name) values ($1, $2)",
-        id.as_uuid(),
-        name
-    )
-    .execute(ex)
-    .await
-    .map_err(label_taken("organization_types_name_key"))?;
+    let l = create_label(ex, LabelKind::Type, name).await?;
     Ok(OrganizationLabel {
-        id,
-        name: name.to_owned(),
+        id: OrganizationTypeId::from_uuid(l.id),
+        name: l.name,
     })
 }
 
@@ -409,19 +487,135 @@ pub async fn create_status<'e>(
     ex: impl PgExecutor<'e>,
     name: &str,
 ) -> Result<OrganizationStatus, Error> {
-    let id = OrganizationStatusId::new();
-    sqlx::query!(
-        "insert into organization_statuses (id, name) values ($1, $2)",
-        id.as_uuid(),
-        name
-    )
-    .execute(ex)
-    .await
-    .map_err(label_taken("organization_statuses_name_key"))?;
+    let l = create_label(ex, LabelKind::Status, name).await?;
     Ok(OrganizationLabel {
-        id,
-        name: name.to_owned(),
+        id: OrganizationStatusId::from_uuid(l.id),
+        name: l.name,
     })
+}
+
+/// The name of a type or status still offered, locked for a change.
+async fn label_name_for_update(
+    conn: &mut PgConnection,
+    kind: LabelKind,
+    id: Uuid,
+) -> Result<String, Error> {
+    let name = match kind {
+        LabelKind::Type => {
+            sqlx::query_scalar!(
+                "select name from organization_types where id = $1 and archived_at is null for update",
+                id
+            )
+            .fetch_optional(&mut *conn)
+            .await?
+        }
+        LabelKind::Status => {
+            sqlx::query_scalar!(
+                "select name from organization_statuses where id = $1 and archived_at is null for update",
+                id
+            )
+            .fetch_optional(&mut *conn)
+            .await?
+        }
+    };
+    name.ok_or(Error::NotFound)
+}
+
+/// Renames a type or status still offered; returns its old name. `name` must
+/// already be checked. An archived or unknown one is `NotFound`; a name taken
+/// by another is `Conflict`.
+pub async fn rename_label(
+    conn: &mut PgConnection,
+    kind: LabelKind,
+    id: Uuid,
+    name: &str,
+) -> Result<String, Error> {
+    let old = label_name_for_update(conn, kind, id).await?;
+    match kind {
+        LabelKind::Type => {
+            sqlx::query!(
+                "update organization_types set name = $2 where id = $1",
+                id,
+                name
+            )
+            .execute(&mut *conn)
+            .await
+        }
+        LabelKind::Status => {
+            sqlx::query!(
+                "update organization_statuses set name = $2 where id = $1",
+                id,
+                name
+            )
+            .execute(&mut *conn)
+            .await
+        }
+    }
+    .map_err(name_taken)?;
+    Ok(old)
+}
+
+/// Archives a type or status: it is no longer offered, and organizations that
+/// have it keep it. Returns its name. An archived or unknown one is `NotFound`.
+pub async fn archive_label(
+    conn: &mut PgConnection,
+    kind: LabelKind,
+    id: Uuid,
+) -> Result<String, Error> {
+    let name = label_name_for_update(conn, kind, id).await?;
+    match kind {
+        LabelKind::Type => {
+            sqlx::query!(
+                "update organization_types set archived_at = now() where id = $1",
+                id
+            )
+            .execute(&mut *conn)
+            .await?
+        }
+        LabelKind::Status => {
+            sqlx::query!(
+                "update organization_statuses set archived_at = now() where id = $1",
+                id
+            )
+            .execute(&mut *conn)
+            .await?
+        }
+    };
+    Ok(name)
+}
+
+/// Fails with `Invalid` unless the given type and status exist and are still
+/// offered. `None` is not checked.
+pub async fn check_offered(
+    conn: &mut PgConnection,
+    type_id: Option<OrganizationTypeId>,
+    status_id: Option<OrganizationStatusId>,
+) -> Result<(), Error> {
+    if let Some(t) = type_id {
+        let offered = sqlx::query_scalar!(
+            r#"select exists (select 1 from organization_types
+                              where id = $1 and archived_at is null) as "offered!""#,
+            t.as_uuid()
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if !offered {
+            return Err(Error::Invalid("unknown type"));
+        }
+    }
+    if let Some(s) = status_id {
+        let offered = sqlx::query_scalar!(
+            r#"select exists (select 1 from organization_statuses
+                              where id = $1 and archived_at is null) as "offered!""#,
+            s.as_uuid()
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if !offered {
+            return Err(Error::Invalid("unknown status"));
+        }
+    }
+    Ok(())
 }
 
 // Logos.
@@ -796,6 +990,72 @@ mod tests {
             Err(Error::Conflict(_))
         ));
         create_status(&pool, "Onboarding").await.unwrap();
+    }
+
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
+    async fn labels_rename_archive_and_count(pool: PgPool) {
+        let conn = &mut pool.acquire().await.unwrap();
+        let reseller = create_label(&pool, LabelKind::Type, "Reseller")
+            .await
+            .unwrap();
+        let mut acme = org(conn, "Acme").await;
+        acme.type_id = Some(OrganizationTypeId::from_uuid(reseller.id));
+        update(conn, &acme).await.unwrap();
+        let gone = org(conn, "Gone").await;
+        let mut g = gone.clone();
+        g.type_id = acme.type_id;
+        update(conn, &g).await.unwrap();
+        archive(conn, gone.id).await.unwrap();
+
+        let find = |ls: Vec<Label>, name: &str| ls.into_iter().find(|l| l.name == name);
+        let listed = find(labels(&pool, LabelKind::Type).await.unwrap(), "Reseller").unwrap();
+        assert_eq!(listed.organization_count, 1);
+
+        assert!(matches!(
+            rename_label(conn, LabelKind::Type, reseller.id, "client").await,
+            Err(Error::Conflict(_))
+        ));
+        let old = rename_label(conn, LabelKind::Type, reseller.id, "Distributor")
+            .await
+            .unwrap();
+        assert_eq!(old, "Reseller");
+
+        assert_eq!(
+            archive_label(conn, LabelKind::Type, reseller.id)
+                .await
+                .unwrap(),
+            "Distributor"
+        );
+        assert!(find(labels(&pool, LabelKind::Type).await.unwrap(), "Distributor").is_none());
+        assert!(matches!(
+            archive_label(conn, LabelKind::Type, reseller.id).await,
+            Err(Error::NotFound)
+        ));
+        assert!(matches!(
+            rename_label(conn, LabelKind::Type, reseller.id, "Again").await,
+            Err(Error::NotFound)
+        ));
+        // Organizations keep it; it can no longer be picked; the name is free.
+        assert_eq!(get(&pool, acme.id).await.unwrap().type_id, acme.type_id);
+        assert!(matches!(
+            check_offered(conn, acme.type_id, None).await,
+            Err(Error::Invalid(_))
+        ));
+        create_label(&pool, LabelKind::Type, "Distributor")
+            .await
+            .unwrap();
+
+        let inactive = find(labels(&pool, LabelKind::Status).await.unwrap(), "Inactive").unwrap();
+        archive_label(conn, LabelKind::Status, inactive.id)
+            .await
+            .unwrap();
+        let names: Vec<_> = statuses(&pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(names, ["Active"]);
     }
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]

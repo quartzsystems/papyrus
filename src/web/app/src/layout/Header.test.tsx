@@ -130,6 +130,8 @@ describe("sign out", () => {
   it("lists the Admin pages in the sidebar, and each one opens", async () => {
     const user = userEvent.setup();
     signIn(ADA);
+    respond("GET", "/api/v1/organization-types", 200, []);
+    respond("GET", "/api/v1/organization-statuses", 200, []);
     const { router } = renderApp("/admin/settings");
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
@@ -141,6 +143,8 @@ describe("sign out", () => {
       ["Activity Logs", "/admin/activity-logs"],
       ["Import Data", "/admin/import"],
       ["Export Data", "/admin/export"],
+      ["Organization Types", "/admin/organization-types"],
+      ["Organization Statuses", "/admin/organization-statuses"],
     ];
     expect(sidebar.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual(
       pages,

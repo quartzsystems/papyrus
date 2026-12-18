@@ -57,6 +57,11 @@ interface FormValues {
   postal_code: string;
 }
 
+/** The labels offered, plus the organization's own if it has since been archived. */
+function withCurrent(labels: readonly Label[], current: Label | null | undefined): readonly Label[] {
+  return current == null || labels.some((l) => l.id === current.id) ? labels : [...labels, current];
+}
+
 /** New organization, or edit one: name, type, status, description, logo and primary location. */
 export function OrganizationForm({ organization, types, statuses, onDone }: Props) {
   const isNew = organization === null;
@@ -162,7 +167,7 @@ export function OrganizationForm({ organization, types, statuses, onDone }: Prop
           <LabelSelect
             kind="type"
             label="Type"
-            labels={types}
+            labels={withCurrent(types, organization?.type)}
             value={values.type_id}
             onChange={(id) => {
               form.setFieldValue("type_id", id);
@@ -172,7 +177,7 @@ export function OrganizationForm({ organization, types, statuses, onDone }: Prop
           <LabelSelect
             kind="status"
             label="Status"
-            labels={statuses}
+            labels={withCurrent(statuses, organization?.status)}
             value={values.status_id}
             onChange={(id) => {
               form.setFieldValue("status_id", id);

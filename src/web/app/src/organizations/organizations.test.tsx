@@ -189,4 +189,19 @@ describe("Organizations", () => {
     renderApp("/organizations/new");
     expect(await screen.findByText(/not authorized/i)).toBeTruthy();
   });
+
+  it("keeps an archived type on the organization that has it", async () => {
+    signIn(ADA);
+    const reseller = { id: "0192f0c4-0000-7000-8000-0000000000c9", name: "Reseller" };
+    respond("GET", "/api/v1/organizations/{id}", 200, {
+      ...ACME,
+      type: reseller,
+      primary_location: null,
+    });
+    renderApp(`/organizations/${String(ACME.short_id)}/edit`);
+    const type = await screen.findByLabelText("Type", { selector: "input" });
+    await waitFor(() => {
+      expect((type as HTMLInputElement).value).toBe("Reseller");
+    });
+  });
 });

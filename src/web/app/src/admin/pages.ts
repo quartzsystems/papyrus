@@ -3,9 +3,11 @@
 // root directory of this project.
 
 import {
+  IconCategory,
   IconDatabaseExport,
   IconDatabaseImport,
   IconHistory,
+  IconProgressCheck,
   IconSettings,
   IconUserShield,
   IconUsers,
@@ -22,8 +24,12 @@ export interface AdminPage {
     | "/admin/groups"
     | "/admin/activity-logs"
     | "/admin/import"
-    | "/admin/export";
+    | "/admin/export"
+    | "/admin/organization-types"
+    | "/admin/organization-statuses";
   icon: typeof IconSettings;
+  /** The sidebar group it is listed under, if any; grouped pages come last. */
+  section?: "Default Types";
   /** Shown only to users with this permission. */
   requires: ServerPermission;
 }
@@ -42,6 +48,20 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   },
   { label: "Import Data", to: "/admin/import", icon: IconDatabaseImport, requires: "data.import" },
   { label: "Export Data", to: "/admin/export", icon: IconDatabaseExport, requires: "data.export" },
+  {
+    label: "Organization Types",
+    to: "/admin/organization-types",
+    icon: IconCategory,
+    requires: "settings.manage",
+    section: "Default Types",
+  },
+  {
+    label: "Organization Statuses",
+    to: "/admin/organization-statuses",
+    icon: IconProgressCheck,
+    requires: "settings.manage",
+    section: "Default Types",
+  },
 ];
 
 /** The Admin pages a user with `permissions` may open. */

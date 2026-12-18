@@ -71,3 +71,11 @@ All notable changes to Papyrus are recorded here. Add entries under
   primary location and a logo shrunk in the browser. Every table sorts by any
   column and has resizable columns, remembered per browser. Permission names
   are in title case, and red icon buttons hover in solid red.
+- Organization types and statuses can be renamed and archived by
+  administrators: `PATCH /api/v1/organization-types/{id}`,
+  `POST /api/v1/organization-types/{id}/archive` and the same for
+  `/api/v1/organization-statuses`, each audited. An archived one is no longer
+  listed or accepted for new choices; organizations that have it keep it, and
+  its name can be used again. The lists now carry `organization_count`.
+- Web UI: a Default Types group in the Admin sidebar, with Organization Types
+  and Organization Statuses pages to add, rename and archive them.

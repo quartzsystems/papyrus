@@ -26,6 +26,8 @@ import { Route as AppAdminActivityLogsRouteImport } from './routes/_app/admin/ac
 import { Route as AppAdminExportRouteImport } from './routes/_app/admin/export'
 import { Route as AppAdminGroupsRouteRouteImport } from './routes/_app/admin/groups/route'
 import { Route as AppAdminImportRouteImport } from './routes/_app/admin/import'
+import { Route as AppAdminOrganizationStatusesRouteImport } from './routes/_app/admin/organization-statuses'
+import { Route as AppAdminOrganizationTypesRouteImport } from './routes/_app/admin/organization-types'
 import { Route as AppAdminRolesRouteRouteImport } from './routes/_app/admin/roles/route'
 import { Route as AppAdminSettingsRouteImport } from './routes/_app/admin/settings'
 import { Route as AppAdminUsersRouteRouteImport } from './routes/_app/admin/users/route'
@@ -106,6 +108,18 @@ const AppAdminImportRoute = AppAdminImportRouteImport.update({
   path: '/import',
   getParentRoute: () => AppAdminRoute,
 } as any)
+const AppAdminOrganizationStatusesRoute =
+  AppAdminOrganizationStatusesRouteImport.update({
+    id: '/organization-statuses',
+    path: '/organization-statuses',
+    getParentRoute: () => AppAdminRoute,
+  } as any)
+const AppAdminOrganizationTypesRoute =
+  AppAdminOrganizationTypesRouteImport.update({
+    id: '/organization-types',
+    path: '/organization-types',
+    getParentRoute: () => AppAdminRoute,
+  } as any)
 const AppAdminRolesRouteRoute = AppAdminRolesRouteRouteImport.update({
   id: '/roles',
   path: '/roles',
@@ -200,6 +214,8 @@ export interface FileRoutesByFullPath {
   '/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/admin/export': typeof AppAdminExportRoute
   '/admin/import': typeof AppAdminImportRoute
+  '/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
+  '/admin/organization-types': typeof AppAdminOrganizationTypesRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/organizations/new': typeof AppOrganizationsNewRoute
   '/admin/': typeof AppAdminIndexRoute
@@ -224,6 +240,8 @@ export interface FileRoutesByTo {
   '/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/admin/export': typeof AppAdminExportRoute
   '/admin/import': typeof AppAdminImportRoute
+  '/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
+  '/admin/organization-types': typeof AppAdminOrganizationTypesRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/organizations/new': typeof AppOrganizationsNewRoute
   '/admin': typeof AppAdminIndexRoute
@@ -255,6 +273,8 @@ export interface FileRoutesById {
   '/_app/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/_app/admin/export': typeof AppAdminExportRoute
   '/_app/admin/import': typeof AppAdminImportRoute
+  '/_app/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
+  '/_app/admin/organization-types': typeof AppAdminOrganizationTypesRoute
   '/_app/admin/settings': typeof AppAdminSettingsRoute
   '/_app/organizations/new': typeof AppOrganizationsNewRoute
   '/_app/admin/': typeof AppAdminIndexRoute
@@ -286,6 +306,8 @@ export interface FileRouteTypes {
     | '/admin/activity-logs'
     | '/admin/export'
     | '/admin/import'
+    | '/admin/organization-statuses'
+    | '/admin/organization-types'
     | '/admin/settings'
     | '/organizations/new'
     | '/admin/'
@@ -310,6 +332,8 @@ export interface FileRouteTypes {
     | '/admin/activity-logs'
     | '/admin/export'
     | '/admin/import'
+    | '/admin/organization-statuses'
+    | '/admin/organization-types'
     | '/admin/settings'
     | '/organizations/new'
     | '/admin'
@@ -340,6 +364,8 @@ export interface FileRouteTypes {
     | '/_app/admin/activity-logs'
     | '/_app/admin/export'
     | '/_app/admin/import'
+    | '/_app/admin/organization-statuses'
+    | '/_app/admin/organization-types'
     | '/_app/admin/settings'
     | '/_app/organizations/new'
     | '/_app/admin/'
@@ -454,6 +480,20 @@ declare module '@tanstack/react-router' {
       path: '/import'
       fullPath: '/admin/import'
       preLoaderRoute: typeof AppAdminImportRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
+    '/_app/admin/organization-statuses': {
+      id: '/_app/admin/organization-statuses'
+      path: '/organization-statuses'
+      fullPath: '/admin/organization-statuses'
+      preLoaderRoute: typeof AppAdminOrganizationStatusesRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
+    '/_app/admin/organization-types': {
+      id: '/_app/admin/organization-types'
+      path: '/organization-types'
+      fullPath: '/admin/organization-types'
+      preLoaderRoute: typeof AppAdminOrganizationTypesRouteImport
       parentRoute: typeof AppAdminRoute
     }
     '/_app/admin/roles': {
@@ -633,6 +673,8 @@ interface AppAdminRouteChildren {
   AppAdminActivityLogsRoute: typeof AppAdminActivityLogsRoute
   AppAdminExportRoute: typeof AppAdminExportRoute
   AppAdminImportRoute: typeof AppAdminImportRoute
+  AppAdminOrganizationStatusesRoute: typeof AppAdminOrganizationStatusesRoute
+  AppAdminOrganizationTypesRoute: typeof AppAdminOrganizationTypesRoute
   AppAdminSettingsRoute: typeof AppAdminSettingsRoute
   AppAdminIndexRoute: typeof AppAdminIndexRoute
 }
@@ -644,6 +686,8 @@ const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminActivityLogsRoute: AppAdminActivityLogsRoute,
   AppAdminExportRoute: AppAdminExportRoute,
   AppAdminImportRoute: AppAdminImportRoute,
+  AppAdminOrganizationStatusesRoute: AppAdminOrganizationStatusesRoute,
+  AppAdminOrganizationTypesRoute: AppAdminOrganizationTypesRoute,
   AppAdminSettingsRoute: AppAdminSettingsRoute,
   AppAdminIndexRoute: AppAdminIndexRoute,
 }

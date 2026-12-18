@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update organization_statuses set archived_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1cef9c80a499a6d38c00cc1ce8513c7cd7ee27a790740e613347908d2d39c294"
+}

@@ -78,6 +78,8 @@ pub enum Action {
     OrganizationArchive,
     /// Add an organization type or status, for everyone to pick from.
     OrganizationLabelCreate,
+    /// Rename or archive an organization type or status: an instance setting.
+    OrganizationLabelManage,
     /// Add an organization to, or take it from, one's own favorites.
     OrganizationFavorite,
 }
@@ -146,6 +148,7 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
             actor.can(P::OrganizationsArchive) && actor.in_organization(org)
         }
         (OrganizationLabelCreate, Resource::Instance) => actor.can(P::OrganizationsCreate),
+        (OrganizationLabelManage, Resource::Instance) => actor.can(P::SettingsManage),
         (OrganizationFavorite, Resource::Organization(org)) => actor.in_organization(org),
         // Any other pairing is a programming error; deny it.
         _ => false,
@@ -280,6 +283,23 @@ mod tests {
         assert!(ok(
             &admin,
             Action::OrganizationLabelCreate,
+            Resource::Instance
+        ));
+        assert!(ok(
+            &admin,
+            Action::OrganizationLabelManage,
+            Resource::Instance
+        ));
+        let m = all(Role::Manager);
+        let manager = actor(Role::Manager, &m);
+        assert!(ok(
+            &manager,
+            Action::OrganizationLabelCreate,
+            Resource::Instance
+        ));
+        assert!(!ok(
+            &manager,
+            Action::OrganizationLabelManage,
             Resource::Instance
         ));
     }

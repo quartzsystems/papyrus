@@ -10,7 +10,11 @@ import { queryKeys } from "../api/queryKeys";
 export type OrganizationView = Schemas["OrganizationView"];
 export type OrganizationDetail = Schemas["OrganizationDetail"];
 export type Location = Schemas["LocationBody"];
+/** A type or status as an organization has it. */
 export type Label = Schemas["LabelView"];
+/** A type or status still offered, with how many organizations have it. */
+export type LabelSummary = Schemas["LabelSummary"];
+export type LabelKind = "type" | "status";
 export type Shortcut = Schemas["ShortcutView"];
 export type CreateOrganization = Schemas["CreateOrganization"];
 export type UpdateOrganization = Schemas["UpdateOrganization"];
@@ -62,23 +66,25 @@ export const organizationQueryOptions = (shortId: string) =>
     },
   });
 
-export const typesQueryOptions = queryOptions({
-  queryKey: queryKeys.organizationTypes,
-  queryFn: async (): Promise<Label[]> => {
-    const { data, error, response } = await api.GET("/api/v1/organization-types");
-    if (data === undefined) throw new ApiProblem(response.status, error);
-    return data;
-  },
-});
+const labelsKey = (kind: LabelKind): readonly string[] =>
+  kind === "type" ? queryKeys.organizationTypes : queryKeys.organizationStatuses;
 
-export const statusesQueryOptions = queryOptions({
-  queryKey: queryKeys.organizationStatuses,
-  queryFn: async (): Promise<Label[]> => {
-    const { data, error, response } = await api.GET("/api/v1/organization-statuses");
-    if (data === undefined) throw new ApiProblem(response.status, error);
-    return data;
-  },
-});
+/** The types or the statuses still offered, with how many organizations have each. */
+export const labelsQueryOptions = (kind: LabelKind) =>
+  queryOptions({
+    queryKey: labelsKey(kind),
+    queryFn: async (): Promise<LabelSummary[]> => {
+      const { data, error, response } =
+        kind === "type"
+          ? await api.GET("/api/v1/organization-types")
+          : await api.GET("/api/v1/organization-statuses");
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+export const typesQueryOptions = labelsQueryOptions("type");
+export const statusesQueryOptions = labelsQueryOptions("status");
 
 /** After a change: every organization list, page and shortcut. */
 function useRefresh() {
@@ -173,10 +179,10 @@ export async function saveLogo(id: string, logo: Blob | null): Promise<void> {
 }
 
 /** Adds a type or status; returns it. */
-export function useCreateLabel(kind: "type" | "status") {
+export function useCreateLabel(kind: LabelKind) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (name: string): Promise<Label> => {
+    mutationFn: async (name: string): Promise<LabelSummary> => {
       const { data, error, response } =
         kind === "type"
           ? await api.POST("/api/v1/organization-types", { body: { name } })
@@ -185,10 +191,50 @@ export function useCreateLabel(kind: "type" | "status") {
       return data;
     },
     onSuccess: (label) => {
-      const key = kind === "type" ? queryKeys.organizationTypes : queryKeys.organizationStatuses;
-      queryClient.setQueryData<Label[]>(key, (old) =>
+      queryClient.setQueryData<LabelSummary[]>(labelsKey(kind), (old) =>
         [...(old ?? []), label].sort((a, b) => a.name.localeCompare(b.name)),
       );
     },
+  });
+}
+
+/** After renaming or archiving one: the list, and every organization that shows it. */
+function useRefreshLabels(kind: LabelKind) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: labelsKey(kind) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organizations }),
+    ]);
+}
+
+export function useRenameLabel(kind: LabelKind) {
+  const refresh = useRefreshLabels(kind);
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }) => {
+      const params = { params: { path: { id } }, body: { name } };
+      const { data, error, response } =
+        kind === "type"
+          ? await api.PATCH("/api/v1/organization-types/{id}", params)
+          : await api.PATCH("/api/v1/organization-statuses/{id}", params);
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: refresh,
+  });
+}
+
+export function useArchiveLabel(kind: LabelKind) {
+  const refresh = useRefreshLabels(kind);
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const params = { params: { path: { id } } };
+      const { error, response } =
+        kind === "type"
+          ? await api.POST("/api/v1/organization-types/{id}/archive", params)
+          : await api.POST("/api/v1/organization-statuses/{id}/archive", params);
+      if (!response.ok) throw new ApiProblem(response.status, error);
+    },
+    onSettled: refresh,
   });
 }

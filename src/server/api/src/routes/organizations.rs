@@ -11,7 +11,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
 };
-use db::PgConnection;
+use db::{PgConnection, organizations::LabelKind};
 use model::{
     Address, AddressInput, Avatar, NewOrganization, OffsetDateTime, Organization, OrganizationId,
     OrganizationPatch, OrganizationStatusId, OrganizationTypeId, organization_label_name,
@@ -401,6 +401,9 @@ pub async fn create(
         .transpose()?;
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    db::organizations::check_offered(&mut tx, new.type_id, new.status_id)
+        .await
+        .map_err(label_problem)?;
     let org = db::organizations::create(&mut tx, &new)
         .await
         .map_err(label_problem)?;
@@ -523,6 +526,14 @@ pub async fn update(
         ));
     }
     let next = patch.apply(&before);
+    // An archived type or status stays where it is, but cannot be newly picked.
+    db::organizations::check_offered(
+        &mut tx,
+        next.type_id.filter(|t| before.type_id != Some(*t)),
+        next.status_id.filter(|s| before.status_id != Some(*s)),
+    )
+    .await
+    .map_err(label_problem)?;
     let mut changes = serde_json::Map::new();
     if next != before {
         let after = db::organizations::update(&mut tx, &next)
@@ -966,63 +977,186 @@ pub async fn shortcuts(
 
 // Types and statuses.
 
-/// A new organization type or status.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CreateLabel {
+/// An organization type or status still offered, with how many organizations
+/// (not archived) have it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LabelSummary {
+    pub id: Uuid,
     pub name: String,
+    pub organization_count: i64,
 }
 
-fn label_audit<'a>(
-    current: &CurrentSession,
-    ip: Option<std::net::IpAddr>,
-    action: &'a str,
-    resource_type: &'a str,
-    id: Uuid,
-    name: &str,
-) -> db::audit::Entry<'a> {
-    db::audit::Entry {
-        actor_id: Some(current.user().id),
-        organization_id: None,
-        action,
-        resource_type,
-        resource_id: Some(id),
-        ip,
-        detail: serde_json::json!({ "name": name }),
+impl From<db::organizations::Label> for LabelSummary {
+    fn from(l: db::organizations::Label) -> Self {
+        Self {
+            id: l.id,
+            name: l.name,
+            organization_count: l.organization_count,
+        }
     }
 }
 
-fn name_taken(e: db::Error) -> ApiError {
+/// The name of a new organization type or status, or a new name for one.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LabelName {
+    pub name: String,
+}
+
+/// Records a change to a type or status, such as `organization_type.rename`.
+async fn record_label_change(
+    conn: &mut PgConnection,
+    current: &CurrentSession,
+    ip: Option<std::net::IpAddr>,
+    kind: LabelKind,
+    verb: &str,
+    id: Uuid,
+    detail: serde_json::Value,
+) -> ApiResult<()> {
+    let resource_type = match kind {
+        LabelKind::Type => "organization_type",
+        LabelKind::Status => "organization_status",
+    };
+    let action = format!("{resource_type}.{verb}");
+    db::audit::record(
+        conn,
+        &db::audit::Entry {
+            actor_id: Some(current.user().id),
+            organization_id: None,
+            action: &action,
+            resource_type,
+            resource_id: Some(id),
+            ip,
+            detail,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+fn label_change_problem(e: db::Error) -> ApiError {
     match e {
         db::Error::Conflict(_) => ApiError::conflict("name_taken", "That name is already in use."),
+        db::Error::NotFound => ApiError::not_found("No such type or status."),
         other => other.into(),
     }
 }
 
-/// Every organization type, by name.
+async fn list_labels(
+    state: &AppState,
+    current: &CurrentSession,
+    kind: LabelKind,
+) -> ApiResult<axum::Json<Vec<LabelSummary>>> {
+    current.authorize(Action::OrganizationList, Resource::Instance)?;
+    let labels = db::organizations::labels(&state.pool, kind).await?;
+    Ok(axum::Json(
+        labels.into_iter().map(LabelSummary::from).collect(),
+    ))
+}
+
+async fn create_label(
+    state: &AppState,
+    ip: Option<std::net::IpAddr>,
+    current: &CurrentSession,
+    kind: LabelKind,
+    body: &LabelName,
+) -> ApiResult<(StatusCode, axum::Json<LabelSummary>)> {
+    current.authorize(Action::OrganizationLabelCreate, Resource::Instance)?;
+    let name = organization_label_name(&body.name)?;
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let label = db::organizations::create_label(&mut *tx, kind, &name)
+        .await
+        .map_err(label_change_problem)?;
+    record_label_change(
+        &mut tx,
+        current,
+        ip,
+        kind,
+        "create",
+        label.id,
+        serde_json::json!({ "name": label.name }),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok((StatusCode::CREATED, axum::Json(label.into())))
+}
+
+async fn rename_label(
+    state: &AppState,
+    ip: Option<std::net::IpAddr>,
+    current: &CurrentSession,
+    kind: LabelKind,
+    id: Uuid,
+    body: &LabelName,
+) -> ApiResult<axum::Json<LabelSummary>> {
+    current.authorize(Action::OrganizationLabelManage, Resource::Instance)?;
+    let name = organization_label_name(&body.name)?;
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let old = db::organizations::rename_label(&mut tx, kind, id, &name)
+        .await
+        .map_err(label_change_problem)?;
+    if old != name {
+        record_label_change(
+            &mut tx,
+            current,
+            ip,
+            kind,
+            "rename",
+            id,
+            serde_json::json!({ "name": { "from": old, "to": name } }),
+        )
+        .await?;
+    }
+    let label = db::organizations::labels(&mut *tx, kind)
+        .await?
+        .into_iter()
+        .find(|l| l.id == id)
+        .ok_or_else(|| ApiError::not_found("No such type or status."))?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(axum::Json(label.into()))
+}
+
+async fn archive_label(
+    state: &AppState,
+    ip: Option<std::net::IpAddr>,
+    current: &CurrentSession,
+    kind: LabelKind,
+    id: Uuid,
+) -> ApiResult<StatusCode> {
+    current.authorize(Action::OrganizationLabelManage, Resource::Instance)?;
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let name = db::organizations::archive_label(&mut tx, kind, id)
+        .await
+        .map_err(label_change_problem)?;
+    record_label_change(
+        &mut tx,
+        current,
+        ip,
+        kind,
+        "archive",
+        id,
+        serde_json::json!({ "name": name }),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Every organization type still offered, by name, with how many
+/// organizations have it.
 #[utoipa::path(
     get,
     path = "/organization-types",
     tag = "organizations",
     operation_id = "listOrganizationTypes",
     security(("session" = [])),
-    responses((status = OK, description = "The types", body = Vec<LabelView>))
+    responses((status = OK, description = "The types", body = Vec<LabelSummary>))
 )]
 pub async fn list_types(
     State(state): State<AppState>,
     current: CurrentSession,
-) -> ApiResult<axum::Json<Vec<LabelView>>> {
-    current.authorize(Action::OrganizationList, Resource::Instance)?;
-    let types = db::organizations::types(&state.pool).await?;
-    Ok(axum::Json(
-        types
-            .into_iter()
-            .map(|t| LabelView {
-                id: t.id.as_uuid(),
-                name: t.name,
-            })
-            .collect(),
-    ))
+) -> ApiResult<axum::Json<Vec<LabelSummary>>> {
+    list_labels(&state, &current, LabelKind::Type).await
 }
 
 /// Add an organization type.
@@ -1031,10 +1165,10 @@ pub async fn list_types(
     path = "/organization-types",
     tag = "organizations",
     operation_id = "createOrganizationType",
-    request_body = CreateLabel,
+    request_body = LabelName,
     security(("session" = [], "csrf" = [])),
     responses(
-        (status = CREATED, description = "Created", body = LabelView),
+        (status = CREATED, description = "Created", body = LabelSummary),
         (status = CONFLICT, description = "The name is taken",
             body = Problem, content_type = "application/problem+json"),
         (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
@@ -1045,60 +1179,79 @@ pub async fn create_type(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     current: CurrentSession,
-    Json(body): Json<CreateLabel>,
-) -> ApiResult<(StatusCode, axum::Json<LabelView>)> {
-    current.authorize(Action::OrganizationLabelCreate, Resource::Instance)?;
-    let name = organization_label_name(&body.name)?;
-    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let t = db::organizations::create_type(&mut *tx, &name)
-        .await
-        .map_err(name_taken)?;
-    db::audit::record(
-        &mut *tx,
-        &label_audit(
-            &current,
-            ip,
-            "organization_type.create",
-            "organization_type",
-            t.id.as_uuid(),
-            &t.name,
-        ),
-    )
-    .await?;
-    tx.commit().await.map_err(ApiError::internal)?;
-    Ok((
-        StatusCode::CREATED,
-        axum::Json(LabelView {
-            id: t.id.as_uuid(),
-            name: t.name,
-        }),
-    ))
+    Json(body): Json<LabelName>,
+) -> ApiResult<(StatusCode, axum::Json<LabelSummary>)> {
+    create_label(&state, ip, &current, LabelKind::Type, &body).await
 }
 
-/// Every organization status, by name.
+/// Rename an organization type. Organizations that have it show the new name.
+#[utoipa::path(
+    patch,
+    path = "/organization-types/{id}",
+    tag = "organizations",
+    operation_id = "renameOrganizationType",
+    params(("id" = Uuid, Path, description = "Type id")),
+    request_body = LabelName,
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = OK, description = "Renamed", body = LabelSummary),
+        (status = NOT_FOUND, description = "No such type, or it is archived",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "The name is taken",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn rename_type(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+    Json(body): Json<LabelName>,
+) -> ApiResult<axum::Json<LabelSummary>> {
+    rename_label(&state, ip, &current, LabelKind::Type, id, &body).await
+}
+
+/// Archive an organization type. It is no longer offered for new choices;
+/// organizations that have it keep it.
+#[utoipa::path(
+    post,
+    path = "/organization-types/{id}/archive",
+    tag = "organizations",
+    operation_id = "archiveOrganizationType",
+    params(("id" = Uuid, Path, description = "Type id")),
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = NO_CONTENT, description = "Archived"),
+        (status = NOT_FOUND, description = "No such type, or it is already archived",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn archive_type(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    archive_label(&state, ip, &current, LabelKind::Type, id).await
+}
+
+/// Every organization status still offered, by name, with how many
+/// organizations have it.
 #[utoipa::path(
     get,
     path = "/organization-statuses",
     tag = "organizations",
-    operation_id = "listOrganizationStatuses",
+    operation_id = "listOrganizationStatuss",
     security(("session" = [])),
-    responses((status = OK, description = "The statuses", body = Vec<LabelView>))
+    responses((status = OK, description = "The statuses", body = Vec<LabelSummary>))
 )]
 pub async fn list_statuses(
     State(state): State<AppState>,
     current: CurrentSession,
-) -> ApiResult<axum::Json<Vec<LabelView>>> {
-    current.authorize(Action::OrganizationList, Resource::Instance)?;
-    let statuses = db::organizations::statuses(&state.pool).await?;
-    Ok(axum::Json(
-        statuses
-            .into_iter()
-            .map(|s| LabelView {
-                id: s.id.as_uuid(),
-                name: s.name,
-            })
-            .collect(),
-    ))
+) -> ApiResult<axum::Json<Vec<LabelSummary>>> {
+    list_labels(&state, &current, LabelKind::Status).await
 }
 
 /// Add an organization status.
@@ -1107,10 +1260,10 @@ pub async fn list_statuses(
     path = "/organization-statuses",
     tag = "organizations",
     operation_id = "createOrganizationStatus",
-    request_body = CreateLabel,
+    request_body = LabelName,
     security(("session" = [], "csrf" = [])),
     responses(
-        (status = CREATED, description = "Created", body = LabelView),
+        (status = CREATED, description = "Created", body = LabelSummary),
         (status = CONFLICT, description = "The name is taken",
             body = Problem, content_type = "application/problem+json"),
         (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
@@ -1121,32 +1274,60 @@ pub async fn create_status(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     current: CurrentSession,
-    Json(body): Json<CreateLabel>,
-) -> ApiResult<(StatusCode, axum::Json<LabelView>)> {
-    current.authorize(Action::OrganizationLabelCreate, Resource::Instance)?;
-    let name = organization_label_name(&body.name)?;
-    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let s = db::organizations::create_status(&mut *tx, &name)
-        .await
-        .map_err(name_taken)?;
-    db::audit::record(
-        &mut *tx,
-        &label_audit(
-            &current,
-            ip,
-            "organization_status.create",
-            "organization_status",
-            s.id.as_uuid(),
-            &s.name,
-        ),
+    Json(body): Json<LabelName>,
+) -> ApiResult<(StatusCode, axum::Json<LabelSummary>)> {
+    create_label(&state, ip, &current, LabelKind::Status, &body).await
+}
+
+/// Rename an organization status. Organizations that have it show the new name.
+#[utoipa::path(
+    patch,
+    path = "/organization-statuses/{id}",
+    tag = "organizations",
+    operation_id = "renameOrganizationStatus",
+    params(("id" = Uuid, Path, description = "Status id")),
+    request_body = LabelName,
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = OK, description = "Renamed", body = LabelSummary),
+        (status = NOT_FOUND, description = "No such status, or it is archived",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "The name is taken",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
+            body = Problem, content_type = "application/problem+json"),
     )
-    .await?;
-    tx.commit().await.map_err(ApiError::internal)?;
-    Ok((
-        StatusCode::CREATED,
-        axum::Json(LabelView {
-            id: s.id.as_uuid(),
-            name: s.name,
-        }),
-    ))
+)]
+pub async fn rename_status(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+    Json(body): Json<LabelName>,
+) -> ApiResult<axum::Json<LabelSummary>> {
+    rename_label(&state, ip, &current, LabelKind::Status, id, &body).await
+}
+
+/// Archive an organization status. It is no longer offered for new choices;
+/// organizations that have it keep it.
+#[utoipa::path(
+    post,
+    path = "/organization-statuses/{id}/archive",
+    tag = "organizations",
+    operation_id = "archiveOrganizationStatus",
+    params(("id" = Uuid, Path, description = "Status id")),
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = NO_CONTENT, description = "Archived"),
+        (status = NOT_FOUND, description = "No such status, or it is already archived",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn archive_status(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    archive_label(&state, ip, &current, LabelKind::Status, id).await
 }

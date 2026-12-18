@@ -310,3 +310,129 @@ async fn read_only_users_cannot_add_types_but_can_favorite(pool: PgPool) {
         .json();
     assert_eq!(page["items"][0]["favorite"], false);
 }
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn administrators_rename_and_archive_types(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("admin@example.com", PW, model::Role::Admin)
+        .await;
+    app.create_user("manager@example.com", PW, model::Role::Manager)
+        .await;
+    let admin = app.login("admin@example.com", PW).await;
+    let manager = app.login("manager@example.com", PW).await;
+    let vendor = label(&app, &admin, "/api/v1/organization-types", "Vendor").await;
+    let inactive = label(&app, &admin, "/api/v1/organization-statuses", "Inactive").await;
+    let org = app
+        .send(
+            Method::POST,
+            "/api/v1/organizations",
+            Some(json!({ "name": "Acme", "type_id": vendor, "status_id": inactive })),
+            &admin,
+        )
+        .await
+        .json();
+    let org_id = org["id"].as_str().unwrap().to_owned();
+
+    // Counts come with the list.
+    let types = app
+        .send(Method::GET, "/api/v1/organization-types", None, &admin)
+        .await
+        .json();
+    let row = |list: &Value, name: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == name)
+            .cloned()
+    };
+    assert_eq!(row(&types, "Vendor").unwrap()["organization_count"], 1);
+    assert_eq!(row(&types, "Client").unwrap()["organization_count"], 0);
+
+    // Only administrators rename and archive; managers may still add.
+    let rename = |name: &str| Some(json!({ "name": name }));
+    let path = format!("/api/v1/organization-types/{vendor}");
+    let res = app
+        .send(Method::PATCH, &path, rename("Supplier"), &manager)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app
+        .send(Method::POST, &format!("{path}/archive"), None, &manager)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+
+    let res = app
+        .send(Method::PATCH, &path, rename("partner"), &admin)
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    let res = app
+        .send(Method::PATCH, &path, rename(" Supplier "), &admin)
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.json()["name"], "Supplier");
+    assert_eq!(res.json()["organization_count"], 1);
+    let detail = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/organizations/{org_id}"),
+            None,
+            &admin,
+        )
+        .await
+        .json();
+    assert_eq!(detail["type"]["name"], "Supplier");
+
+    // Archived: no longer listed or offered, but Acme keeps it.
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organization-statuses/{inactive}/archive"),
+            None,
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organization-statuses/{inactive}/archive"),
+            None,
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let statuses = app
+        .send(Method::GET, "/api/v1/organization-statuses", None, &admin)
+        .await
+        .json();
+    assert!(row(&statuses, "Inactive").is_none());
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/organizations/{org_id}"),
+            Some(json!({ "description": "Still inactive" })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.json()["status"]["name"], "Inactive");
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/organizations",
+            Some(json!({ "name": "Globex", "status_id": inactive })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let types = db::audit::for_resource(&app.pool, "organization_type", vendor.parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(types[0].action, "organization_type.rename");
+    assert_eq!(types[0].detail["name"]["to"], "Supplier");
+    let statuses =
+        db::audit::for_resource(&app.pool, "organization_status", inactive.parse().unwrap())
+            .await
+            .unwrap();
+    assert_eq!(statuses[0].action, "organization_status.archive");
+}

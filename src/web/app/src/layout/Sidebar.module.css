@@ -15,6 +15,17 @@
   color: var(--mantine-color-text);
 }
 
+/* A group of pages, such as Default Types: smaller and quieter than the heading. */
+.section {
+  margin: 0;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-md) var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
 /* Square like the header tabs; the current page is marked by a bar on the
    left in the primary color. */
 /* 32px tall, like the breadcrumb bar. */
