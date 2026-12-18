@@ -209,11 +209,17 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
 }
 
 /// Swagger UI, in debug builds only. Loads its assets from a CDN so release
-/// builds carry nothing for it.
+/// builds carry nothing for it; that needs a policy of its own, which the
+/// instance-wide one (`papyrus serve`) then leaves alone.
 #[cfg(debug_assertions)]
-async fn swagger_ui() -> axum::response::Html<&'static str> {
-    axum::response::Html(
-        r##"<!doctype html>
+async fn swagger_ui() -> impl axum::response::IntoResponse {
+    const POLICY: &str = "default-src 'none'; script-src https://unpkg.com 'unsafe-inline'; \
+        style-src https://unpkg.com; img-src 'self' data: https://unpkg.com; connect-src 'self'; \
+        frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    (
+        [(axum::http::header::CONTENT_SECURITY_POLICY, POLICY)],
+        axum::response::Html(
+            r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -228,6 +234,7 @@ window.ui = SwaggerUIBundle({ url: "/api/openapi.json", dom_id: "#swagger-ui", w
 </script>
 </body>
 </html>"##,
+        ),
     )
 }
 

@@ -40,7 +40,13 @@ axum or sqlx, so they are unit-tested without a database.
 
 ## Requests
 
-1. tower-http layers: tracing, compression.
+1. tower-http layers: tracing, compression, and one (`serve.rs`) that gives every
+   response, API and web UI alike, a Content Security Policy (`default-src 'self'`;
+   inline styles only, for Mantine; no frames, no plugins), HSTS, `Referrer-Policy:
+   no-referrer`, `nosniff`, `X-Frame-Options: DENY` and a `Permissions-Policy`,
+   unless the handler set its own; `/api/` responses without a `Cache-Control` get
+   `no-store`. Pictures and logos keep `immutable` and their `sandbox` policy; the
+   debug-only Swagger page at `/api/docs` has its own policy for its CDN.
 2. `/api/v1` routes are split into public (`health`, `ready`, `auth/login`,
    `auth/mfa/verify`) and protected. The protected router is wrapped in the session
    middleware: it reads the session cookie, looks up the session by the SHA-256 of

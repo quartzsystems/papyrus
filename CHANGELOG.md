@@ -140,3 +140,6 @@ All notable changes to Papyrus are recorded here. Add entries under
 - Failed sign-ins record the e-mail address only when it is one (otherwise
   `"malformed": true`), and an e-mail over 254 bytes or a password over 1024
   bytes is refused before any lookup or hashing.
+- Every response carries a Content Security Policy, HSTS, `Referrer-Policy`,
+  `X-Content-Type-Options`, `X-Frame-Options` and `Permissions-Policy`, and API
+  responses that set no caching of their own are `Cache-Control: no-store`.

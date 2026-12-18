@@ -7,6 +7,13 @@
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
+use axum::{
+    Router,
+    extract::Request,
+    http::{HeaderValue, header},
+    middleware::{self, Next},
+    response::Response,
+};
 use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 
 use crate::config::Config;
@@ -41,13 +48,7 @@ pub async fn run(config: Config) -> Result<()> {
 
     tokio::spawn(purge_expired(pool.clone()));
 
-    let app = crate::ui::attach(api::app(api::AppState::new(
-        pool,
-        auth_key,
-        organizations_key,
-    )))
-    .layer(CompressionLayer::new())
-    .layer(TraceLayer::new_for_http());
+    let app = router(api::AppState::new(pool, auth_key, organizations_key));
 
     let listener = tokio::net::TcpListener::bind(config.listen)
         .await
@@ -68,6 +69,56 @@ pub async fn run(config: Config) -> Result<()> {
 
     tracing::info!("papyrus stopped");
     Ok(())
+}
+
+/// Everything `serve` answers: the API, the web UI, and the layers over both.
+pub fn router(state: api::AppState) -> Router {
+    crate::ui::attach(api::app(state))
+        .layer(middleware::from_fn(security_headers))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+}
+
+/// The policy for the web UI and the API. Styles may be inline because
+/// Mantine sets them at runtime; nothing else is.
+pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; img-src 'self' data: blob:; \
+    style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; \
+    frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
+
+/// Headers every response carries unless its handler set its own.
+const SECURITY_HEADERS: &[(&str, &str)] = &[
+    ("content-security-policy", CONTENT_SECURITY_POLICY),
+    (
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains",
+    ),
+    ("referrer-policy", "no-referrer"),
+    ("x-content-type-options", "nosniff"),
+    ("x-frame-options", "DENY"),
+    (
+        "permissions-policy",
+        "camera=(), microphone=(), geolocation=()",
+    ),
+];
+
+/// Adds [`SECURITY_HEADERS`], and `Cache-Control: no-store` to API responses
+/// that say nothing about caching (pictures and logos keep theirs).
+async fn security_headers(req: Request, next: Next) -> Response {
+    let api = req.uri().path().starts_with("/api/");
+    let mut res = next.run(req).await;
+    let headers = res.headers_mut();
+    for (name, value) in SECURITY_HEADERS {
+        if !headers.contains_key(*name) {
+            headers.insert(
+                header::HeaderName::from_static(name),
+                HeaderValue::from_static(value),
+            );
+        }
+    }
+    if api && !headers.contains_key(header::CACHE_CONTROL) {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    res
 }
 
 /// Deletes expired sessions and sign-in challenges once an hour.
@@ -117,4 +168,125 @@ async fn shutdown_signal() {
         () = terminate => {},
     }
     tracing::info!("shutdown requested, draining connections");
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use axum::{
+        body::Body,
+        http::{HeaderMap, Method, Request, StatusCode},
+    };
+    use http_body_util::BodyExt;
+    use sqlx::PgPool;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    const PW: &str = "correct horse battery staple";
+
+    async fn call(app: &Router, req: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let res = app.clone().oneshot(req).await.unwrap();
+        let (parts, body) = res.into_parts();
+        let body = body.collect().await.unwrap().to_bytes().to_vec();
+        (parts.status, parts.headers, body)
+    }
+
+    fn get(uri: &str, cookie: Option<&str>) -> Request<Body> {
+        let mut req = Request::builder().method(Method::GET).uri(uri);
+        if let Some(c) = cookie {
+            req = req.header(header::COOKIE, c);
+        }
+        req.body(Body::empty()).unwrap()
+    }
+
+    fn assert_security_headers(headers: &HeaderMap, what: &str) {
+        for (name, value) in SECURITY_HEADERS {
+            assert_eq!(
+                headers.get(*name).and_then(|v| v.to_str().ok()),
+                Some(*value),
+                "{what}: {name}"
+            );
+        }
+    }
+
+    #[sqlx::test(migrator = "db::MIGRATOR")]
+    async fn every_response_carries_the_security_headers(pool: PgPool) {
+        let state = api::AppState::new(
+            pool.clone(),
+            vault::DataKey::generate().unwrap(),
+            vault::DataKey::generate().unwrap(),
+        );
+        let app = router(state);
+
+        let new = model::NewUser::new("a@example.com", "A", "", model::Role::ReadOnly).unwrap();
+        let hash = authn::hash_password(PW).unwrap();
+        db::users::create(&mut pool.acquire().await.unwrap(), &new, &hash)
+            .await
+            .unwrap();
+        let login = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::json!({ "email": "a@example.com", "password": PW }).to_string(),
+            ))
+            .unwrap();
+        let (status, headers, body) = call(&app, login).await;
+        assert_eq!(status, StatusCode::OK);
+        let cookie = headers
+            .get(header::SET_COOKIE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split(';').next())
+            .unwrap()
+            .to_owned();
+        let csrf = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["csrf_token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        // The web UI (in a debug build, the Vite proxy's answer).
+        let (_, headers, _) = call(&app, get("/", None)).await;
+        assert_security_headers(&headers, "/");
+
+        let (status, headers, _) = call(&app, get("/api/v1/health", None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_security_headers(&headers, "health");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+
+        let (status, headers, _) = call(&app, get("/api/v1/me", Some(&cookie))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_security_headers(&headers, "me");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+
+        // A picture keeps its own caching and its stricter policy.
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend([1u8; 32]);
+        let upload = Request::builder()
+            .method(Method::PUT)
+            .uri("/api/v1/me/avatar")
+            .header(header::CONTENT_TYPE, "image/png")
+            .header(header::COOKIE, &cookie)
+            .header("x-csrf-token", &csrf)
+            .body(Body::from(png))
+            .unwrap();
+        let (status, _, body) = call(&app, upload).await;
+        assert_eq!(status, StatusCode::OK);
+        let user: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let avatar = user["avatar_url"].as_str().unwrap().to_owned();
+        let (status, headers, _) = call(&app, get(&avatar, Some(&cookie))).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            headers[header::CACHE_CONTROL]
+                .to_str()
+                .unwrap()
+                .contains("immutable")
+        );
+        assert_eq!(
+            headers[header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; sandbox"
+        );
+        assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+    }
 }
