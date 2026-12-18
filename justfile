@@ -39,7 +39,7 @@ check-version:
     ci/version.sh check
 
 shellcheck:
-    shellcheck ci/*.sh
+    shellcheck install.sh ci/*.sh
     shellcheck -s sh src/packaging/scripts/package-hooks.sh src/packaging/scripts/deb/* src/packaging/scripts/rpm/*.sh
 
 # Start the development PostgreSQL.
@@ -84,6 +84,16 @@ build: web-build
 # .deb, .rpm and SHA256SUMS into dist/ (Linux; see ci/package.sh).
 package:
     ci/package.sh
+
+# The same build packaged as the next patch version into dist-next/, for the
+# update test (Linux).
+package-next:
+    ci/package.sh --out dist-next --version "$(ci/version.sh | awk -F. '{ print $1 "." $2 "." $3 + 1 }')"
+
+# Install, re-run and update test in a container, e.g. `just install-test debian:12`.
+# Needs dist/ and dist-next/ (just package package-next).
+install-test image:
+    ci/install-test.sh {{image}} dist dist-next
 
 # Development: PostgreSQL, the server on :8080 and Vite on :5173 (hot reload).
 # Open http://localhost:5173; /api is proxied to the server.
