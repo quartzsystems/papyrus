@@ -69,6 +69,7 @@ just prepare        refresh the .sqlx/ offline query cache
 just gen-api        regenerate src/web/app/src/api/schema.d.ts
 just build          web build + static musl binary (Linux)
 just package        .deb, .rpm and SHA256SUMS into dist/ (Linux)
+just package-next   the same build as the next patch version, into dist-next/
 just install-test IMAGE   install/update test in a container
 ```
 

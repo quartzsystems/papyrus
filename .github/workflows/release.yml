@@ -1,0 +1,99 @@
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Tags and publishes v<VERSION> when VERSION on main names a version that has
+# a CHANGELOG section and no tag yet. Every other push ends at the gate.
+# A dry_run dispatch runs the full CI pipeline whatever the gate says and
+# publishes nothing. See docs/releasing.md.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and test every asset, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      release: ${{ steps.gate.outputs.release }}
+      build: ${{ steps.gate.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: gate
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          version="$(ci/version.sh)"
+          release=true
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::notice::tag v$version already exists; nothing to release"
+            release=false
+          elif ! ci/version.sh notes > /dev/null 2>&1; then
+            echo "::notice::CHANGELOG.md has no section for $version; nothing to release"
+            release=false
+          else
+            ci/version.sh check "v$version"
+          fi
+          build="$release"
+          if [ "$DRY_RUN" = true ]; then
+            echo "::notice::dry run: building and testing everything, publishing nothing (would publish: $release)"
+            build=true
+            release=false
+          fi
+          {
+            echo "version=$version"
+            echo "release=$release"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [gate, ci]
+    if: needs.gate.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - name: Verify the assets
+        working-directory: dist
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          ls "papyrus_${VERSION}_amd64.deb" "papyrus-${VERSION}-1.x86_64.rpm" install.sh
+      - name: Create the tag and the release
+        run: |
+          ci/version.sh notes > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Papyrus $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest \
+            dist/*.deb dist/*.rpm dist/SHA256SUMS dist/install.sh
