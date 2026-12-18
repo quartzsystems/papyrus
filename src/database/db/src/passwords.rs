@@ -517,7 +517,7 @@ pub async fn set_notes<'e>(
     notes: Option<&[u8]>,
 ) -> Result<(), Error> {
     sqlx::query!(
-        "update passwords set notes_sealed = $2, notes = '' where id = $1",
+        "update passwords set notes_sealed = $2 where id = $1",
         id,
         notes
     )
@@ -716,14 +716,12 @@ pub async fn rename_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid, name: &str) ->
 pub struct Conversion {
     /// Values and TOTP secrets sealed again with their own associated data.
     pub resealed: u64,
-    /// Plaintext notes sealed into `notes_sealed`.
-    pub notes_sealed: u64,
 }
 
 /// Brings every stored password to the current sealing: the value and TOTP
 /// secret under [`password_aad`] and [`otp_aad`] (they were both sealed with
-/// the bare id before), and the notes sealed under [`notes_aad`], the plaintext
-/// column emptied. One transaction per organization; running it again changes
+/// the bare id before). Plaintext notes, the other old form, are gone with
+/// migration 0021. One transaction per organization; running it again changes
 /// nothing. A value that opens with neither the old nor the new associated
 /// data is an error naming the password, and nothing more of that
 /// organization is changed.
@@ -741,7 +739,7 @@ pub async fn convert_sealing(
         let organization = OrganizationId::from_uuid(organization);
         let mut tx = pool.begin().await?;
         let rows = sqlx::query!(
-            "select id, password_sealed, otp_sealed, notes from passwords
+            "select id, password_sealed, otp_sealed from passwords
              where organization_id = $1 order by id for update",
             organization.as_uuid()
         )
@@ -751,35 +749,18 @@ pub async fn convert_sealing(
         for r in rows {
             let password = reseal(&key, r.password_sealed, &password_aad(r.id), r.id, "value")?;
             let otp = reseal(&key, r.otp_sealed, &otp_aad(r.id), r.id, "TOTP secret")?;
-            let notes = if r.notes.is_empty() {
-                None
-            } else {
-                Some(
-                    key.seal(r.notes.as_bytes(), &notes_aad(r.id))
-                        .map_err(|e| {
-                            Error::Corrupt(format!(
-                                "sealing the notes of password {} failed: {e}",
-                                r.id
-                            ))
-                        })?,
-                )
-            };
-            if password.is_none() && otp.is_none() && notes.is_none() {
+            if password.is_none() && otp.is_none() {
                 continue;
             }
             done.resealed += u64::from(password.is_some()) + u64::from(otp.is_some());
-            done.notes_sealed += u64::from(notes.is_some());
             sqlx::query!(
                 "update passwords
                  set password_sealed = coalesce($2, password_sealed),
-                     otp_sealed = coalesce($3, otp_sealed),
-                     notes_sealed = coalesce($4, notes_sealed),
-                     notes = case when $4::bytea is null then notes else '' end
+                     otp_sealed = coalesce($3, otp_sealed)
                  where id = $1",
                 r.id,
                 password,
                 otp,
-                notes,
             )
             .execute(&mut *tx)
             .await?;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, password_sealed, otp_sealed, notes from passwords\n             where organization_id = $1 order by id for update",
+  "query": "select id, password_sealed, otp_sealed from passwords\n             where organization_id = $1 order by id for update",
   "describe": {
     "columns": [
       {
@@ -35,17 +35,6 @@
             "name": "otp_sealed"
           }
         }
-      },
-      {
-        "ordinal": 3,
-        "name": "notes",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "passwords",
-            "name": "notes"
-          }
-        }
       }
     ],
     "parameters": {
@@ -56,9 +45,8 @@
     "nullable": [
       false,
       true,
-      true,
-      false
+      true
     ]
   },
-  "hash": "d290d979caa3d65a0905c15c8bc6152baf1757ce598b2289007a840968f4f50e"
+  "hash": "5026c20abd70ac8e90703fa72861bc5e855da3c78aeda5a489c69b1f9a848e4c"
 }

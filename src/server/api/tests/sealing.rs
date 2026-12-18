@@ -70,8 +70,9 @@ async fn reveal(app: &TestApp, s: &Session, id: Uuid, what: &str) -> StatusCode 
     .status
 }
 
-async fn plaintext_notes(app: &TestApp, id: Uuid) -> String {
-    sqlx::query_scalar("select notes from passwords where id = $1")
+/// The whole stored row as text; sealed columns show as hex.
+async fn stored_row(app: &TestApp, id: Uuid) -> String {
+    sqlx::query_scalar("select row_to_json(p)::text from passwords p where id = $1")
         .bind(id)
         .fetch_one(&app.pool)
         .await
@@ -82,19 +83,16 @@ async fn plaintext_notes(app: &TestApp, id: Uuid) -> String {
 async fn the_old_sealing_is_converted_once(pool: PgPool) {
     let app = TestApp::new(pool);
     let (s, id) = stored(&app).await;
-    // As a release before this one stored it: value and secret both sealed
-    // with the bare id, notes in plaintext.
+    // As a build before this one stored it: value and secret both sealed
+    // with the bare id.
     let key = key_of(&app, id).await;
-    sqlx::query(
-        "update passwords set password_sealed = $2, otp_sealed = $3, notes = 'Rack 2',
-                notes_sealed = null where id = $1",
-    )
-    .bind(id)
-    .bind(key.seal(VALUE.as_bytes(), id.as_bytes()).unwrap())
-    .bind(key.seal(b"12345678901234567890", id.as_bytes()).unwrap())
-    .execute(&app.pool)
-    .await
-    .unwrap();
+    sqlx::query("update passwords set password_sealed = $2, otp_sealed = $3 where id = $1")
+        .bind(id)
+        .bind(key.seal(VALUE.as_bytes(), id.as_bytes()).unwrap())
+        .bind(key.seal(b"12345678901234567890", id.as_bytes()).unwrap())
+        .execute(&app.pool)
+        .await
+        .unwrap();
     assert_eq!(
         reveal(&app, &s, id, "reveal").await,
         StatusCode::INTERNAL_SERVER_ERROR
@@ -103,13 +101,7 @@ async fn the_old_sealing_is_converted_once(pool: PgPool) {
     let done = db::passwords::convert_sealing(&app.pool, &app.state.organizations_key)
         .await
         .unwrap();
-    assert_eq!(
-        done,
-        db::passwords::Conversion {
-            resealed: 2,
-            notes_sealed: 1
-        }
-    );
+    assert_eq!(done, db::passwords::Conversion { resealed: 2 });
     let again = db::passwords::convert_sealing(&app.pool, &app.state.organizations_key)
         .await
         .unwrap();
@@ -130,7 +122,6 @@ async fn the_old_sealing_is_converted_once(pool: PgPool) {
         .await
         .json();
     assert_eq!(detail["notes"], "Rack 2");
-    assert_eq!(plaintext_notes(&app, id).await, "");
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -177,7 +168,8 @@ async fn swapped_columns_do_not_open(pool: PgPool) {
 async fn notes_are_never_stored_in_plaintext(pool: PgPool) {
     let app = TestApp::new(pool);
     let (s, id) = stored(&app).await;
-    assert_eq!(plaintext_notes(&app, id).await, "");
+    let row = stored_row(&app, id).await;
+    assert!(!row.contains("Rack"), "{row}");
     let res = app
         .send(
             Method::PATCH,
@@ -188,7 +180,8 @@ async fn notes_are_never_stored_in_plaintext(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.json());
     assert_eq!(res.json()["notes"], "Rack 3, port 7");
-    assert_eq!(plaintext_notes(&app, id).await, "");
+    let row = stored_row(&app, id).await;
+    assert!(!row.contains("Rack"), "{row}");
     // Lists leave them out; the log says only that they changed.
     let org: i64 = sqlx::query_scalar(
         "select o.short_id from organizations o join passwords p on p.organization_id = o.id

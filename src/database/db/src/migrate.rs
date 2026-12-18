@@ -183,6 +183,55 @@ mod tests {
         }
     }
 
+    async fn has_notes_column(pool: &PgPool) -> bool {
+        sqlx::query_scalar(
+            "select exists (select from information_schema.columns
+             where table_name = 'passwords' and column_name = 'notes')",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn plaintext_notes_are_never_dropped(pool: PgPool) {
+        MIGRATOR.run_to(20, &pool).await.unwrap();
+        sqlx::raw_sql(
+            "insert into organizations (id, name) values ('00000000-0000-0000-0000-000000000001', 'Acme');
+             insert into passwords (id, organization_id, name, notes)
+             values ('00000000-0000-0000-0000-000000000002',
+                     '00000000-0000-0000-0000-000000000001', 'Router', 'Rack 2')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let err = run(&pool).await.unwrap_err();
+        assert!(err.to_string().contains("never sealed"), "{err}");
+        assert!(has_notes_column(&pool).await);
+        let notes: String = sqlx::query_scalar("select notes from passwords")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(notes, "Rack 2");
+        assert!(matches!(
+            status(&pool).await.unwrap(),
+            SchemaStatus::Pending {
+                current: Some(20),
+                ..
+            }
+        ));
+
+        // Once `papyrus serve` has sealed and emptied them, the column goes.
+        sqlx::query("update passwords set notes = ''")
+            .execute(&pool)
+            .await
+            .unwrap();
+        run(&pool).await.unwrap();
+        assert!(!has_notes_column(&pool).await);
+        assert!(status(&pool).await.unwrap().is_up_to_date());
+    }
+
     #[sqlx::test(migrations = false)]
     async fn audit_log_is_append_only(pool: PgPool) {
         run(&pool).await.unwrap();

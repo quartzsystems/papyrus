@@ -174,9 +174,12 @@ data key, with the owning row id as associated data.
   `password:`, `otp:` or `notes:` followed by the 16 bytes of the password id
   (`db::passwords::password_aad`, `otp_aad`, `notes_aad`), so a value copied to
   another column or row does not open. `papyrus serve` converts what older
-  releases stored (value and secret sealed with the bare id, notes in the
-  plaintext `notes` column, now always empty) before it listens, one transaction
-  per organization, and refuses to start on a value that opens either way.
+  builds stored (value and secret sealed with the bare id) before it listens, one
+  transaction per organization, and refuses to start on a value that opens
+  either way. Migration 0021 drops the old plaintext `notes` column, which
+  `serve` emptied when it sealed the notes into `notes_sealed`; it refuses to run
+  while any row still holds notes text there, so a database that skipped that
+  step loses nothing (start the previous build once, then migrate).
   Names, usernames, URLs and categories stay in plaintext so lists can show,
   search and sort them; put nothing secret in them. `GET /passwords/{id}` opens
   the notes; lists never include them. Values and secrets are never read back:

@@ -203,3 +203,6 @@ All notable changes to Papyrus are recorded here. Add entries under
   key and refuses a release whose signature is missing or bad, or a system without
   `gpgv`; `PAPYRUS_INSECURE_SKIP_SIGNATURE=1` skips the check only together with
   `PAPYRUS_RELEASE_BASE`. See `docs/INSTALL.md` for checking a release by hand.
+- The plaintext `passwords.notes` column is dropped (migration 0021). Migrating
+  stops with nothing changed if any row still holds notes text there; start
+  the previous build once so `papyrus serve` seals them, then migrate again.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "update passwords set notes_sealed = $2, notes = '' where id = $1",
+  "query": "update passwords set notes_sealed = $2 where id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "47a8318c93ef95ca3ca78cf9d6439251b8b80c1c86d19076cbdb0cc4babd14a0"
+  "hash": "e42b54d3f08ddc10915d15ab829732796974f8130c076bdba73a35972977747a"
 }
