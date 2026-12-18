@@ -9,6 +9,7 @@ mod config;
 mod keys;
 mod serve;
 mod telemetry;
+mod ui;
 
 use std::path::PathBuf;
 

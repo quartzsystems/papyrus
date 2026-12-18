@@ -26,7 +26,7 @@ pub async fn run(config: Config) -> Result<()> {
 
     tokio::spawn(purge_expired_sessions(pool.clone()));
 
-    let app = api::app(api::AppState::new(pool))
+    let app = crate::ui::attach(api::app(api::AppState::new(pool)))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http());
 

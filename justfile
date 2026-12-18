@@ -75,6 +75,11 @@ web-check: web-install
 web-build: web-install
     cd src/web/app && bun run build
 
+# Static release binary with the web UI embedded (Linux, needs musl-tools).
+build: web-build
+    cargo build --release --locked --target x86_64-unknown-linux-musl -p papyrus
+    @echo "built target/x86_64-unknown-linux-musl/release/papyrus"
+
 # Development: PostgreSQL, the server on :8080 and Vite on :5173 (hot reload).
 # Open http://localhost:5173; /api is proxied to the server.
 dev: db-up web-install
