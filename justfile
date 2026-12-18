@@ -5,7 +5,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 set windows-shell := ["C:/Program Files/Git/bin/bash.exe", "-euo", "pipefail", "-c"]
 
-export DATABASE_URL := env("DATABASE_URL", "postgres://papyrus:papyrus@localhost:" + env("PAPYRUS_DEV_DB_PORT", "15432") + "/papyrus")
+export DATABASE_URL := env("DATABASE_URL", "postgres://papyrus:papyrus@127.0.0.1:" + env("PAPYRUS_DEV_DB_PORT", "15432") + "/papyrus")
 export PAPYRUS_DATABASE_URL := env("PAPYRUS_DATABASE_URL", DATABASE_URL)
 
 # List recipes.
