@@ -89,6 +89,37 @@ pub fn target(options: &PgConnectOptions) -> Result<Target, MaintenanceError> {
     })
 }
 
+/// When `database_url` reaches a server on another machine without checking
+/// its certificate and host name (`sslmode` other than `verify-full`; the
+/// default is `prefer`), the line to log at startup; `None` otherwise, or if
+/// the URL does not parse (connecting reports that).
+pub fn tls_warning(database_url: &str) -> Option<String> {
+    let options: PgConnectOptions = database_url.parse().ok()?;
+    if options.get_socket().is_some() || is_local_host(options.get_host()) {
+        return None;
+    }
+    let mode = database_url
+        .split_once('?')
+        .map(|(_, query)| query)
+        .unwrap_or_default()
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(k, _)| k.eq_ignore_ascii_case("sslmode") || k.eq_ignore_ascii_case("ssl-mode"))
+        .map(|(_, v)| v.to_ascii_lowercase())
+        .next_back()
+        .unwrap_or_else(|| "prefer".to_owned());
+    if mode == "verify-full" {
+        return None;
+    }
+    Some(format!(
+        "the database server {host} is reached with sslmode={mode}, which does not verify its \
+         certificate and name: anyone on the network path can read or change the traffic, \
+         passwords included. Add sslmode=verify-full to database_url (and \
+         sslrootcert=/path/to/ca.pem if the server's certificate is from a private CA)",
+        host = options.get_host()
+    ))
+}
+
 fn is_local_host(host: &str) -> bool {
     // A host starting with '/' is a Unix socket directory.
     if host.eq_ignore_ascii_case("localhost") || host.starts_with('/') {
@@ -379,5 +410,40 @@ mod tests {
             target(&opts("postgres://u@localhost/postgres")),
             Err(MaintenanceError::Refused(_))
         ));
+    }
+
+    #[test]
+    fn tls_is_asked_of_remote_servers_only() {
+        for (url, warns) in [
+            ("postgres://u@localhost/papyrus", false),
+            ("postgres://u@127.0.0.1:5432/papyrus?sslmode=disable", false),
+            ("postgres://u@[::1]/papyrus", false),
+            ("postgres:///papyrus?host=/run/postgresql", false),
+            ("postgres://u@db.example.com/papyrus", true),
+            ("postgres://u@db.example.com/papyrus?sslmode=require", true),
+            (
+                "postgres://u@db.example.com/papyrus?sslmode=verify-ca",
+                true,
+            ),
+            (
+                "postgres://u@db.example.com/papyrus?sslmode=verify-full",
+                false,
+            ),
+            (
+                "postgres://u@10.0.0.5/papyrus?sslmode=verify-full&sslrootcert=/etc/ca.pem",
+                false,
+            ),
+        ] {
+            assert_eq!(tls_warning(url).is_some(), warns, "{url}");
+        }
+        let line = tls_warning("postgres://u@db.example.com/papyrus?sslmode=require").unwrap();
+        assert!(
+            line.contains("db.example.com") && line.contains("sslmode=require"),
+            "{line}"
+        );
+        assert!(
+            line.contains("sslmode=verify-full") && line.contains("sslrootcert"),
+            "{line}"
+        );
     }
 }

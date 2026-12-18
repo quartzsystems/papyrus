@@ -86,8 +86,19 @@ fn main() -> Result<ExitCode> {
     })
 }
 
+/// Says so, at error level, when the database is on another machine and the
+/// connection does not verify it; starts anyway, so existing installs keep
+/// working.
+fn warn_unverified_tls(database_url: &str) {
+    if let Some(line) = db::maintenance::tls_warning(database_url) {
+        tracing::error!("{line}");
+    }
+}
+
 async fn migrate(config: &Config) -> Result<()> {
-    let pool = db::connect(config.database_url()?).await?;
+    let url = config.database_url()?;
+    warn_unverified_tls(url);
+    let pool = db::connect(url).await?;
     let before = db::migrate::status(&pool).await?;
     if let db::SchemaStatus::Mismatch { reason } = &before {
         anyhow::bail!("refusing to migrate: {reason}");

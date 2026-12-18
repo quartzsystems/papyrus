@@ -18,6 +18,11 @@ listen = "127.0.0.1:8080"
 
 # PostgreSQL 15 or newer. Required. The database may be local or remote.
 # database_url = "postgres://papyrus:CHANGE-ME@localhost:5432/papyrus"
+# A database on another machine: have the connection verify the server's
+# certificate and name, or anyone on the network path can read the traffic.
+# Papyrus logs an error at startup without it, and starts anyway:
+# database_url = "postgres://papyrus:CHANGE-ME@db.example.com:5432/papyrus?sslmode=verify-full"
+# For a certificate from a private CA, add &sslrootcert=/etc/papyrus/db-ca.pem
 
 # The URL users reach Papyrus at, through the reverse proxy.
 public_url = "https://papyrus.example.com"

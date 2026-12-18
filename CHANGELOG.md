@@ -193,3 +193,6 @@ All notable changes to Papyrus are recorded here. Add entries under
   --organization` replace the master key, an instance key or an organization's
   data key. They refuse to run while Papyrus is running, work in one checked
   transaction and are audited. See "Rotating keys" in `docs/INSTALL.md`.
+- `papyrus serve` and `papyrus migrate` log an error at startup when the
+  database is on another machine and `database_url` does not use
+  `sslmode=verify-full`; they still start.

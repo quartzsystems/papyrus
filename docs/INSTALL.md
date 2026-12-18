@@ -37,7 +37,7 @@ elsewhere instead:
 
 ```sh
 # Papyrus connects to this database, migrates it and starts.
-curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo PAPYRUS_DATABASE_URL='postgres://papyrus:PASSWORD@db.example.com:5432/papyrus' bash
+curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo PAPYRUS_DATABASE_URL='postgres://papyrus:PASSWORD@db.example.com:5432/papyrus?sslmode=verify-full' bash
 
 # Papyrus is installed only; set database_url yourself, then migrate and start.
 curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo bash -s -- --external-database
@@ -48,6 +48,13 @@ With `--external-database` the next steps are:
 1. Set `database_url` in `/etc/papyrus/config.toml`.
 2. `sudo -u papyrus papyrus migrate`
 3. `sudo systemctl enable --now papyrus`
+
+A database on another machine should be reached with `?sslmode=verify-full` at the
+end of `database_url`, so the connection is encrypted and the server's certificate
+and name are checked; add `&sslrootcert=/etc/papyrus/db-ca.pem` when its certificate
+comes from a private CA. With any weaker `sslmode`, or none (PostgreSQL's default is
+`prefer`), `papyrus serve` and `papyrus migrate` log an error naming the host at
+every start, and start anyway.
 
 Either way, create the first administrator once the database is migrated:
 

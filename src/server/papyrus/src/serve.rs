@@ -23,7 +23,9 @@ pub async fn run(config: Config) -> Result<()> {
     // wraps the data keys that seal secrets.
     let master_key = crate::keys::load_master_key(&config.master_key_file)?;
 
-    let pool = db::connect(config.database_url()?)
+    let url = config.database_url()?;
+    crate::warn_unverified_tls(url);
+    let pool = db::connect(url)
         .await
         .context("connecting to the database")?;
     let schema = db::migrate::status(&pool).await?;
