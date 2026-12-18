@@ -19,6 +19,7 @@ export default defineConfig({
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
+      routeFileIgnorePattern: "\\.test\\.",
       routeTreeFileHeader: [
         LICENSE_HEADER,
         "/* eslint-disable */",
