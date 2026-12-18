@@ -72,6 +72,9 @@ pub struct User {
     pub group_ids: Vec<GroupId>,
     /// Signs in with a second factor (a confirmed TOTP authenticator).
     pub mfa_enabled: bool,
+    /// An administrator requires a second factor of this user, whatever the
+    /// instance setting says.
+    pub mfa_required: bool,
 }
 
 impl User {

@@ -188,6 +188,7 @@ describe("Admin / Users", () => {
       all_organizations: true,
       organization_ids: [],
       group_ids: [],
+      mfa_required: false,
       password: "a long enough password 1",
     });
     expect(screen.getByRole("table", { name: "Users" })).toBeTruthy();
@@ -221,11 +222,13 @@ describe("Admin / Users", () => {
     const { user, table } = await openUsers();
     expect(row(table, "Grace Hopper").getByText("On")).toBeTruthy();
 
-    // Your own account cannot be reset here.
+    // Your own account cannot be reset or required here.
     await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
     await screen.findByRole("heading", { name: "Edit User" });
-    expect(screen.getByText("This is your own account; you cannot reset it here.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
+    expect(
+      screen.getByRole<HTMLInputElement>("switch", { name: /^Require two-factor/ }).disabled,
+    ).toBe(true);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     let reset: string | undefined;
@@ -251,6 +254,24 @@ describe("Admin / Users", () => {
     // The page now shows it off, with nothing to reset.
     expect(await screen.findByText("They sign in with their password alone.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
+  });
+
+  it("requires two-factor authentication of one user", async () => {
+    const { user, table } = await openUsers();
+    let sent: unknown;
+    respondWith("PATCH", "/api/v1/users/{id}", (body) => {
+      sent = body;
+      return result(200, { ...GRACE_SEEN, mfa_required: true });
+    });
+    await user.click(row(table, "Grace Hopper").getByRole("link", { name: "Edit Grace Hopper" }));
+    await screen.findByRole("heading", { name: "Edit User" });
+    const required = screen.getByRole<HTMLInputElement>("switch", { name: /^Require two-factor/ });
+    expect(required.checked).toBe(false);
+    await user.click(required);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent).toMatchObject({ mfa_required: true });
+    });
   });
 
   it("does not let you change your own role", async () => {

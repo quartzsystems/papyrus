@@ -254,7 +254,7 @@ export interface paths {
         put?: never;
         /**
          * Turn two-factor authentication off. Needs your password and a code from
-         *     the app or a recovery code. Refused while the instance requires it.
+         *     the app or a recovery code. Refused while it is required of you.
          */
         post: operations["disableTotp"];
         delete?: never;
@@ -656,7 +656,10 @@ export interface paths {
         delete: operations["deleteUser"];
         options?: never;
         head?: never;
-        /** Change a user's e-mail address, name, role, organizations or groups. */
+        /**
+         * Change a user's e-mail address, name, role, organizations, groups, or
+         *     whether they must use a second factor.
+         */
         patch: operations["updateUser"];
         trace?: never;
     };
@@ -749,6 +752,11 @@ export interface components {
             group_ids?: string[];
             /** @description May be empty. */
             last_name?: string;
+            /**
+             * @description Require a second factor of this user (default false): they set one up
+             *     at their first sign-in.
+             */
+            mfa_required?: boolean;
             /** @description Organizations given directly; only ones you can access yourself. */
             organization_ids?: string[];
             /**
@@ -899,7 +907,10 @@ export interface components {
              * @description Unused recovery codes; 0 when off.
              */
             recovery_codes_remaining: number;
-            /** @description The instance requires a second factor of everyone. */
+            /**
+             * @description A second factor is required of you: by the instance setting or by an
+             *     administrator for your account. You cannot turn it off.
+             */
             required: boolean;
             /** @description You sign in with an authenticator app. */
             totp_enabled: boolean;
@@ -1116,6 +1127,8 @@ export interface components {
             /** @description Replaces the user's groups. */
             group_ids?: string[] | null;
             last_name?: string | null;
+            /** @description Require a second factor of this user, whatever the instance setting. */
+            mfa_required?: boolean | null;
             /** @description Replaces the organizations given directly. */
             organization_ids?: string[] | null;
             role?: components["schemas"]["RoleView"] | null;
@@ -1155,6 +1168,12 @@ export interface components {
             last_name: string;
             /** @description Signs in with a second factor (an authenticator app). */
             mfa_enabled: boolean;
+            /**
+             * @description An administrator requires a second factor of this user, whatever the
+             *     instance setting says. Without one yet, they set it up at their next
+             *     sign-in.
+             */
+            mfa_required: boolean;
             /** @description Organizations given to the user directly; groups may give more. */
             organization_ids: string[];
             role: components["schemas"]["RoleView"];
@@ -1835,7 +1854,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description It is not on (mfa_not_enabled), or the instance requires it (mfa_required_by_policy) */
+            /** @description It is not on (mfa_not_enabled), or it is required of you (mfa_required_by_policy) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3158,7 +3177,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The e-mail address is taken, or you tried to change your own role */
+            /** @description The e-mail address is taken, or you tried to change your own role or whether you must use a second factor */
             409: {
                 headers: {
                     [name: string]: unknown;

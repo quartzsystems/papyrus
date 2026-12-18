@@ -48,7 +48,8 @@ pub struct MfaStatus {
     pub enabled_at: Option<OffsetDateTime>,
     /// Unused recovery codes; 0 when off.
     pub recovery_codes_remaining: i64,
-    /// The instance requires a second factor of everyone.
+    /// A second factor is required of you: by the instance setting or by an
+    /// administrator for your account. You cannot turn it off.
     pub required: bool,
 }
 
@@ -482,7 +483,7 @@ pub async fn confirm(
 }
 
 /// Turn two-factor authentication off. Needs your password and a code from
-/// the app or a recovery code. Refused while the instance requires it.
+/// the app or a recovery code. Refused while it is required of you.
 #[utoipa::path(
     post,
     path = "/me/mfa/totp/disable",
@@ -494,7 +495,7 @@ pub async fn confirm(
         (status = NO_CONTENT, description = "Off; the recovery codes are gone"),
         (status = UNAUTHORIZED, description = "Wrong password, or no valid session",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "It is not on (mfa_not_enabled), or the instance requires it (mfa_required_by_policy)",
+        (status = CONFLICT, description = "It is not on (mfa_not_enabled), or it is required of you (mfa_required_by_policy)",
             body = Problem, content_type = "application/problem+json"),
         (status = UNPROCESSABLE_ENTITY, description = "The code is not correct (mfa_invalid_code)",
             body = Problem, content_type = "application/problem+json"),
@@ -514,10 +515,11 @@ pub async fn disable(
         .await?
         .filter(db::mfa::Totp::is_confirmed)
         .ok_or_else(not_enabled)?;
-    if db::settings::security(&state.pool).await?.require_mfa {
+    // Required by the instance or for this account (read with the session).
+    if current.0.require_mfa {
         return Err(ApiError::conflict(
             "mfa_required_by_policy",
-            "Two-factor authentication is required for everyone on this instance.",
+            "Two-factor authentication is required for your account.",
         ));
     }
     check_password(&state, ip, &user, body.password).await?;

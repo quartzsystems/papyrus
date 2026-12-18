@@ -25,6 +25,7 @@ export const ADA: User = {
   last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
   mfa_enabled: false,
+  mfa_required: false,
 };
 
 export const GRACE: User = {
@@ -42,6 +43,7 @@ export const GRACE: User = {
   last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
   mfa_enabled: false,
+  mfa_required: false,
 };
 
 /** What each built-in role allows, as the server sends it. */

@@ -182,6 +182,10 @@ pub struct UserView {
     pub created_at: OffsetDateTime,
     /// Signs in with a second factor (an authenticator app).
     pub mfa_enabled: bool,
+    /// An administrator requires a second factor of this user, whatever the
+    /// instance setting says. Without one yet, they set it up at their next
+    /// sign-in.
+    pub mfa_required: bool,
 }
 
 /// The URL of a user's profile picture as of `updated_at`.
@@ -209,6 +213,7 @@ impl From<&model::User> for UserView {
             last_login_at: u.last_login_at,
             created_at: u.created_at,
             mfa_enabled: u.mfa_enabled,
+            mfa_required: u.mfa_required,
         }
     }
 }

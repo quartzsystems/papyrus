@@ -31,6 +31,7 @@ import { groupOptions, organizationOptions } from "./options";
 import type { Organization } from "./organizationsQuery";
 import { BUILT_IN_ORDER, BUILT_IN_ROLES, type RoleKey } from "./roles";
 import type { Roles } from "./rolesQueries";
+import { UserMfaField } from "./UserMfaField";
 import { useCreateUser, useUpdateUser } from "./users";
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -63,7 +64,8 @@ interface Props {
   onDone: () => void;
 }
 
-/** New user, or edit one: name, email, role, organizations, groups and (new only) password. */
+/** New user, or edit one: name, email, role, organizations, groups, two-factor
+ * authentication and (new only) password. */
 export function UserForm({
   user,
   roles,
@@ -92,6 +94,7 @@ export function UserForm({
       access: user === null || user.all_organizations ? "all" : "selected",
       organization_ids: user?.organization_ids ?? [],
       group_ids: user?.group_ids ?? [],
+      mfa_required: user?.mfa_required ?? false,
       password: "",
     },
     validate: {
@@ -143,6 +146,7 @@ export function UserForm({
       all_organizations: v.access === "all",
       organization_ids: v.organization_ids,
       group_ids: v.group_ids,
+      mfa_required: v.mfa_required,
     };
     const onError = (error: Error) => {
       if (error instanceof ApiProblem && error.code === "email_taken") {
@@ -273,6 +277,16 @@ export function UserForm({
             {...form.getInputProps("password")}
           />
         )}
+        <UserMfaField
+          user={user}
+          isMe={isMe}
+          blocked={user?.role === "admin" && !canManageAdmins}
+          required={form.getInputProps("mfa_required", { type: "checkbox" }) as {
+            checked: boolean;
+            onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+          }}
+          key={form.key("mfa_required")}
+        />
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onDone}>
             Cancel

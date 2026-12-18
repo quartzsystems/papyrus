@@ -31,12 +31,13 @@ pub struct ActiveSession {
     pub user: User,
     /// What the user may do, as of this request.
     pub access: Access,
-    /// The instance requires a second factor of everyone (read with the session).
+    /// A second factor is required of this user: by the instance setting or
+    /// their own account's (read with the session).
     pub require_mfa: bool,
 }
 
 impl ActiveSession {
-    /// The instance requires MFA and this user has not set it up yet: until
+    /// MFA is required of this user and they have not set it up yet: until
     /// they do, the session reaches only the enrollment routes.
     pub fn mfa_enrollment_required(&self) -> bool {
         self.require_mfa && !self.user.mfa_enabled
@@ -77,8 +78,10 @@ pub async fn find_active<'e>(
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
                          where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
-                  coalesce((select (st.value ->> 'require_mfa')::boolean from settings st
-                            where st.key = 'security'), false) as "require_mfa!",
+                  u.mfa_required,
+                  (u.mfa_required
+                   or coalesce((select (st.value ->> 'require_mfa')::boolean from settings st
+                                where st.key = 'security'), false)) as "require_mfa!",
                   r.permissions as "custom_permissions?",
                   array(select go.organization_id
                         from group_members gm join group_organizations go on go.group_id = gm.group_id

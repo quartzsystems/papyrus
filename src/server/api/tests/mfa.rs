@@ -885,3 +885,92 @@ async fn the_password_policy_applies_to_new_users(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
 }
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn administrators_require_it_of_one_user(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let root = app
+        .create_user("root@example.com", PW, model::Role::Admin)
+        .await;
+    let user = app
+        .create_user("one@example.com", PW, model::Role::Editor)
+        .await;
+    app.create_user("other@example.com", PW, model::Role::Editor)
+        .await;
+    let admin = app.login("root@example.com", PW).await;
+    let path = format!("/api/v1/users/{}", user.id);
+
+    // Not of yourself, here.
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/users/{}", root.id),
+            Some(json!({ "mfa_required": true })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.json()["code"], "own_mfa_required");
+
+    let res = app
+        .send(
+            Method::PATCH,
+            &path,
+            Some(json!({ "mfa_required": true })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    assert_eq!(res.json()["mfa_required"], true);
+    let change: Value = sqlx::query_scalar(
+        "select detail from audit_log where action = 'user.update' order by at desc limit 1",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(change["mfa_required"]["to"], true);
+
+    // They are held until they enroll; others on the instance are not.
+    let other = app.login("other@example.com", PW).await;
+    let res = app
+        .send(Method::GET, "/api/v1/organizations", None, &other)
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    let s = app.login("one@example.com", PW).await;
+    let me = app.send(Method::GET, "/api/v1/me", None, &s).await;
+    assert_eq!(me.json()["mfa_enrollment_required"], true);
+    let res = app
+        .send(Method::GET, "/api/v1/organizations", None, &s)
+        .await;
+    assert_eq!(res.json()["code"], "mfa_enrollment_required");
+    let enabled = enable(&app, &s, &user).await;
+    let res = app
+        .send(Method::GET, "/api/v1/organizations", None, &s)
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+
+    // And they cannot turn it off while it is required.
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/me/mfa/totp/disable",
+            Some(json!({ "password": PW, "code": code(&enabled.secret) })),
+            &s,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert_eq!(res.json()["code"], "mfa_required_by_policy");
+
+    // New users can be created with it required.
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/users",
+            Some(json!({ "email": "fresh@example.com", "first_name": "Fresh",
+                "role": "editor", "mfa_required": true, "password": PW })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    assert_eq!(res.json()["mfa_required"], true);
+}

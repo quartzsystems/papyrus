@@ -39,6 +39,7 @@ pub(crate) struct UserRow {
     pub organization_ids: Vec<Uuid>,
     pub group_ids: Vec<Uuid>,
     pub mfa_enabled: bool,
+    pub mfa_required: bool,
 }
 
 impl UserRow {
@@ -65,6 +66,7 @@ impl UserRow {
                 .collect(),
             group_ids: self.group_ids.into_iter().map(GroupId::from_uuid).collect(),
             mfa_enabled: self.mfa_enabled,
+            mfa_required: self.mfa_required,
         })
     }
 }
@@ -89,6 +91,7 @@ macro_rules! user_row {
             organization_ids: $r.organization_ids,
             group_ids: $r.group_ids,
             mfa_enabled: $r.mfa_enabled,
+            mfa_required: $r.mfa_required,
         }
         .into_user()
     };
@@ -163,7 +166,8 @@ pub async fn find_credentials<'e>(
                   array(select gm.group_id from group_members gm
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
-                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!", u.password_hash
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
+                  u.mfa_required, u.password_hash
            from users u left join user_avatars a on a.user_id = u.id
            where u.email = $1 and u.archived_at is null"#,
         email.as_str(),
@@ -191,7 +195,8 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error>
                   array(select gm.group_id from group_members gm
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
-                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!"
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
+                  u.mfa_required
            from users u left join user_avatars a on a.user_id = u.id
            where u.id = $1"#,
         id.as_uuid(),
@@ -215,7 +220,8 @@ pub async fn get_active_for_update<'e>(ex: impl PgExecutor<'e>, id: UserId) -> R
                   array(select gm.group_id from group_members gm
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
-                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!"
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
+                  u.mfa_required
            from users u
            where u.id = $1 and u.archived_at is null
            for update"#,
@@ -238,7 +244,8 @@ pub async fn list_active<'e>(ex: impl PgExecutor<'e>) -> Result<Vec<User>, Error
                   array(select gm.group_id from group_members gm
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
                   exists(select 1 from user_totp t
-                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!"
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
+                  u.mfa_required
            from users u left join user_avatars a on a.user_id = u.id
            where u.archived_at is null
            order by lower(u.last_name), lower(u.first_name), u.email"#,
@@ -330,6 +337,25 @@ pub async fn set_groups(
     .execute(&mut *conn)
     .await
     .map_err(unknown("unknown group"))?;
+    Ok(())
+}
+
+/// Requires (or stops requiring) a second factor of an active user.
+pub async fn set_mfa_required<'e>(
+    ex: impl PgExecutor<'e>,
+    id: UserId,
+    required: bool,
+) -> Result<(), Error> {
+    let done = sqlx::query!(
+        "update users set mfa_required = $2 where id = $1 and archived_at is null",
+        id.as_uuid(),
+        required,
+    )
+    .execute(ex)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
     Ok(())
 }
 

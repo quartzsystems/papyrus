@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set mfa_required = $2 where id = $1 and archived_at is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c5fe5747cd3a46e99e9a7fc2eb12c1296f152d75ab3b6d9c4a220d12ae27c3b"
+}

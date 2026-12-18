@@ -54,6 +54,10 @@ pub struct CreateUser {
     /// Groups to put the user in; only ones you may change.
     #[serde(default)]
     pub group_ids: Vec<Uuid>,
+    /// Require a second factor of this user (default false): they set one up
+    /// at their first sign-in.
+    #[serde(default)]
+    pub mfa_required: bool,
     /// The first password, as the password policy (`GET /password-policy`)
     /// requires. The user can sign in with it right away.
     pub password: String,
@@ -80,6 +84,8 @@ pub struct UpdateUser {
     pub organization_ids: Option<Vec<Uuid>>,
     /// Replaces the user's groups.
     pub group_ids: Option<Vec<Uuid>>,
+    /// Require a second factor of this user, whatever the instance setting.
+    pub mfa_required: Option<bool>,
 }
 
 fn audit<'a>(
@@ -223,12 +229,16 @@ pub async fn create(
     db::users::set_organizations(&mut tx, created.id, body.all_organizations, &organizations)
         .await?;
     db::users::set_groups(&mut tx, created.id, &groups).await?;
+    if body.mfa_required {
+        db::users::set_mfa_required(&mut *tx, created.id, true).await?;
+    }
     let user = db::users::get(&mut *tx, created.id).await?;
     let mut detail = role_detail(user.role);
     detail["email"] = user.email.as_str().into();
     detail["all_organizations"] = user.all_organizations.into();
     detail["organization_ids"] = serde_json::json!(user.organization_ids);
     detail["group_ids"] = serde_json::json!(user.group_ids);
+    detail["mfa_required"] = user.mfa_required.into();
     db::audit::record(
         &mut *tx,
         &audit(&current, ip, "user.create", user.id, detail),
@@ -242,7 +252,8 @@ pub async fn create(
     ))
 }
 
-/// Change a user's e-mail address, name, role, organizations or groups.
+/// Change a user's e-mail address, name, role, organizations, groups, or
+/// whether they must use a second factor.
 #[utoipa::path(
     patch,
     path = "/users/{id}",
@@ -257,7 +268,7 @@ pub async fn create(
             body = Problem, content_type = "application/problem+json"),
         (status = NOT_FOUND, description = "No such user",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The e-mail address is taken, or you tried to change your own role",
+        (status = CONFLICT, description = "The e-mail address is taken, or you tried to change your own role or whether you must use a second factor",
             body = Problem, content_type = "application/problem+json"),
         (status = UNPROCESSABLE_ENTITY, description = "Invalid input",
             body = Problem, content_type = "application/problem+json"),
@@ -357,6 +368,20 @@ pub async fn update(
             serde_json::json!({ "from": old_groups, "to": groups }),
         );
     }
+    let mfa_required = body.mfa_required.unwrap_or(before.mfa_required);
+    // Your own second factor you turn on yourself, at /me/mfa.
+    if id == current.user().id && mfa_required != before.mfa_required {
+        return Err(ApiError::conflict(
+            "own_mfa_required",
+            "You cannot require two-factor authentication of yourself here.",
+        ));
+    }
+    if mfa_required != before.mfa_required {
+        changes.insert(
+            "mfa_required".into(),
+            serde_json::json!({ "from": before.mfa_required, "to": mfa_required }),
+        );
+    }
     if changes.is_empty() {
         return Ok(axum::Json(UserView::from(&before)));
     }
@@ -365,6 +390,7 @@ pub async fn update(
         .map_err(email_conflict)?;
     db::users::set_organizations(&mut tx, id, all, &organizations).await?;
     db::users::set_groups(&mut tx, id, &groups).await?;
+    db::users::set_mfa_required(&mut *tx, id, mfa_required).await?;
     db::audit::record(
         &mut *tx,
         &audit(

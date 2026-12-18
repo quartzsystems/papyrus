@@ -1,43 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.id as session_id, s.csrf_token, s.expires_at,\n                  u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  coalesce((select (st.value ->> 'require_mfa')::boolean from settings st\n                            where st.key = 'security'), false) as \"require_mfa!\",\n                  r.permissions as \"custom_permissions?\",\n                  array(select go.organization_id\n                        from group_members gm join group_organizations go on go.group_id = gm.group_id\n                        where gm.user_id = u.id) as \"group_organization_ids!\"\n           from sessions s join users u on u.id = s.user_id\n           left join user_avatars a on a.user_id = u.id\n           left join roles r on r.id = u.custom_role_id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  u.mfa_required\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.archived_at is null\n           order by lower(u.last_name), lower(u.first_name), u.email",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "session_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
-        "name": "csrf_token",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "csrf_token"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "expires_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "expires_at"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "id",
         "type_info": "Uuid",
         "origin": {
@@ -48,7 +15,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 1,
         "name": "short_id",
         "type_info": "Int8",
         "origin": {
@@ -59,7 +26,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 2,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -70,7 +37,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 3,
         "name": "first_name",
         "type_info": "Text",
         "origin": {
@@ -81,7 +48,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 4,
         "name": "last_name",
         "type_info": "Text",
         "origin": {
@@ -92,7 +59,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 5,
         "name": "role",
         "type_info": "Text",
         "origin": {
@@ -103,7 +70,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 6,
         "name": "custom_role_id",
         "type_info": "Uuid",
         "origin": {
@@ -114,7 +81,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 7,
         "name": "all_organizations",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +92,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +103,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 9,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +114,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 10,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +125,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 11,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +136,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 12,
         "name": "last_login_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -180,51 +147,37 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 13,
         "name": "organization_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 14,
         "name": "group_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 15,
         "name": "mfa_enabled!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 19,
-        "name": "require_mfa!",
+        "ordinal": 16,
+        "name": "mfa_required",
         "type_info": "Bool",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 20,
-        "name": "custom_permissions?",
-        "type_info": "TextArray",
         "origin": {
           "Table": {
-            "table": "roles",
-            "name": "permissions"
+            "table": "users",
+            "name": "mfa_required"
           }
         }
-      },
-      {
-        "ordinal": 21,
-        "name": "group_organization_ids!",
-        "type_info": "UuidArray",
-        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Left": [
-        "Bytea"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -233,23 +186,18 @@
       false,
       false,
       false,
-      false,
-      false,
-      false,
       true,
       false,
       false,
       false,
       true,
-      true,
+      false,
       true,
       null,
       null,
       null,
-      null,
-      true,
-      null
+      false
     ]
   },
-  "hash": "43379000e4c9736e8fd0a2689bd65850f69613192515272c78f25029e10fdc3c"
+  "hash": "900e8545caf2c18f3c7a35b99ad0b2817c56ff872ce876a97e81a2242108e192"
 }

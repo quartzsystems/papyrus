@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\"\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.id = $1",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  (select a.updated_at from user_avatars a where a.user_id = u.id)\n                      as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  u.mfa_required\n           from users u\n           where u.id = $1 and u.archived_at is null\n           for update",
   "describe": {
     "columns": [
       {
@@ -128,12 +128,7 @@
         "ordinal": 11,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "user_avatars",
-            "name": "updated_at"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 12,
@@ -163,6 +158,17 @@
         "name": "mfa_enabled!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "mfa_required",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "mfa_required"
+          }
+        }
       }
     ],
     "parameters": {
@@ -182,12 +188,13 @@
       false,
       false,
       true,
-      true,
+      null,
       true,
       null,
       null,
-      null
+      null,
+      false
     ]
   },
-  "hash": "5d2851b280ad2af87230caf053dabf190a0aefd8c8278937f61b85c16421fa81"
+  "hash": "fadded25b49027f8746e9dae7e4eece67ab1693ba932392ed14ab811c208ad1b"
 }
