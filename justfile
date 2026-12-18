@@ -59,8 +59,9 @@ prepare:
     sqlx migrate run --source src/database/migrations
     cargo sqlx prepare --workspace -- --all-targets
 
-# Fail if the .sqlx/ cache does not match the queries.
+# Fail if the .sqlx/ cache does not match the queries (migrates DATABASE_URL first).
 check-sqlx:
+    sqlx migrate run --source src/database/migrations
     cargo sqlx prepare --workspace --check -- --all-targets
 
 # Install the web app's dependencies from bun.lock.

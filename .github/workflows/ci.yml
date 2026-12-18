@@ -1,0 +1,113 @@
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Checks, builds and install-tests every push and pull request. release.yml
+# reuses this workflow (workflow_call) so a release runs exactly these jobs.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: just check
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: papyrus
+          POSTGRES_PASSWORD: papyrus
+          POSTGRES_DB: papyrus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U papyrus -d papyrus"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://papyrus:papyrus@localhost:5432/papyrus
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: check
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: src/web/app/package.json
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: just,cargo-deny,shellcheck
+      - name: Install sqlx-cli
+        run: command -v sqlx || cargo install --locked sqlx-cli --no-default-features --features postgres,rustls
+      - run: just check
+
+  build:
+    name: build packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install musl-tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: musl
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: src/web/app/package.json
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deb
+      - name: Install cargo-generate-rpm
+        run: command -v cargo-generate-rpm || cargo install --locked cargo-generate-rpm
+      - name: Package the release version
+        env:
+          PAPYRUS_BUILD_ID: ${{ github.sha }}
+        run: ci/package.sh --out dist
+      - name: Package the same commit as the next version (update test only)
+        env:
+          PAPYRUS_BUILD_ID: ${{ github.sha }}
+        run: |
+          next="$(ci/version.sh | awk -F. '{ print $1 "." $2 "." $3 + 1 }')"
+          ci/package.sh --out dist-next --version "$next"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-next
+          path: dist-next/
+          if-no-files-found: error
+
+  install-test:
+    name: install test (${{ matrix.image }})
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:24.04", "almalinux:8", "almalinux:9"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-next
+          path: dist-next
+      - run: ci/install-test.sh "${{ matrix.image }}" dist dist-next
