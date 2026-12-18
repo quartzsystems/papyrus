@@ -305,6 +305,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your sessions that are still live, most recently used first. */
+        get: operations["listMySessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End one of your other sessions: that browser is signed out. To end this
+         *     one, sign out.
+         */
+        delete: operations["revokeMySession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization-statuses": {
         parameters: {
             query?: never;
@@ -677,7 +714,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The current one-time code of a stored password. Audited. */
+        /**
+         * The current one-time code of a stored password. Audited, and at most 60 a
+         *     minute with reveals.
+         */
         post: operations["passwordOneTimeCode"];
         delete?: never;
         options?: never;
@@ -711,7 +751,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reveal a stored password's value, to show or copy it. Audited. */
+        /**
+         * Reveal a stored password's value, to show or copy it. Audited, and at most
+         *     60 a minute with one-time codes.
+         */
         post: operations["revealPassword"];
         delete?: never;
         options?: never;
@@ -1418,6 +1461,13 @@ export interface components {
         };
         /** @description Sign-in and password rules for every user of the instance. */
         SecuritySettings: {
+            /**
+             * Format: int32
+             * @description A session unused for this many minutes ends (5 to 720; 30 if left
+             *     out). Sessions end after 12 hours regardless.
+             * @default 30
+             */
+            idle_timeout_minutes: number;
             /** @description Applies to passwords set from now on. */
             password_policy: components["schemas"]["PasswordPolicyView"];
             /**
@@ -1456,6 +1506,26 @@ export interface components {
             user: components["schemas"]["UserView"];
             /** @description The product version this instance runs. */
             version: string;
+        };
+        /** @description One of your sessions. */
+        SessionView: {
+            /**
+             * Format: date-time
+             * @description When you signed in.
+             */
+            created_at: string;
+            /** @description The session making this request. */
+            current: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The address it signed in from. */
+            ip?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was last used, to the minute.
+             */
+            last_seen_at: string;
+            user_agent?: string | null;
         };
         /** @description An organization in your recents or favorites. */
         ShortcutView: {
@@ -2397,6 +2467,83 @@ export interface operations {
             };
             /** @description Too many password checks at once (busy) */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listMySessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"][];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revokeMySession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description You have no such session */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This is the session making the request */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3628,6 +3775,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Over 60 reveals and codes in a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     restorePassword: {
@@ -3703,6 +3859,15 @@ export interface operations {
             };
             /** @description No such password, or it has no value */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Over 60 reveals and codes in a minute */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

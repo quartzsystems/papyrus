@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update sessions set last_seen_at = now()\n         where id = $1 and last_seen_at < now() - interval '1 minute'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39dad0f6ce4c58e734794bf650c41e8f1bd8b21411f1058ec938180632253992"
+}

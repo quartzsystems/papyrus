@@ -5,6 +5,8 @@
 /** Every TanStack Query key, in one place. */
 export const queryKeys = {
   session: ["session"],
+  /** The signed-in user's own sessions, for their list. */
+  mySessions: ["my-sessions"],
   passwordPolicy: ["password-policy"],
   securitySettings: ["settings", "security"],
   users: ["users"],

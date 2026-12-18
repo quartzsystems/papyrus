@@ -34,6 +34,8 @@ pub use error::{ApiError, Problem};
 pub struct AppState {
     pub pool: db::PgPool,
     pub login_limiter: Arc<rate_limit::LoginLimiter>,
+    /// Password reveals and one-time codes per user.
+    pub reveal_limiter: Arc<rate_limit::RevealLimiter>,
     /// Slots for argon2id runs; see [`hashing`].
     pub hashing: Arc<tokio::sync::Semaphore>,
     /// Whose `X-Forwarded-For` is believed; see [`client_ip`].
@@ -54,6 +56,7 @@ impl AppState {
         Self {
             pool,
             login_limiter: Arc::new(rate_limit::LoginLimiter::new(rate_limit::Limits::default())),
+            reveal_limiter: Arc::new(rate_limit::RevealLimiter::default()),
             hashing: hashing::semaphore(),
             trusted_proxies: Arc::new(client_ip::TrustedProxies::default()),
             auth_key: Arc::new(auth_key),
@@ -128,6 +131,8 @@ fn protected() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(routes::auth::logout))
         .routes(routes!(routes::auth::me))
+        .routes(routes!(routes::sessions::list_mine))
+        .routes(routes!(routes::sessions::revoke_mine))
         .routes(routes!(routes::mfa::status))
         .routes(routes!(routes::mfa::enroll))
         .routes(routes!(routes::mfa::confirm))

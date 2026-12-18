@@ -70,6 +70,7 @@ mod tests {
                 require_symbol: true,
                 ..Default::default()
             },
+            idle_timeout_minutes: 45,
         };
         set_security(&pool, &s).await.unwrap();
         assert_eq!(security(&pool).await.unwrap(), s);

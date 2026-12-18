@@ -147,6 +147,15 @@ chooses a password, then sets up the authenticator. Changing one's own password
 needs the current one, and a code when two-factor authentication is on; it ends
 every other session of the user. Setting one for someone else ends all of theirs.
 
+A session lasts 12 hours from signing in (`expires_at`) and ends sooner when it is
+unused for the instance's idle timeout (`idle_timeout_minutes` in the `security`
+settings, 5 to 720, default 30). `sessions.last_seen_at` is checked in the same
+query that loads the session, and `require_session` moves it forward at most once
+a minute, so a busy session costs one write a minute. `GET /me/sessions` lists a
+user's live sessions; `DELETE /me/sessions/{id}` ends another one of their own
+(`auth.session_revoked`), and is 404 for anyone else's and 409 for the one making
+the request.
+
 ## Secrets
 
 `vault` implements envelope encryption: the master key (32 random bytes, base64, in
@@ -161,7 +170,10 @@ data key, with the owning row id as associated data.
   password id as associated data. Lists and reads never include them:
   `POST /passwords/{id}/reveal` returns the value and `POST /passwords/{id}/otp`
   the current code, both `Cache-Control: no-store`, and each writes an audit row
-  (`password.reveal`, `password.otp`). Changes log which fields changed, never
+  (`password.reveal`, `password.otp`). Together they are limited to 60 a minute per
+  user (`rate_limit::RevealLimiter`, in memory); past that they are `429`, and the
+  first refusal in each minute writes `password.reveal_throttled`. Changes log
+  which fields changed, never
   values or notes. `strength` keeps the value's score (0 to 4) from when it was
   saved, from `model::Strength`; the web app's `passwordStrength.ts` is the same
   rule, for the meter while typing, and both are tested on the same examples.

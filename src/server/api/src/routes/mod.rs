@@ -11,5 +11,6 @@ pub mod organizations;
 pub mod passwords;
 pub mod ready;
 pub mod roles;
+pub mod sessions;
 pub mod settings;
 pub mod users;

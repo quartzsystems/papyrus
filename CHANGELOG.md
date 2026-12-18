@@ -176,3 +176,10 @@ All notable changes to Papyrus are recorded here. Add entries under
   authentication of only a user whose permissions they all have. A custom role
   with just "manage users" can no longer create a manager. Managers and
   administrators are unaffected.
+- Sessions end after 30 minutes without activity, as well as 12 hours after
+  signing in; administrators set the idle timeout (5 to 720 minutes) in Admin /
+  Settings. The user menu lists where you are signed in and signs out your other
+  sessions (`GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{id}`).
+  Revealing passwords and one-time codes is limited to 60 a minute per user;
+  more is refused with `429` and audited once a minute as
+  `password.reveal_throttled`.

@@ -200,6 +200,8 @@ pub async fn require_session(
     let session = db::sessions::find_active(&state.pool, &authn::hash_session_token(token))
         .await?
         .ok_or_else(|| ApiError::unauthorized("The session has expired or is invalid."))?;
+    // Keeps it from ending for being idle.
+    db::sessions::touch(&state.pool, &session).await?;
 
     if is_mutating(req.method()) {
         let presented = req

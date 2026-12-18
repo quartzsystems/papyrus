@@ -328,6 +328,42 @@ describe("sign out", () => {
     expect(router.state.location.pathname).toBe("/dashboard");
   });
 
+  it("lists the user's sessions and signs out another one", async () => {
+    const user = userEvent.setup();
+    signIn(ADA);
+    const here = {
+      id: "0192f0c4-0000-7000-8000-0000000000e1",
+      created_at: "2026-03-04T05:06:00Z",
+      last_seen_at: "2026-03-04T06:00:00Z",
+      ip: "192.0.2.10",
+      user_agent: "Firefox",
+      current: true,
+    };
+    const there = { ...here, id: "0192f0c4-0000-7000-8000-0000000000e2", ip: "198.51.100.7", current: false };
+    let sessions = [here, there];
+    respondWith("GET", "/api/v1/me/sessions", () => result(200, sessions));
+    let ended: string | undefined;
+    respondWith("DELETE", "/api/v1/me/sessions/{id}", (_body, request) => {
+      ended = request.params?.path?.id;
+      sessions = [here];
+      return result(204);
+    });
+    renderApp("/dashboard");
+    await mainNav();
+    await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sessions" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Sessions" }));
+    const list = await dialog.findByRole("list", { name: "Your sessions" });
+    const mine = within(within(list).getByRole("listitem", { name: "192.0.2.10, this session" }));
+    expect(mine.queryByRole("button", { name: "Sign Out" })).toBeNull();
+    const other = within(within(list).getByRole("listitem", { name: "198.51.100.7" }));
+    await user.click(other.getByRole("button", { name: "Sign Out" }));
+    await waitFor(() => {
+      expect(within(list).queryByRole("listitem", { name: "198.51.100.7" })).toBeNull();
+    });
+    expect(ended).toBe(there.id);
+  });
+
   it("still signs out locally when the server call fails", async () => {
     const user = userEvent.setup();
     signIn(GRACE);

@@ -19,6 +19,7 @@ const DEFAULTS = {
     require_digit: false,
     require_symbol: false,
   },
+  idle_timeout_minutes: 30,
 };
 
 /** The switch's name includes its description. */
@@ -78,7 +79,29 @@ describe("Admin / Settings", () => {
         require_digit: true,
         require_symbol: true,
       },
+      idle_timeout_minutes: 30,
     });
+  });
+
+  it("sets the idle timeout, from 5 to 720 minutes", async () => {
+    let sent: unknown;
+    respondWith("PUT", "/api/v1/settings/security", (body) => {
+      sent = body;
+      return result(200, body);
+    });
+    const { user } = await openSettings();
+    const idle = screen.getByLabelText<HTMLInputElement>("Idle Timeout");
+    expect(idle.value).toBe("30");
+    await user.clear(idle);
+    await user.type(idle, "721");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Enter a number from 5 to 720.")).toBeTruthy();
+    expect(sent).toBeUndefined();
+    await user.clear(idle);
+    await user.type(idle, "60");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(sent).toEqual({ ...DEFAULTS, idle_timeout_minutes: 60 });
   });
 
   it("refuses a minimum length out of range", async () => {

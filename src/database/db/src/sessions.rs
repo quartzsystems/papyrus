@@ -6,7 +6,10 @@
 
 use std::net::IpAddr;
 
-use model::{Access, OffsetDateTime, OrganizationId, PermissionSet, SessionId, User, UserId};
+use model::{
+    Access, DEFAULT_IDLE_TIMEOUT_MINUTES, OffsetDateTime, OrganizationId, PermissionSet, SessionId,
+    User, UserId,
+};
 use sqlx::PgExecutor;
 
 use crate::{Error, users::user_row};
@@ -28,6 +31,8 @@ pub struct ActiveSession {
     pub id: SessionId,
     pub csrf_token: String,
     pub expires_at: OffsetDateTime,
+    /// When the session was last used, to the minute: see [`touch`].
+    pub last_seen_at: OffsetDateTime,
     pub user: User,
     /// What the user may do, as of this request.
     pub access: Access,
@@ -65,13 +70,14 @@ pub async fn create<'e>(ex: impl PgExecutor<'e>, s: &NewSession<'_>) -> Result<S
     Ok(id)
 }
 
-/// The unexpired session for a token hash, if its user is still active.
+/// The unexpired session for a token hash, if its user is still active and it
+/// was used within the instance's idle timeout.
 pub async fn find_active<'e>(
     ex: impl PgExecutor<'e>,
     token_hash: &[u8; 32],
 ) -> Result<Option<ActiveSession>, Error> {
     let row = sqlx::query!(
-        r#"select s.id as session_id, s.csrf_token, s.expires_at,
+        r#"select s.id as session_id, s.csrf_token, s.expires_at, s.last_seen_at,
                   u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
                   u.all_organizations, u.created_at, u.updated_at, u.archived_at,
                   (select a.updated_at from user_avatars a
@@ -95,8 +101,12 @@ pub async fn find_active<'e>(
            -- not depend on the query plan, so `.sqlx/` is the same whether it
            -- is prepared against an empty database (CI) or a populated one.
            from sessions s join users u on u.id = s.user_id
-           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null"#,
+           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null
+             and s.last_seen_at > now() - make_interval(mins => (select coalesce(
+                   (select (st.value ->> 'idle_timeout_minutes')::int from settings st
+                    where st.key = 'security'), $2)))"#,
         token_hash.as_slice(),
+        i32::from(DEFAULT_IDLE_TIMEOUT_MINUTES),
     )
     .fetch_optional(ex)
     .await?;
@@ -109,7 +119,12 @@ pub async fn find_active<'e>(
         .copied()
         .map(OrganizationId::from_uuid)
         .collect();
-    let (id, csrf_token, expires_at) = (r.session_id, r.csrf_token.clone(), r.expires_at);
+    let (id, csrf_token, expires_at, last_seen_at) = (
+        r.session_id,
+        r.csrf_token.clone(),
+        r.expires_at,
+        r.last_seen_at,
+    );
     let require_mfa = r.require_mfa;
     let password_change_required = r.password_change_required;
     let user = user_row!(r)?;
@@ -118,11 +133,84 @@ pub async fn find_active<'e>(
         id: SessionId::from_uuid(id),
         csrf_token,
         expires_at,
+        last_seen_at,
         user,
         access,
         require_mfa,
         password_change_required,
     }))
+}
+
+/// Records that the session was used, if that was not already done in the
+/// last minute: one write a minute per session, not one per request.
+pub async fn touch<'e>(ex: impl PgExecutor<'e>, s: &ActiveSession) -> Result<(), Error> {
+    if OffsetDateTime::now_utc() - s.last_seen_at < time::Duration::minutes(1) {
+        return Ok(());
+    }
+    sqlx::query!(
+        "update sessions set last_seen_at = now()
+         where id = $1 and last_seen_at < now() - interval '1 minute'",
+        s.id.as_uuid()
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// One of a user's live sessions, as they see it in their list.
+#[derive(Debug, Clone)]
+pub struct SessionSummary {
+    pub id: SessionId,
+    pub created_at: OffsetDateTime,
+    pub last_seen_at: OffsetDateTime,
+    pub ip: Option<IpAddr>,
+    pub user_agent: Option<String>,
+}
+
+/// A user's live sessions (unexpired and not idle), most recently used first.
+pub async fn list_for_user<'e>(
+    ex: impl PgExecutor<'e>,
+    user: UserId,
+) -> Result<Vec<SessionSummary>, Error> {
+    let rows = sqlx::query!(
+        r#"select id, created_at, last_seen_at, host(ip) as ip, user_agent
+           from sessions
+           where user_id = $1 and expires_at > now()
+             and last_seen_at > now() - make_interval(mins => (select coalesce(
+                   (select (st.value ->> 'idle_timeout_minutes')::int from settings st
+                    where st.key = 'security'), $2)))
+           order by last_seen_at desc, created_at desc"#,
+        user.as_uuid(),
+        i32::from(DEFAULT_IDLE_TIMEOUT_MINUTES),
+    )
+    .fetch_all(ex)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| SessionSummary {
+            id: SessionId::from_uuid(r.id),
+            created_at: r.created_at,
+            last_seen_at: r.last_seen_at,
+            ip: r.ip.and_then(|ip| ip.parse().ok()),
+            user_agent: r.user_agent,
+        })
+        .collect())
+}
+
+/// Ends one of `user`'s sessions; `false` if they have none with this id.
+pub async fn delete_owned<'e>(
+    ex: impl PgExecutor<'e>,
+    id: SessionId,
+    user: UserId,
+) -> Result<bool, Error> {
+    let r = sqlx::query!(
+        "delete from sessions where id = $1 and user_id = $2",
+        id.as_uuid(),
+        user.as_uuid()
+    )
+    .execute(ex)
+    .await?;
+    Ok(r.rows_affected() == 1)
 }
 
 /// Ends a session (logout).

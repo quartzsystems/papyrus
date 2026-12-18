@@ -96,18 +96,46 @@ fn join(items: &[String]) -> String {
     }
 }
 
+/// A session unused this long ends, unless the instance sets otherwise.
+pub const DEFAULT_IDLE_TIMEOUT_MINUTES: u16 = 30;
+/// The idle timeouts an administrator may choose: five minutes to 12 hours,
+/// the absolute session lifetime.
+pub const IDLE_TIMEOUT_MINUTES_RANGE: std::ops::RangeInclusive<u16> = 5..=720;
+
 /// The `security` settings: sign-in and password rules for everyone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SecuritySettings {
     /// Every user must use a second factor; those without one must set it up
     /// before they can do anything else.
     pub require_mfa: bool,
     pub password_policy: PasswordPolicy,
+    /// A session not used for this many minutes ends.
+    pub idle_timeout_minutes: u16,
+}
+
+impl Default for SecuritySettings {
+    fn default() -> Self {
+        Self {
+            require_mfa: false,
+            password_policy: PasswordPolicy::default(),
+            idle_timeout_minutes: DEFAULT_IDLE_TIMEOUT_MINUTES,
+        }
+    }
 }
 
 impl SecuritySettings {
     pub fn validate(&self) -> Result<(), ValidationError> {
+        if !IDLE_TIMEOUT_MINUTES_RANGE.contains(&self.idle_timeout_minutes) {
+            return Err(ValidationError::new(
+                "idle_timeout_minutes",
+                format!(
+                    "must be from {} to {} minutes",
+                    IDLE_TIMEOUT_MINUTES_RANGE.start(),
+                    IDLE_TIMEOUT_MINUTES_RANGE.end()
+                ),
+            ));
+        }
         self.password_policy.validate()
     }
 }
@@ -126,6 +154,18 @@ mod tests {
         let s: SecuritySettings = serde_json::from_str(r#"{"require_mfa": true}"#).unwrap();
         assert!(s.require_mfa);
         assert_eq!(s.password_policy, PasswordPolicy::default());
+        assert_eq!(s.idle_timeout_minutes, 30);
+    }
+
+    #[test]
+    fn idle_timeout_is_five_minutes_to_twelve_hours() {
+        for (minutes, ok) in [(4, false), (5, true), (30, true), (720, true), (721, false)] {
+            let s = SecuritySettings {
+                idle_timeout_minutes: minutes,
+                ..Default::default()
+            };
+            assert_eq!(s.validate().is_ok(), ok, "{minutes}");
+        }
     }
 
     #[test]

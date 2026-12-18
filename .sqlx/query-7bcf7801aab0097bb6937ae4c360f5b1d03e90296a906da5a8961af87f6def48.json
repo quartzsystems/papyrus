@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.id as session_id, s.csrf_token, s.expires_at,\n                  u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  (select a.updated_at from user_avatars a\n                   where a.user_id = u.id) as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  u.mfa_required, u.password_change_required,\n                  (u.mfa_required\n                   or coalesce((select (st.value ->> 'require_mfa')::boolean from settings st\n                                where st.key = 'security'), false)) as \"require_mfa!\",\n                  (select r.permissions from roles r\n                   where r.id = u.custom_role_id) as \"custom_permissions?\",\n                  array(select go.organization_id\n                        from group_members gm join group_organizations go on go.group_id = gm.group_id\n                        where gm.user_id = u.id) as \"group_organization_ids!\"\n           -- Scalar subqueries rather than left joins: their nullability does\n           -- not depend on the query plan, so `.sqlx/` is the same whether it\n           -- is prepared against an empty database (CI) or a populated one.\n           from sessions s join users u on u.id = s.user_id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null",
+  "query": "select s.id as session_id, s.csrf_token, s.expires_at, s.last_seen_at,\n                  u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  (select a.updated_at from user_avatars a\n                   where a.user_id = u.id) as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\",\n                  u.mfa_required, u.password_change_required,\n                  (u.mfa_required\n                   or coalesce((select (st.value ->> 'require_mfa')::boolean from settings st\n                                where st.key = 'security'), false)) as \"require_mfa!\",\n                  (select r.permissions from roles r\n                   where r.id = u.custom_role_id) as \"custom_permissions?\",\n                  array(select go.organization_id\n                        from group_members gm join group_organizations go on go.group_id = gm.group_id\n                        where gm.user_id = u.id) as \"group_organization_ids!\"\n           -- Scalar subqueries rather than left joins: their nullability does\n           -- not depend on the query plan, so `.sqlx/` is the same whether it\n           -- is prepared against an empty database (CI) or a populated one.\n           from sessions s join users u on u.id = s.user_id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null\n             and s.last_seen_at > now() - make_interval(mins => (select coalesce(\n                   (select (st.value ->> 'idle_timeout_minutes')::int from settings st\n                    where st.key = 'security'), $2)))",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "id",
         "type_info": "Uuid",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "short_id",
         "type_info": "Int8",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "first_name",
         "type_info": "Text",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "last_name",
         "type_info": "Text",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "role",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "custom_role_id",
         "type_info": "Uuid",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "all_organizations",
         "type_info": "Bool",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,13 +169,13 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "last_login_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -175,25 +186,25 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "organization_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "group_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "mfa_enabled!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "mfa_required",
         "type_info": "Bool",
         "origin": {
@@ -204,7 +215,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "password_change_required",
         "type_info": "Bool",
         "origin": {
@@ -215,19 +226,19 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "require_mfa!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "custom_permissions?",
         "type_info": "TextArray",
         "origin": "Expression"
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "group_organization_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
@@ -235,10 +246,12 @@
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Bytea",
+        "Int4"
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -265,5 +278,5 @@
       null
     ]
   },
-  "hash": "100d870933748ae84d39c9e3ca529106b4a3574245a7aac3c322deb979dedf29"
+  "hash": "7bcf7801aab0097bb6937ae4c360f5b1d03e90296a906da5a8961af87f6def48"
 }

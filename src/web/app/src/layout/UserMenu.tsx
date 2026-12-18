@@ -3,7 +3,7 @@
 // root directory of this project.
 
 import { Group, Menu, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
-import { IconChevronDown, IconKey, IconLogout } from "@tabler/icons-react";
+import { IconChevronDown, IconDevices, IconKey, IconLogout } from "@tabler/icons-react";
 import { useState } from "react";
 import { displayName } from "../auth/displayName";
 import { useCurrentUser } from "../auth/guards";
@@ -11,6 +11,7 @@ import { useSignOut } from "../auth/logout";
 import { ChangePasswordForm } from "../components/ChangePasswordForm";
 import { UserAvatar } from "../components/UserAvatar";
 import classes from "./Header.module.css";
+import { SessionsModal } from "./SessionsModal";
 
 /**
  * The signed-in user at the right of the header. The menu starts with who is
@@ -21,6 +22,7 @@ export function UserMenu() {
   const name = displayName(user);
   const signOut = useSignOut();
   const [changing, setChanging] = useState(false);
+  const [listing, setListing] = useState(false);
   const close = () => {
     setChanging(false);
   };
@@ -59,6 +61,14 @@ export function UserMenu() {
           Change password
         </Menu.Item>
         <Menu.Item
+          leftSection={<IconDevices aria-hidden size="1rem" stroke={1.75} className={classes.menuIcon} />}
+          onClick={() => {
+            setListing(true);
+          }}
+        >
+          Sessions
+        </Menu.Item>
+        <Menu.Item
           leftSection={<IconLogout aria-hidden size="1rem" stroke={1.75} className={classes.menuIcon} />}
           disabled={signOut.isPending}
           onClick={() => {
@@ -83,6 +93,12 @@ export function UserMenu() {
         />
       </Stack>
     </Modal>
+    <SessionsModal
+      opened={listing}
+      onClose={() => {
+        setListing(false);
+      }}
+    />
     </>
   );
 }

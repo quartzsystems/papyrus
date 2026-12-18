@@ -910,7 +910,46 @@ pub async fn restore(
     set_archived(&state, ip, &current, id, false).await
 }
 
-/// Reveal a stored password's value, to show or copy it. Audited.
+/// Counts a reveal or one-time code against the user's limit (60 a minute,
+/// the two together). Over it: `429`, and the first refusal of the window is
+/// audited, committed with `tx`.
+async fn count_reveal(
+    state: &AppState,
+    mut tx: db::Transaction<'static, db::Postgres>,
+    current: &CurrentSession,
+    ip: Option<std::net::IpAddr>,
+    org: OrganizationId,
+    id: Uuid,
+) -> ApiResult<db::Transaction<'static, db::Postgres>> {
+    match state.reveal_limiter.check(current.user().id) {
+        crate::rate_limit::Reveal::Allowed => Ok(tx),
+        crate::rate_limit::Reveal::Throttled {
+            report,
+            retry_after,
+        } => {
+            if report {
+                db::audit::record(
+                    &mut *tx,
+                    &audit(
+                        current,
+                        ip,
+                        "password.reveal_throttled",
+                        org,
+                        "password",
+                        id,
+                        serde_json::json!({}),
+                    ),
+                )
+                .await?;
+                tx.commit().await.map_err(ApiError::internal)?;
+            }
+            Err(ApiError::rate_limited(retry_after))
+        }
+    }
+}
+
+/// Reveal a stored password's value, to show or copy it. Audited, and at most
+/// 60 a minute with one-time codes.
 #[utoipa::path(
     post,
     path = "/passwords/{id}/reveal",
@@ -921,6 +960,8 @@ pub async fn restore(
     responses(
         (status = OK, description = "The value", body = RevealedPassword),
         (status = NOT_FOUND, description = "No such password, or it has no value",
+            body = Problem, content_type = "application/problem+json"),
+        (status = TOO_MANY_REQUESTS, description = "Over 60 reveals and codes in a minute",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -933,6 +974,7 @@ pub async fn reveal(
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = readable(&mut tx, &current, id).await?;
     current.authorize(Action::PasswordReveal, Resource::Organization(org))?;
+    let mut tx = count_reveal(&state, tx, &current, ip, org, id).await?;
     let sealed = db::passwords::sealed_password(&mut *tx, id)
         .await?
         .ok_or_else(|| ApiError::not_found("The password has no value stored."))?;
@@ -960,7 +1002,8 @@ pub async fn reveal(
     })))
 }
 
-/// The current one-time code of a stored password. Audited.
+/// The current one-time code of a stored password. Audited, and at most 60 a
+/// minute with reveals.
 #[utoipa::path(
     post,
     path = "/passwords/{id}/otp",
@@ -971,6 +1014,8 @@ pub async fn reveal(
     responses(
         (status = OK, description = "The current code", body = OneTimeCode),
         (status = NOT_FOUND, description = "No such password, or it has no TOTP secret",
+            body = Problem, content_type = "application/problem+json"),
+        (status = TOO_MANY_REQUESTS, description = "Over 60 reveals and codes in a minute",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -983,6 +1028,7 @@ pub async fn one_time_code(
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = readable(&mut tx, &current, id).await?;
     current.authorize(Action::PasswordReveal, Resource::Organization(org))?;
+    let mut tx = count_reveal(&state, tx, &current, ip, org, id).await?;
     let sealed = db::passwords::sealed_otp(&mut *tx, id)
         .await?
         .ok_or_else(|| ApiError::not_found("The password has no one-time password."))?;

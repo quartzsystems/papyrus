@@ -268,6 +268,15 @@ pub struct SecuritySettings {
     pub require_mfa: bool,
     /// Applies to passwords set from now on.
     pub password_policy: PasswordPolicyView,
+    /// A session unused for this many minutes ends (5 to 720; 30 if left
+    /// out). Sessions end after 12 hours regardless.
+    #[serde(default = "default_idle_timeout")]
+    #[schema(default = 30, minimum = 5, maximum = 720)]
+    pub idle_timeout_minutes: u16,
+}
+
+fn default_idle_timeout() -> u16 {
+    model::DEFAULT_IDLE_TIMEOUT_MINUTES
 }
 
 impl From<model::SecuritySettings> for SecuritySettings {
@@ -275,6 +284,7 @@ impl From<model::SecuritySettings> for SecuritySettings {
         Self {
             require_mfa: s.require_mfa,
             password_policy: s.password_policy.into(),
+            idle_timeout_minutes: s.idle_timeout_minutes,
         }
     }
 }
@@ -284,6 +294,7 @@ impl From<SecuritySettings> for model::SecuritySettings {
         Self {
             require_mfa: s.require_mfa,
             password_policy: s.password_policy.into(),
+            idle_timeout_minutes: s.idle_timeout_minutes,
         }
     }
 }

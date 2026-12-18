@@ -143,6 +143,90 @@ impl LoginLimiter {
     }
 }
 
+/// Password reveals and one-time codes: at most `limit` per user per window,
+/// the two together. In memory, like [`LoginLimiter`].
+#[derive(Debug)]
+pub struct RevealLimiter {
+    limit: u32,
+    window: Duration,
+    users: Mutex<HashMap<model::UserId, RevealWindow>>,
+}
+
+#[derive(Debug)]
+struct RevealWindow {
+    started: Instant,
+    count: u32,
+    /// The refusal in this window has been audited.
+    reported: bool,
+}
+
+/// What [`RevealLimiter::check`] decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reveal {
+    Allowed,
+    /// Over the limit: `report` is true for the first refusal of the window,
+    /// the one to audit. `retry_after` is in seconds.
+    Throttled {
+        report: bool,
+        retry_after: u64,
+    },
+}
+
+impl Default for RevealLimiter {
+    fn default() -> Self {
+        Self::new(60, Duration::from_secs(60))
+    }
+}
+
+impl RevealLimiter {
+    pub fn new(limit: u32, window: Duration) -> Self {
+        Self {
+            limit,
+            window,
+            users: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Counts a reveal by `user`, unless they are over the limit.
+    pub fn check(&self, user: model::UserId) -> Reveal {
+        self.check_at(Instant::now(), user)
+    }
+
+    fn check_at(&self, now: Instant, user: model::UserId) -> Reveal {
+        let window = self.window;
+        let mut users = self.users.lock().unwrap_or_else(|p| p.into_inner());
+        if users.len() >= MAX_ENTRIES {
+            users.retain(|_, w| now.saturating_duration_since(w.started) < window);
+        }
+        let w = users.entry(user).or_insert(RevealWindow {
+            started: now,
+            count: 0,
+            reported: false,
+        });
+        let elapsed = now.saturating_duration_since(w.started);
+        if elapsed >= window {
+            *w = RevealWindow {
+                started: now,
+                count: 0,
+                reported: false,
+            };
+        }
+        if w.count >= self.limit {
+            let report = !w.reported;
+            w.reported = true;
+            let retry_after = (window - now.saturating_duration_since(w.started))
+                .as_secs()
+                .max(1);
+            return Reveal::Throttled {
+                report,
+                retry_after,
+            };
+        }
+        w.count += 1;
+        Reveal::Allowed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +311,39 @@ mod tests {
         let again = l.attempt(ip(5), "a@x").unwrap();
         assert!(l.attempt(ip(5), "a@x").is_err());
         l.succeeded(again);
+    }
+
+    #[test]
+    fn reveals_are_limited_per_user_and_reported_once_a_window() {
+        let limiter = RevealLimiter::new(3, Duration::from_secs(60));
+        let (ada, grace) = (model::UserId::new(), model::UserId::new());
+        let t = Instant::now();
+        for _ in 0..3 {
+            assert_eq!(limiter.check_at(t, ada), Reveal::Allowed);
+        }
+        assert_eq!(
+            limiter.check_at(t, ada),
+            Reveal::Throttled {
+                report: true,
+                retry_after: 60
+            }
+        );
+        assert_eq!(
+            limiter.check_at(t + Duration::from_secs(30), ada),
+            Reveal::Throttled {
+                report: false,
+                retry_after: 30
+            }
+        );
+        assert_eq!(limiter.check_at(t, grace), Reveal::Allowed);
+        // A new window: allowed again, and a later refusal is reported again.
+        let later = t + Duration::from_secs(61);
+        for _ in 0..3 {
+            assert_eq!(limiter.check_at(later, ada), Reveal::Allowed);
+        }
+        assert!(matches!(
+            limiter.check_at(later, ada),
+            Reveal::Throttled { report: true, .. }
+        ));
     }
 }

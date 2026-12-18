@@ -79,6 +79,9 @@ function SecurityTab() {
   return <SecurityForm saved={settings.data} />;
 }
 
+/** As the server allows: five minutes to the 12-hour session lifetime. */
+const IDLE_RANGE = { min: 5, max: 720 } as const;
+
 function SecurityForm({ saved }: { saved: SecuritySettings }) {
   const me = useCurrentUser();
   const update = useUpdateSecuritySettings();
@@ -96,6 +99,10 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
             ? null
             : `Enter a number from ${String(MIN_LENGTH_RANGE.min)} to ${String(MIN_LENGTH_RANGE.max)}.`,
       },
+      idle_timeout_minutes: (v) =>
+        Number.isInteger(v) && v >= IDLE_RANGE.min && v <= IDLE_RANGE.max
+          ? null
+          : `Enter a number from ${String(IDLE_RANGE.min)} to ${String(IDLE_RANGE.max)}.`,
     },
     onValuesChange: () => {
       setJustSaved(false);
@@ -194,6 +201,26 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
                 New passwords: {describePolicy(values.password_policy)}
               </Text>
             )}
+          </Stack>
+        </Paper>
+
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            <Title order={2} size="h4">
+              Sessions
+            </Title>
+            <NumberInput
+              label="Idle Timeout"
+              description={`Minutes without activity after which a user is signed out, from ${String(IDLE_RANGE.min)} to ${String(IDLE_RANGE.max)}. Sessions end after 12 hours regardless.`}
+              min={IDLE_RANGE.min}
+              max={IDLE_RANGE.max}
+              allowDecimal={false}
+              allowNegative={false}
+              clampBehavior="none"
+              maw="12rem"
+              key={form.key("idle_timeout_minutes")}
+              {...form.getInputProps("idle_timeout_minutes")}
+            />
           </Stack>
         </Paper>
 

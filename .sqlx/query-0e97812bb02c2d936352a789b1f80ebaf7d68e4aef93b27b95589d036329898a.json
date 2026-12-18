@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select id, created_at, last_seen_at, host(ip) as ip, user_agent\n           from sessions\n           where user_id = $1 and expires_at > now()\n             and last_seen_at > now() - make_interval(mins => (select coalesce(\n                   (select (st.value ->> 'idle_timeout_minutes')::int from settings st\n                    where st.key = 'security'), $2)))\n           order by last_seen_at desc, created_at desc",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "ip",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "user_agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "user_agent"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "0e97812bb02c2d936352a789b1f80ebaf7d68e4aef93b27b95589d036329898a"
+}
