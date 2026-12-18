@@ -56,9 +56,9 @@ pub async fn find_active<'e>(
 ) -> Result<Option<ActiveSession>, Error> {
     let row = sqlx::query!(
         r#"select s.id, s.csrf_token, s.expires_at,
-                  u.id as user_id, u.email, u.first_name, u.last_name, u.role,
+                  u.id as user_id, u.short_id, u.email, u.first_name, u.last_name, u.role,
                   u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?"
+                  a.updated_at as "avatar_updated_at?", u.last_login_at
            from sessions s join users u on u.id = s.user_id
            left join user_avatars a on a.user_id = u.id
            where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null"#,
@@ -73,6 +73,7 @@ pub async fn find_active<'e>(
             expires_at: r.expires_at,
             user: to_user(
                 r.user_id,
+                r.short_id,
                 r.email,
                 r.first_name,
                 r.last_name,
@@ -81,6 +82,7 @@ pub async fn find_active<'e>(
                 r.updated_at,
                 r.archived_at,
                 r.avatar_updated_at,
+                r.last_login_at,
             )?,
         })
     })
@@ -93,6 +95,14 @@ pub async fn delete<'e>(ex: impl PgExecutor<'e>, id: SessionId) -> Result<(), Er
         .execute(ex)
         .await?;
     Ok(())
+}
+
+/// Ends all of a user's sessions; returns how many.
+pub async fn delete_for_user<'e>(ex: impl PgExecutor<'e>, user: UserId) -> Result<u64, Error> {
+    let r = sqlx::query!("delete from sessions where user_id = $1", user.as_uuid())
+        .execute(ex)
+        .await?;
+    Ok(r.rows_affected())
 }
 
 /// Removes expired sessions; returns how many.

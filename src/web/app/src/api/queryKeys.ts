@@ -6,4 +6,5 @@
 export const queryKeys = {
   session: ["session"],
   adminPing: ["admin", "ping"],
+  users: ["users"],
 } as const;

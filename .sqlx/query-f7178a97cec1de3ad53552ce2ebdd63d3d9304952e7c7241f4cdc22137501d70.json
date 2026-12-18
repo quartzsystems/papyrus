@@ -1,44 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.id, s.csrf_token, s.expires_at,\n                  u.id as user_id, u.email, u.first_name, u.last_name, u.role,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\"\n           from sessions s join users u on u.id = s.user_id\n           left join user_avatars a on a.user_id = u.id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null",
+  "query": "insert into users (id, email, first_name, last_name, password_hash, role)\n           values ($1, $2, $3, $4, $5, $6)\n           returning id, short_id, email, first_name, last_name, role, created_at, updated_at,\n                     archived_at, null::timestamptz as \"avatar_updated_at?\", last_login_at",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
-        "name": "csrf_token",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "csrf_token"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "expires_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "expires_at"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
-        "name": "user_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -48,7 +15,18 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -59,7 +37,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 3,
         "name": "first_name",
         "type_info": "Text",
         "origin": {
@@ -70,7 +48,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 4,
         "name": "last_name",
         "type_info": "Text",
         "origin": {
@@ -81,7 +59,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 5,
         "name": "role",
         "type_info": "Text",
         "origin": {
@@ -92,7 +70,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +81,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 7,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +92,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 8,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,20 +103,31 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 9,
         "name": "avatar_updated_at?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_login_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "user_avatars",
-            "name": "updated_at"
+            "table": "users",
+            "name": "last_login_at"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -150,11 +139,10 @@
       false,
       false,
       false,
-      false,
-      false,
       true,
+      null,
       true
     ]
   },
-  "hash": "b0f83a0e3321ffa3c2ff40d13f4ab6340ea91e07a7c2cafe7a81588cacb59b25"
+  "hash": "f7178a97cec1de3ad53552ce2ebdd63d3d9304952e7c7241f4cdc22137501d70"
 }

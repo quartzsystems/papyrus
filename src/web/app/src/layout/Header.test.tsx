@@ -15,6 +15,7 @@ vi.mock("../api/client", () => import("../test/apiMock"));
 beforeEach(() => {
   resetApi();
   respond("GET", "/api/v1/admin/ping", 204);
+  respond("GET", "/api/v1/users", 200, []);
 });
 
 async function mainNav() {
@@ -102,6 +103,89 @@ describe("header", () => {
 });
 
 describe("sign out", () => {
+  it("has the sidebar on the Admin page only, and only for administrators", async () => {
+    signIn(ADA);
+    respond("GET", "/api/v1/admin/ping", 204);
+    const { router, unmount } = renderApp("/dashboard");
+    await mainNav();
+    expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+    await router.navigate({ to: "/admin" });
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+    expect(sidebar.getByRole("heading", { level: 2, name: "Admin" })).toBeTruthy();
+    const settings = sidebar.getByRole("link", { name: "Settings" });
+    expect(settings.getAttribute("href")).toBe("/admin/settings");
+    expect(settings.getAttribute("aria-current")).toBe("page");
+    await router.navigate({ to: "/organizations" });
+    await screen.findByRole("heading", { name: "Organizations" });
+    expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+    unmount();
+
+    signIn(GRACE);
+    renderApp("/admin");
+    await screen.findByRole("heading", { name: "Not authorized" });
+    expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+  });
+
+  it("lists the Admin pages in the sidebar, and each one opens", async () => {
+    const user = userEvent.setup();
+    signIn(ADA);
+    const { router } = renderApp("/admin/settings");
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+    const pages = [
+      ["Settings", "/admin/settings"],
+      ["Users", "/admin/users"],
+      ["Roles", "/admin/roles"],
+      ["Groups", "/admin/groups"],
+      ["Activity Logs", "/admin/activity-logs"],
+      ["Import Data", "/admin/import"],
+      ["Export Data", "/admin/export"],
+    ];
+    expect(sidebar.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual(
+      pages,
+    );
+    for (const [name, path] of pages.slice(1)) {
+      await user.click(sidebar.getByRole("link", { name }));
+      expect(await screen.findByRole("heading", { level: 1, name })).toBeTruthy();
+      expect(router.state.location.pathname).toBe(path);
+      expect(sidebar.getByRole("link", { name }).getAttribute("aria-current")).toBe("page");
+      expect(document.title).toBe(`${name ?? ""} — Papyrus`);
+      const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+      expect(crumbs.getAllByRole("link").map((a) => a.textContent)).toEqual(["Admin", name]);
+    }
+  });
+
+  it("shows breadcrumbs that link to each level", async () => {
+    const user = userEvent.setup();
+    signIn(ADA);
+    const { router } = renderApp("/dashboard");
+    const bar = () => within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+    await screen.findByRole("heading", { level: 1, name: "Dashboard" });
+    expect(bar().getAllByRole("link").map((a) => a.textContent)).toEqual(["Dashboard"]);
+
+    await router.navigate({ to: "/admin" });
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    const [admin, settings] = bar().getAllByRole("link");
+    expect([admin?.textContent, admin?.getAttribute("href")]).toEqual(["Admin", "/admin"]);
+    expect([settings?.textContent, settings?.getAttribute("href")]).toEqual([
+      "Settings",
+      "/admin/settings",
+    ]);
+    expect(settings?.getAttribute("aria-current")).toBe("page");
+    expect(admin?.getAttribute("aria-current")).toBeNull();
+
+    // The Admin crumb works, and opens the section's first page.
+    await router.navigate({ to: "/organizations" });
+    await screen.findByRole("heading", { level: 1, name: "Organizations" });
+    await router.navigate({ to: "/admin/settings" });
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    await user.click(bar().getByRole("link", { name: "Admin" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/admin/settings");
+    });
+  });
+
   it("shows the profile picture, or the default one without it", async () => {
     const url = `/api/v1/users/${ADA.id}/avatar?v=1`;
     signIn({ ...ADA, avatar_url: url });
@@ -177,17 +261,17 @@ describe("pages", () => {
     expect(document.title).toBe(`${title} — Papyrus`);
   });
 
-  it("the Admin page shows that the server accepted the check", async () => {
+  it("the Admin settings page shows that the server accepted the check", async () => {
     signIn(ADA);
-    renderApp("/admin");
+    renderApp("/admin/settings");
     expect(await screen.findByText("Accepted")).toBeTruthy();
-    expect(document.title).toBe("Admin — Papyrus");
+    expect(document.title).toBe("Settings — Papyrus");
   });
 
-  it("the Admin page shows when the server refuses", async () => {
+  it("the Admin settings page shows when the server refuses", async () => {
     signIn(ADA);
     respond("GET", "/api/v1/admin/ping", 403);
-    renderApp("/admin");
+    renderApp("/admin/settings");
     expect(await screen.findByText("Refused")).toBeTruthy();
   });
 

@@ -32,3 +32,12 @@ All notable changes to Papyrus are recorded here. Add entries under
   migrates and starts the service. `PAPYRUS_DATABASE_URL=...` uses another
   database instead; `--external-database` skips the setup. Updates never touch
   PostgreSQL.
+- User management: `GET`/`POST /api/v1/users` and `PATCH`/`DELETE
+  /api/v1/users/{id}`, for administrators. Deleting a user archives it, ends
+  its sessions and frees its e-mail address; nobody can delete themselves or
+  change their own role. Users record when they last signed in
+  (`last_login_at`, backfilled from the audit log) and have a random
+  nine-digit `short_id` for short web addresses.
+- Web UI: an Admin sidebar (Settings, Users, Roles, Groups, Activity Logs,
+  Import Data, Export Data), a breadcrumb bar, a Users table with New User and
+  Edit User pages and a delete confirmation, and 2px corners throughout.

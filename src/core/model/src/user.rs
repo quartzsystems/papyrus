@@ -86,6 +86,9 @@ impl fmt::Display for Email {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
     pub id: UserId,
+    /// A random nine-digit number, unique among users, for short addresses
+    /// in the web app.
+    pub short_id: i64,
     pub email: Email,
     pub first_name: String,
     /// May be empty.
@@ -97,6 +100,8 @@ pub struct User {
     /// When the profile picture was last set; `None` without one, which means
     /// the default picture.
     pub avatar_updated_at: Option<OffsetDateTime>,
+    /// When the user last signed in; `None` if never.
+    pub last_login_at: Option<OffsetDateTime>,
 }
 
 impl User {

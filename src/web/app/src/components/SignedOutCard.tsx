@@ -13,7 +13,7 @@ export function SignedOutCard({ children }: { children: ReactNode }) {
   return (
     <Center mih="100dvh" p="md">
       <Stack gap="xs" w="100%" maw="22rem">
-        <Paper bg="dark.8" shadow="md" radius="xs" p="xl">
+        <Paper bg="dark.8" shadow="md" p="xl">
           {children}
         </Paper>
         <Text size="xs" c="dimmed" ta="center">

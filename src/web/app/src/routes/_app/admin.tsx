@@ -2,51 +2,16 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Badge, Group, Loader, Text } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { adminPingQueryOptions } from "../../auth/adminPing";
+import { Outlet, createFileRoute } from "@tanstack/react-router";
 import { RequirePermission } from "../../auth/guards";
-import { PagePlaceholder } from "../../components/PagePlaceholder";
 
+// The Admin section: its pages are below /admin, with the admin sidebar. The
+// permission check covers them all.
 export const Route = createFileRoute("/_app/admin")({
+  staticData: { sidebar: "admin", crumb: "Admin" },
   component: () => (
     <RequirePermission permission="admin.access">
-      <AdminPage />
+      <Outlet />
     </RequirePermission>
   ),
 });
-
-function AdminPage() {
-  return (
-    <PagePlaceholder title="Admin">
-      <ServerCheck />
-    </PagePlaceholder>
-  );
-}
-
-/** Asks the server whether it agrees that this user is an administrator. */
-function ServerCheck() {
-  const ping = useQuery(adminPingQueryOptions);
-  return (
-    <Group gap="xs" mt="md">
-      <Text size="sm">Server access check:</Text>
-      {ping.isPending && <Loader size="xs" aria-label="Checking" />}
-      {ping.data === true && (
-        <Badge color="green" variant="light">
-          Accepted
-        </Badge>
-      )}
-      {ping.data === false && (
-        <Badge color="red" variant="light">
-          Refused
-        </Badge>
-      )}
-      {ping.isError && (
-        <Badge color="gray" variant="light">
-          Could not check
-        </Badge>
-      )}
-    </Group>
-  );
-}

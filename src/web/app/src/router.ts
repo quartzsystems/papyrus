@@ -4,6 +4,7 @@
 
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
+import type { SidebarName } from "./layout/sidebars";
 import { routeTree } from "./routeTree.gen";
 
 /** What every route can reach through `context`. */
@@ -33,5 +34,11 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 declare module "@tanstack/react-router" {
   interface Register {
     router: ReturnType<typeof createAppRouter>;
+  }
+  interface StaticDataRouteOption {
+    /** The sidebar this route and those below it show (see layout/sidebars). */
+    sidebar?: SidebarName;
+    /** This route's label in the breadcrumb bar. */
+    crumb?: string;
   }
 }

@@ -19,7 +19,7 @@ export function UserMenu() {
   const name = displayName(user);
   const signOut = useSignOut();
   return (
-    <Menu position="bottom-end" offset={0} shadow="md" width="16rem" radius="xs">
+    <Menu position="bottom-end" offset={0} shadow="md" width="16rem">
       <Menu.Target>
         {/* The visible name is hidden on narrow screens; the label keeps it. */}
         <UnstyledButton className={classes.user} aria-label={name}>

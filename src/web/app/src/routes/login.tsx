@@ -100,6 +100,7 @@ function LoginPage() {
             )}
             <TextInput
               label="Email"
+             
               type="email"
               autoComplete="username"
               // The page exists only to sign in.
@@ -119,6 +120,7 @@ function LoginPage() {
               </Group>
               <PasswordInput
                 id={PASSWORD_ID}
+               
                 autoComplete="current-password"
                 disabled={busy}
                 ref={passwordRef}

@@ -10,11 +10,17 @@ import { UserMenu } from "./UserMenu";
 /** Height of the header bar, in pixels (Mantine converts it to rem). */
 export const HEADER_HEIGHT = 48;
 
-/** Brand, tabs, spacer, user: one line, never wrapping. */
+/**
+ * Brand, tabs, spacer, user: one line, never wrapping. From `sm` up the brand
+ * takes the sidebar's width, so the tabs start where the sidebar ends on every
+ * page, with a sidebar or without.
+ */
 export function Header() {
   return (
     <div className={classes.bar}>
-      <Brand />
+      <div className={classes.brandArea}>
+        <Brand />
+      </div>
       <HeaderTabs />
       <div className={classes.spacer} />
       <UserMenu />

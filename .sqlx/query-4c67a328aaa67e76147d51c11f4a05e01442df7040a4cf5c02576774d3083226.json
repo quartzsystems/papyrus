@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select u.id, u.email, u.first_name, u.last_name, u.role, u.password_hash,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\"\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.email = $1 and u.archived_at is null",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.password_hash,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.email = $1 and u.archived_at is null",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "first_name",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "last_name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "role",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "password_hash",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,13 +114,24 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "user_avatars",
             "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "last_login_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_login_at"
           }
         }
       }
@@ -128,9 +150,11 @@
       false,
       false,
       false,
+      false,
+      true,
       true,
       true
     ]
   },
-  "hash": "c12b478a6d8c94009c7e4c68432f222ee1bb4e9043e527c55d64a2b5c120d583"
+  "hash": "4c67a328aaa67e76147d51c11f4a05e01442df7040a4cf5c02576774d3083226"
 }

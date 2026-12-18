@@ -140,10 +140,12 @@ pub async fn login(
         },
     )
     .await?;
+    let mut user = creds.user;
+    user.last_login_at = Some(db::users::record_login(&mut *tx, user.id).await?);
     db::audit::record(
         &mut *tx,
         &db::audit::Entry {
-            actor_id: Some(creds.user.id),
+            actor_id: Some(user.id),
             organization_id: None,
             action: "auth.login",
             resource_type: "session",
@@ -158,7 +160,7 @@ pub async fn login(
     Ok((
         AppendHeaders([(header::SET_COOKIE, session::session_cookie(&token.secret)?)]),
         axum::Json(SessionInfo {
-            user: UserView::from(&creds.user),
+            user: UserView::from(&user),
             csrf_token,
             expires_at,
         }),

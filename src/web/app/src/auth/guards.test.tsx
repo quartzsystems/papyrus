@@ -71,15 +71,17 @@ describe("route guards", () => {
     signIn(GRACE);
     const { router } = renderApp("/admin");
     expect(await screen.findByRole("heading", { name: "Not authorized" })).toBeTruthy();
-    expect(router.state.location.pathname).toBe("/admin");
+    // /admin opens on its first page, which the guard covers too.
+    expect(router.state.location.pathname).toBe("/admin/settings");
     expect(document.title).toBe("Not authorized — Papyrus");
   });
 
   it("lets an admin into /admin", async () => {
     signIn(ADA);
     respond("GET", "/api/v1/admin/ping", 204);
-    renderApp("/admin");
-    expect(await screen.findByRole("heading", { name: "Admin" })).toBeTruthy();
+    const { router } = renderApp("/admin");
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/admin/settings");
     expect(screen.queryByText("Not authorized")).toBeNull();
   });
 

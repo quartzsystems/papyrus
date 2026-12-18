@@ -97,6 +97,8 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::auth::logout))
         .routes(routes!(routes::auth::me))
         .routes(routes!(routes::admin::ping))
+        .routes(routes!(routes::users::list, routes::users::create))
+        .routes(routes!(routes::users::update, routes::users::delete))
         .routes(routes!(routes::users::avatar))
         .routes(routes!(
             routes::users::set_my_avatar,

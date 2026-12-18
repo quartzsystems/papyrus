@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into users (id, email, first_name, last_name, password_hash, role)\n           values ($1, $2, $3, $4, $5, $6)\n           returning id, email, first_name, last_name, role, created_at, updated_at, archived_at",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.archived_at is null\n           order by lower(u.last_name), lower(u.first_name), u.email",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "first_name",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "last_name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "role",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -90,17 +101,32 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "avatar_updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "user_avatars",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "last_login_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_login_at"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Text"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -110,8 +136,11 @@
       false,
       false,
       false,
+      false,
+      true,
+      false,
       true
     ]
   },
-  "hash": "b38548afcdf7b744406e178a72a3d8228beb0022db6707a8c74941313bf93373"
+  "hash": "a3dbfca5b3b29dee07f330a9d463cf0f4208f84c3b32a1a07853d8dd70c87e22"
 }

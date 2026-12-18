@@ -11,21 +11,25 @@ import { respond } from "./apiMock";
 
 export const ADA: User = {
   id: "0192f0c4-0000-7000-8000-000000000001",
+  short_id: 100000001,
   email: "ada@example.com",
   first_name: "Ada",
   last_name: "Lovelace",
   role: "admin",
   avatar_url: null,
+  last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
 };
 
 export const GRACE: User = {
   id: "0192f0c4-0000-7000-8000-000000000002",
+  short_id: 100000002,
   email: "grace@example.com",
   first_name: "Grace",
   last_name: "Hopper",
   role: "member",
   avatar_url: null,
+  last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
 };
 

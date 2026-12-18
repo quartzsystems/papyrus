@@ -14,7 +14,13 @@ export interface MockResult {
   response: Response;
 }
 
-type Handler = (body: unknown) => MockResult | Promise<MockResult>;
+/** What the code under test passed: the body and the path parameters. */
+export interface MockRequest {
+  body?: unknown;
+  params?: { path?: Record<string, string> };
+}
+
+type Handler = (body: unknown, request: MockRequest) => MockResult | Promise<MockResult>;
 
 const handlers = new Map<string, Handler>();
 
@@ -39,21 +45,25 @@ export function resetApi(): void {
   handlers.clear();
   api.GET.mockClear();
   api.POST.mockClear();
+  api.PATCH.mockClear();
+  api.DELETE.mockClear();
   setCsrfToken.mockClear();
   setUnauthorizedHandler.mockClear();
 }
 
 function call(method: string) {
-  return async (path: string, init?: { body?: unknown }): Promise<MockResult> => {
+  return async (path: string, init?: MockRequest): Promise<MockResult> => {
     const handler = handlers.get(`${method} ${path}`);
     if (handler === undefined) throw new Error(`unexpected request: ${method} ${path}`);
-    return handler(init?.body);
+    return handler(init?.body, init ?? {});
   };
 }
 
 export const api = {
   GET: vi.fn(call("GET")),
   POST: vi.fn(call("POST")),
+  PATCH: vi.fn(call("PATCH")),
+  DELETE: vi.fn(call("DELETE")),
 };
 
 export const setCsrfToken = vi.fn();

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set last_login_at = now() where id = $1 returning last_login_at as \"at!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_login_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "759e5122ff55fbed4735b1a72fdc4fb6a01e0a3271d1f782644925e2f90de012"
+}

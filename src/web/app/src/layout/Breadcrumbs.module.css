@@ -1,0 +1,62 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* 32px under the header, from the sidebar's edge (or the left, without one)
+   to the right; stays in place while the page scrolls. */
+.bar {
+  position: sticky;
+  top: var(--app-shell-header-offset, 0rem);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: calc(2rem * var(--mantine-scale));
+  padding-inline: var(--mantine-spacing-md);
+  background-color: var(--mantine-color-dark-8);
+  border-bottom: calc(0.0625rem * var(--mantine-scale)) solid var(--papyrus-edge);
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.list {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.separator {
+  color: var(--mantine-color-dark-3);
+}
+
+.crumb {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.link {
+  color: var(--mantine-color-dimmed);
+  text-decoration: none;
+  border-radius: var(--mantine-radius-xs);
+
+  @mixin hover {
+    color: var(--mantine-color-text);
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+
+  &[aria-current="page"] {
+    color: var(--mantine-color-text);
+  }
+}

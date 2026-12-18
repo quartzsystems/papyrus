@@ -6,5 +6,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PagePlaceholder } from "../../components/PagePlaceholder";
 
 export const Route = createFileRoute("/_app/organizations")({
+  staticData: { crumb: "Organizations" },
   component: () => <PagePlaceholder title="Organizations" />,
 });

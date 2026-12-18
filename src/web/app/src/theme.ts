@@ -29,6 +29,8 @@ export const theme = createTheme({
   // Mantine picks the text color from the light one.
   primaryShade: 5,
   autoContrast: true,
+  // Nearly square corners everywhere: 2px.
+  defaultRadius: "xs",
   // Mantine's shadows are tuned for light backgrounds and vanish on dark ones.
   shadows: {
     xs: `0 ${rem(1)} ${rem(2)} rgba(0, 0, 0, 0.3)`,

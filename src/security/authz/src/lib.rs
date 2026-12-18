@@ -27,6 +27,14 @@ pub enum Action {
     SessionRead,
     /// End one's own session.
     SessionEnd,
+    /// List user accounts (Admin / Users).
+    UserList,
+    /// Create a user account.
+    UserCreate,
+    /// Change a user's e-mail address, name or role.
+    UserUpdate,
+    /// Delete (archive) a user account.
+    UserDelete,
     /// See a user's profile picture. Everyone signed in sees everyone's.
     UserAvatarRead,
     /// Set or remove a user's profile picture: one's own only.
@@ -63,6 +71,8 @@ pub fn authorize(actor: &Actor, action: Action, resource: Resource) -> Result<()
     let allowed = match (action, resource) {
         (AdminAccess, Resource::Instance) => is_admin,
         (SessionRead | SessionEnd, Resource::Session { owner }) => owner == actor.user_id,
+        (UserList | UserCreate, Resource::Instance) => is_admin,
+        (UserUpdate | UserDelete, Resource::User(_)) => is_admin,
         (UserAvatarRead, Resource::User(_)) => true,
         (UserAvatarUpdate, Resource::User(user)) => user == actor.user_id,
         (OrganizationList, Resource::Instance) => true,
@@ -142,6 +152,24 @@ mod tests {
             authorize(&m, Action::UserAvatarUpdate, Resource::Instance),
             Err(Denied)
         );
+    }
+
+    #[test]
+    fn only_admins_manage_users() {
+        let admin = actor(Role::Admin);
+        let m = actor(Role::Member);
+        for action in [Action::UserList, Action::UserCreate] {
+            assert!(authorize(&admin, action, Resource::Instance).is_ok());
+            assert_eq!(authorize(&m, action, Resource::Instance), Err(Denied));
+        }
+        for action in [Action::UserUpdate, Action::UserDelete] {
+            assert!(authorize(&admin, action, Resource::User(m.user_id)).is_ok());
+            // Not even their own account: members have no user management.
+            assert_eq!(
+                authorize(&m, action, Resource::User(m.user_id)),
+                Err(Denied)
+            );
+        }
     }
 
     #[test]
