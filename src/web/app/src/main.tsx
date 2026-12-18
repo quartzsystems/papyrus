@@ -7,6 +7,7 @@ import "@mantine/core/styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { installUnauthorizedHandler } from "./auth/unauthorized";
 import { createAppRouter, createQueryClient } from "./router";
 
 const root = document.getElementById("root");
@@ -16,6 +17,7 @@ if (root === null) {
 
 const queryClient = createQueryClient();
 const router = createAppRouter(queryClient);
+installUnauthorizedHandler(queryClient, router);
 
 createRoot(root).render(
   <StrictMode>

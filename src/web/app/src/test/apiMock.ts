@@ -1,0 +1,60 @@
+// Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+// licensed under the terms of the MIT license which can be found in the
+// root directory of this project.
+
+// Stands in for api/client.ts in tests:
+//   vi.mock("../api/client", () => import("../test/apiMock"));
+// Responses are set per path with `respond`.
+
+import { vi } from "vitest";
+
+export interface MockResult {
+  data?: unknown;
+  error?: unknown;
+  response: Response;
+}
+
+type Handler = (body: unknown) => MockResult | Promise<MockResult>;
+
+const handlers = new Map<string, Handler>();
+
+/** Answers `METHOD path` with `status` and `data` (or a problem body for errors). */
+export function respond(method: string, path: string, status: number, data?: unknown): void {
+  handlers.set(`${method} ${path}`, () => result(status, data));
+}
+
+/** Answers `METHOD path` with whatever `handler` returns. */
+export function respondWith(method: string, path: string, handler: Handler): void {
+  handlers.set(`${method} ${path}`, handler);
+}
+
+export function result(status: number, data?: unknown): MockResult {
+  const response = new Response(null, { status });
+  return status >= 200 && status < 300
+    ? { data, response }
+    : { error: data ?? { code: "error", status }, response };
+}
+
+export function resetApi(): void {
+  handlers.clear();
+  api.GET.mockClear();
+  api.POST.mockClear();
+  setCsrfToken.mockClear();
+  setUnauthorizedHandler.mockClear();
+}
+
+function call(method: string) {
+  return async (path: string, init?: { body?: unknown }): Promise<MockResult> => {
+    const handler = handlers.get(`${method} ${path}`);
+    if (handler === undefined) throw new Error(`unexpected request: ${method} ${path}`);
+    return handler(init?.body);
+  };
+}
+
+export const api = {
+  GET: vi.fn(call("GET")),
+  POST: vi.fn(call("POST")),
+};
+
+export const setCsrfToken = vi.fn();
+export const setUnauthorizedHandler = vi.fn();

@@ -3,7 +3,8 @@
 // root directory of this project.
 
 // Typed API client. Request and response types come from schema.d.ts, which is
-// generated from the server's OpenAPI document (`just gen-api`).
+// generated from the server's OpenAPI document (`just gen-api`). Every request
+// goes through `api`; components reach it only through TanStack Query.
 
 import createClient, { type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema";
@@ -19,6 +20,7 @@ export function setCsrfToken(token: string | null): void {
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** Sends the CSRF token on every mutating request: the one place it is attached. */
 const csrf: Middleware = {
   onRequest({ request }) {
     if (csrfToken !== null && !SAFE_METHODS.has(request.method)) {
@@ -28,5 +30,22 @@ const csrf: Middleware = {
   },
 };
 
+type UnauthorizedHandler = (request: Request) => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/** Called for every 401 response; see auth/unauthorized.ts. */
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
+const unauthorized: Middleware = {
+  onResponse({ request, response }) {
+    if (response.status === 401 && unauthorizedHandler !== null) {
+      unauthorizedHandler(request);
+    }
+    return undefined;
+  },
+};
+
 export const api = createClient<paths>({ credentials: "same-origin" });
-api.use(csrf);
+api.use(csrf, unauthorized);

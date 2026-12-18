@@ -3,17 +3,22 @@
 // root directory of this project.
 
 import { MantineProvider } from "@mantine/core";
-import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery, type QueryClient } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
+import { sessionQueryOptions } from "./auth/session";
+import { CenteredLoader } from "./components/CenteredLoader";
+import { ServerUnavailable } from "./components/ServerUnavailable";
 import type { createAppRouter } from "./router";
 import { COLOR_SCHEME, theme } from "./theme";
 
+type AppRouter = ReturnType<typeof createAppRouter>;
+
 interface AppProps {
   queryClient: QueryClient;
-  router: ReturnType<typeof createAppRouter>;
+  router: AppRouter;
 }
 
-/** Providers and the router. */
+/** Providers, then the router once the session is known. */
 export function App({ queryClient, router }: AppProps) {
   return (
     <MantineProvider
@@ -22,8 +27,27 @@ export function App({ queryClient, router }: AppProps) {
       forceColorScheme={COLOR_SCHEME}
     >
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <SessionGate router={router} />
       </QueryClientProvider>
     </MantineProvider>
   );
+}
+
+/**
+ * Asks the server who is signed in before showing anything, so neither the
+ * login page nor the frame flashes while that is unknown.
+ */
+function SessionGate({ router }: { router: AppRouter }) {
+  const session = useQuery(sessionQueryOptions);
+  if (session.isPending) return <CenteredLoader />;
+  if (session.isError) {
+    return (
+      <ServerUnavailable
+        onRetry={() => {
+          void session.refetch();
+        }}
+      />
+    );
+  }
+  return <RouterProvider router={router} />;
 }
