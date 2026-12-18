@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        with objects as (\n            -- Tables first: dropping them takes their indexes, triggers,\n            -- sequences they own and row types with them.\n            select 1 as ord, format('drop table if exists %I.%I cascade', n.nspname, c.relname) as stmt\n            from pg_class c join pg_namespace n on n.oid = c.relnamespace\n            where n.nspname = 'public' and c.relkind in ('r', 'p', 'f')\n              and not exists (select 1 from pg_depend d\n                              where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')\n            union all\n            select 2, format('drop %s if exists %I.%I cascade',\n                             case c.relkind when 'v' then 'view'\n                                            when 'm' then 'materialized view'\n                                            else 'sequence' end,\n                             n.nspname, c.relname)\n            from pg_class c join pg_namespace n on n.oid = c.relnamespace\n            where n.nspname = 'public' and c.relkind in ('v', 'm', 'S')\n              and not exists (select 1 from pg_depend d\n                              where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')\n            union all\n            select 3, format('drop routine if exists %I.%I(%s) cascade',\n                             n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))\n            from pg_proc p join pg_namespace n on n.oid = p.pronamespace\n            where n.nspname = 'public'\n              and not exists (select 1 from pg_depend d\n                              where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')\n            union all\n            -- Free-standing types: enums, domains, ranges and composite types\n            -- made with CREATE TYPE (not the row types of tables).\n            select 4, format('drop %s if exists %I.%I cascade',\n                             case t.typtype when 'd' then 'domain' else 'type' end,\n                             n.nspname, t.typname)\n            from pg_type t join pg_namespace n on n.oid = t.typnamespace\n            left join pg_class c on c.oid = t.typrelid\n            where n.nspname = 'public'\n              and (t.typtype in ('e', 'd', 'r') or (t.typtype = 'c' and c.relkind = 'c'))\n              and not exists (select 1 from pg_depend d\n                              where d.classid = 'pg_type'::regclass and d.objid = t.oid and d.deptype = 'e')\n        )\n        select stmt as \"stmt!\" from objects order by ord, stmt\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stmt!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a686583a309ffdc7d8f9d801de34d935bb6c355bc1aaa87cd9f4eea8d8d5d53f"
+}

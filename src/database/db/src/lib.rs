@@ -11,6 +11,7 @@
 
 pub mod audit;
 mod error;
+pub mod maintenance;
 pub mod migrate;
 pub mod organizations;
 pub mod sessions;
@@ -20,7 +21,7 @@ use std::time::Duration;
 
 pub use error::Error;
 pub use migrate::{MIGRATOR, SchemaStatus};
-pub use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+pub use sqlx::{PgConnection, PgPool, Postgres, Transaction, postgres::PgConnectOptions};
 
 /// Opens a connection pool. Does not migrate.
 pub async fn connect(database_url: &str) -> Result<PgPool, Error> {

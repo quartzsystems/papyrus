@@ -6,12 +6,13 @@
 
 mod admin;
 mod config;
+mod db_cmd;
 mod keys;
 mod serve;
 mod telemetry;
 mod ui;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, process::ExitCode};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -46,13 +47,18 @@ enum Command {
         #[command(subcommand)]
         command: admin::AdminCommand,
     },
+    /// Database maintenance for uninstalling (drop, wipe)
+    Db {
+        #[command(subcommand)]
+        command: db_cmd::DbCommand,
+    },
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     if let Command::Openapi = cli.command {
         println!("{}", api::openapi().to_pretty_json()?);
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     let config = Config::load(cli.config.as_deref())?;
     telemetry::init(config.log_format);
@@ -62,10 +68,13 @@ fn main() -> Result<()> {
         .build()?;
     runtime.block_on(async {
         match cli.command {
-            Command::Serve => serve::run(config).await,
-            Command::Migrate => migrate(&config).await,
-            Command::Admin { command } => admin::run(&config, command).await,
-            Command::Openapi => Ok(()),
+            Command::Serve => serve::run(config).await.map(|()| ExitCode::SUCCESS),
+            Command::Migrate => migrate(&config).await.map(|()| ExitCode::SUCCESS),
+            Command::Admin { command } => admin::run(&config, command)
+                .await
+                .map(|()| ExitCode::SUCCESS),
+            Command::Db { command } => Ok(db_cmd::run(&config, command).await),
+            Command::Openapi => Ok(ExitCode::SUCCESS),
         }
     })
 }
