@@ -5,6 +5,8 @@
 /.dev/
 node_modules/
 /src/web/app/dist/
+/src/web/app/.tanstack/
+*.tsbuildinfo
 *.swp
 .DS_Store
 .env
