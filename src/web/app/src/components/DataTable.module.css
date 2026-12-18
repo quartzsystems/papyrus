@@ -89,6 +89,7 @@
   background-image: linear-gradient(var(--papyrus-row-bg, transparent), var(--papyrus-row-bg, transparent));
 }
 
-tr:hover > .sticky {
+/* Only body rows highlight on hover, as Mantine's own rule does. */
+tbody tr:hover > .sticky {
   --papyrus-row-bg: var(--table-hover-color);
 }
