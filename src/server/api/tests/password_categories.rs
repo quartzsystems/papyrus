@@ -63,14 +63,24 @@ async fn administrators_keep_the_list_and_every_organization_is_offered_it(pool:
     let admin = app.login("admin@example.com", PW).await;
     let manager = app.login("manager@example.com", PW).await;
 
-    // A few to start with.
+    // None to start with.
     let list = app
         .send(Method::GET, "/api/v1/password-categories", None, &admin)
         .await
         .json();
-    let network = find(&list, "Network").unwrap();
-    assert_eq!(network["password_count"], 0);
-    let network_id = network["id"].as_str().unwrap().to_owned();
+    assert_eq!(list, json!([]));
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/password-categories",
+            Some(json!({ "name": " Network " })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    assert_eq!(res.json()["name"], "Network");
+    assert_eq!(res.json()["password_count"], 0);
+    let network_id = res.json()["id"].as_str().unwrap().to_owned();
 
     // Only administrators see or change it.
     let res = app
@@ -168,9 +178,12 @@ async fn administrators_keep_the_list_and_every_organization_is_offered_it(pool:
         db::audit::for_resource(&app.pool, "password_category", network_id.parse().unwrap())
             .await
             .unwrap();
-    assert_eq!(audit[0].action, "password_category.rename");
-    assert_eq!(audit[0].detail["name"]["from"], "Network");
-    assert_eq!(audit[0].detail["passwords_renamed"], 2);
+    let rename = audit
+        .iter()
+        .find(|e| e.action == "password_category.rename")
+        .unwrap();
+    assert_eq!(rename.detail["name"]["from"], "Network");
+    assert_eq!(rename.detail["passwords_renamed"], 2);
 
     // Archived: no longer offered, and the passwords keep it.
     let path = format!("/api/v1/password-categories/{network_id}/archive");

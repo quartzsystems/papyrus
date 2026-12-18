@@ -210,5 +210,5 @@ All notable changes to Papyrus are recorded here. Add entries under
   and archive them (`/api/v1/password-categories`), and the password form
   suggests them in every organization before the organization's own. A
   category stays free text. Renaming one renames it on every password that has
-  it, in every organization. Migration 0022 starts the list with Application,
-  Cloud, Email, Network, Server and Workstation.
+  it, in every organization. The list starts empty (migration 0023 removes the
+  defaults 0022 added).
