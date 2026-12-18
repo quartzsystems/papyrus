@@ -17,4 +17,8 @@ export const queryKeys = {
   organizationDetails: ["organizations", "detail"],
   organizationTypes: ["organization-types"],
   organizationStatuses: ["organization-statuses"],
+  /** An organization's passwords and folders, by organization short id; also the prefix of the next. */
+  passwords: ["passwords"],
+  passwordLists: ["passwords", "list"],
+  passwordDetails: ["passwords", "detail"],
 } as const;

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into organization_keys (organization_id, wrapped_key) values ($1, $2)\n                 on conflict (organization_id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8365ba7d5f8f83f81d104fcc5395d5f38d4e3cc5218f3a401863e2e038c3d9a"
+}

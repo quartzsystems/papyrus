@@ -113,3 +113,14 @@ All notable changes to Papyrus are recorded here. Add entries under
   MFA requirement and the password policy. A user's edit page shows whether
   they use MFA and can reset it; the Users list shows it in the MFA column.
   The user form checks the first password against the policy.
+- Organization passwords: folders, a username, URL, category and notes, and a
+  value and TOTP secret sealed with the organization's own data key. The
+  Passwords page lists folders and passwords with search, Include Archived and
+  a count; copy the username, password or one-time code, or open the URL, from
+  each row. Each password has a page at its nine-digit id with its strength,
+  the value and code on request, notes and when the value last changed, and
+  new and edit pages with a generator and a strength meter. Revealing a value
+  or a code is audited. Migration 0016.
+- Administrators can require two-factor authentication of one user, in the
+  user form, without requiring it of everyone (migration 0015).
+- The breadcrumb bar has its own shade, between the page's and the header's.

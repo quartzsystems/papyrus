@@ -44,5 +44,10 @@ declare module "@tanstack/react-router" {
      * that depends on data, such as the organization's name.
      */
     crumb?: string | ComponentType;
+    /**
+     * Below an organization: `false` leaves out the organization's name and
+     * logo above the page, for pages with their own heading, such as Passwords.
+     */
+    organizationHeader?: false;
   }
 }

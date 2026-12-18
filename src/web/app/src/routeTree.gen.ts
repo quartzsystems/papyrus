@@ -46,11 +46,16 @@ import { Route as AppOrganizationsShortIdContactsRouteImport } from './routes/_a
 import { Route as AppOrganizationsShortIdDocumentsRouteImport } from './routes/_app/organizations/$shortId/documents'
 import { Route as AppOrganizationsShortIdEditRouteImport } from './routes/_app/organizations/$shortId/edit'
 import { Route as AppOrganizationsShortIdLocationsRouteImport } from './routes/_app/organizations/$shortId/locations'
-import { Route as AppOrganizationsShortIdPasswordsRouteImport } from './routes/_app/organizations/$shortId/passwords'
+import { Route as AppOrganizationsShortIdPasswordsRouteRouteImport } from './routes/_app/organizations/$shortId/passwords/route'
 import { Route as AppOrganizationsShortIdVendorsRouteImport } from './routes/_app/organizations/$shortId/vendors'
 import { Route as AppAdminGroupsShortIdEditRouteImport } from './routes/_app/admin/groups/$shortId.edit'
 import { Route as AppAdminRolesShortIdEditRouteImport } from './routes/_app/admin/roles/$shortId.edit'
 import { Route as AppAdminUsersShortIdEditRouteImport } from './routes/_app/admin/users/$shortId.edit'
+import { Route as AppOrganizationsShortIdPasswordsIndexRouteImport } from './routes/_app/organizations/$shortId/passwords/index'
+import { Route as AppOrganizationsShortIdPasswordsPasswordIdRouteRouteImport } from './routes/_app/organizations/$shortId/passwords/$passwordId/route'
+import { Route as AppOrganizationsShortIdPasswordsNewRouteImport } from './routes/_app/organizations/$shortId/passwords/new'
+import { Route as AppOrganizationsShortIdPasswordsPasswordIdIndexRouteImport } from './routes/_app/organizations/$shortId/passwords/$passwordId/index'
+import { Route as AppOrganizationsShortIdPasswordsPasswordIdEditRouteImport } from './routes/_app/organizations/$shortId/passwords/$passwordId/edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -225,8 +230,8 @@ const AppOrganizationsShortIdLocationsRoute =
     path: '/locations',
     getParentRoute: () => AppOrganizationsShortIdRouteRoute,
   } as any)
-const AppOrganizationsShortIdPasswordsRoute =
-  AppOrganizationsShortIdPasswordsRouteImport.update({
+const AppOrganizationsShortIdPasswordsRouteRoute =
+  AppOrganizationsShortIdPasswordsRouteRouteImport.update({
     id: '/passwords',
     path: '/passwords',
     getParentRoute: () => AppOrganizationsShortIdRouteRoute,
@@ -255,6 +260,36 @@ const AppAdminUsersShortIdEditRoute =
     path: '/$shortId/edit',
     getParentRoute: () => AppAdminUsersRouteRoute,
   } as any)
+const AppOrganizationsShortIdPasswordsIndexRoute =
+  AppOrganizationsShortIdPasswordsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppOrganizationsShortIdPasswordsRouteRoute,
+  } as any)
+const AppOrganizationsShortIdPasswordsPasswordIdRouteRoute =
+  AppOrganizationsShortIdPasswordsPasswordIdRouteRouteImport.update({
+    id: '/$passwordId',
+    path: '/$passwordId',
+    getParentRoute: () => AppOrganizationsShortIdPasswordsRouteRoute,
+  } as any)
+const AppOrganizationsShortIdPasswordsNewRoute =
+  AppOrganizationsShortIdPasswordsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => AppOrganizationsShortIdPasswordsRouteRoute,
+  } as any)
+const AppOrganizationsShortIdPasswordsPasswordIdIndexRoute =
+  AppOrganizationsShortIdPasswordsPasswordIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppOrganizationsShortIdPasswordsPasswordIdRouteRoute,
+  } as any)
+const AppOrganizationsShortIdPasswordsPasswordIdEditRoute =
+  AppOrganizationsShortIdPasswordsPasswordIdEditRouteImport.update({
+    id: '/edit',
+    path: '/edit',
+    getParentRoute: () => AppOrganizationsShortIdPasswordsPasswordIdRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -277,6 +312,7 @@ export interface FileRoutesByFullPath {
   '/organizations/new': typeof AppOrganizationsNewRoute
   '/admin/': typeof AppAdminIndexRoute
   '/organizations/': typeof AppOrganizationsIndexRoute
+  '/organizations/$shortId/passwords': typeof AppOrganizationsShortIdPasswordsRouteRouteWithChildren
   '/admin/groups/new': typeof AppAdminGroupsNewRoute
   '/admin/roles/new': typeof AppAdminRolesNewRoute
   '/admin/users/new': typeof AppAdminUsersNewRoute
@@ -285,15 +321,19 @@ export interface FileRoutesByFullPath {
   '/organizations/$shortId/documents': typeof AppOrganizationsShortIdDocumentsRoute
   '/organizations/$shortId/edit': typeof AppOrganizationsShortIdEditRoute
   '/organizations/$shortId/locations': typeof AppOrganizationsShortIdLocationsRoute
-  '/organizations/$shortId/passwords': typeof AppOrganizationsShortIdPasswordsRoute
   '/organizations/$shortId/vendors': typeof AppOrganizationsShortIdVendorsRoute
   '/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/admin/roles/': typeof AppAdminRolesIndexRoute
   '/admin/users/': typeof AppAdminUsersIndexRoute
   '/organizations/$shortId/': typeof AppOrganizationsShortIdIndexRoute
+  '/organizations/$shortId/passwords/$passwordId': typeof AppOrganizationsShortIdPasswordsPasswordIdRouteRouteWithChildren
   '/admin/groups/$shortId/edit': typeof AppAdminGroupsShortIdEditRoute
   '/admin/roles/$shortId/edit': typeof AppAdminRolesShortIdEditRoute
   '/admin/users/$shortId/edit': typeof AppAdminUsersShortIdEditRoute
+  '/organizations/$shortId/passwords/new': typeof AppOrganizationsShortIdPasswordsNewRoute
+  '/organizations/$shortId/passwords/': typeof AppOrganizationsShortIdPasswordsIndexRoute
+  '/organizations/$shortId/passwords/$passwordId/edit': typeof AppOrganizationsShortIdPasswordsPasswordIdEditRoute
+  '/organizations/$shortId/passwords/$passwordId/': typeof AppOrganizationsShortIdPasswordsPasswordIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -318,7 +358,6 @@ export interface FileRoutesByTo {
   '/organizations/$shortId/documents': typeof AppOrganizationsShortIdDocumentsRoute
   '/organizations/$shortId/edit': typeof AppOrganizationsShortIdEditRoute
   '/organizations/$shortId/locations': typeof AppOrganizationsShortIdLocationsRoute
-  '/organizations/$shortId/passwords': typeof AppOrganizationsShortIdPasswordsRoute
   '/organizations/$shortId/vendors': typeof AppOrganizationsShortIdVendorsRoute
   '/admin/groups': typeof AppAdminGroupsIndexRoute
   '/admin/roles': typeof AppAdminRolesIndexRoute
@@ -327,6 +366,10 @@ export interface FileRoutesByTo {
   '/admin/groups/$shortId/edit': typeof AppAdminGroupsShortIdEditRoute
   '/admin/roles/$shortId/edit': typeof AppAdminRolesShortIdEditRoute
   '/admin/users/$shortId/edit': typeof AppAdminUsersShortIdEditRoute
+  '/organizations/$shortId/passwords/new': typeof AppOrganizationsShortIdPasswordsNewRoute
+  '/organizations/$shortId/passwords': typeof AppOrganizationsShortIdPasswordsIndexRoute
+  '/organizations/$shortId/passwords/$passwordId/edit': typeof AppOrganizationsShortIdPasswordsPasswordIdEditRoute
+  '/organizations/$shortId/passwords/$passwordId': typeof AppOrganizationsShortIdPasswordsPasswordIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -351,6 +394,7 @@ export interface FileRoutesById {
   '/_app/organizations/new': typeof AppOrganizationsNewRoute
   '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/organizations/': typeof AppOrganizationsIndexRoute
+  '/_app/organizations/$shortId/passwords': typeof AppOrganizationsShortIdPasswordsRouteRouteWithChildren
   '/_app/admin/groups/new': typeof AppAdminGroupsNewRoute
   '/_app/admin/roles/new': typeof AppAdminRolesNewRoute
   '/_app/admin/users/new': typeof AppAdminUsersNewRoute
@@ -359,15 +403,19 @@ export interface FileRoutesById {
   '/_app/organizations/$shortId/documents': typeof AppOrganizationsShortIdDocumentsRoute
   '/_app/organizations/$shortId/edit': typeof AppOrganizationsShortIdEditRoute
   '/_app/organizations/$shortId/locations': typeof AppOrganizationsShortIdLocationsRoute
-  '/_app/organizations/$shortId/passwords': typeof AppOrganizationsShortIdPasswordsRoute
   '/_app/organizations/$shortId/vendors': typeof AppOrganizationsShortIdVendorsRoute
   '/_app/admin/groups/': typeof AppAdminGroupsIndexRoute
   '/_app/admin/roles/': typeof AppAdminRolesIndexRoute
   '/_app/admin/users/': typeof AppAdminUsersIndexRoute
   '/_app/organizations/$shortId/': typeof AppOrganizationsShortIdIndexRoute
+  '/_app/organizations/$shortId/passwords/$passwordId': typeof AppOrganizationsShortIdPasswordsPasswordIdRouteRouteWithChildren
   '/_app/admin/groups/$shortId/edit': typeof AppAdminGroupsShortIdEditRoute
   '/_app/admin/roles/$shortId/edit': typeof AppAdminRolesShortIdEditRoute
   '/_app/admin/users/$shortId/edit': typeof AppAdminUsersShortIdEditRoute
+  '/_app/organizations/$shortId/passwords/new': typeof AppOrganizationsShortIdPasswordsNewRoute
+  '/_app/organizations/$shortId/passwords/': typeof AppOrganizationsShortIdPasswordsIndexRoute
+  '/_app/organizations/$shortId/passwords/$passwordId/edit': typeof AppOrganizationsShortIdPasswordsPasswordIdEditRoute
+  '/_app/organizations/$shortId/passwords/$passwordId/': typeof AppOrganizationsShortIdPasswordsPasswordIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -392,6 +440,7 @@ export interface FileRouteTypes {
     | '/organizations/new'
     | '/admin/'
     | '/organizations/'
+    | '/organizations/$shortId/passwords'
     | '/admin/groups/new'
     | '/admin/roles/new'
     | '/admin/users/new'
@@ -400,15 +449,19 @@ export interface FileRouteTypes {
     | '/organizations/$shortId/documents'
     | '/organizations/$shortId/edit'
     | '/organizations/$shortId/locations'
-    | '/organizations/$shortId/passwords'
     | '/organizations/$shortId/vendors'
     | '/admin/groups/'
     | '/admin/roles/'
     | '/admin/users/'
     | '/organizations/$shortId/'
+    | '/organizations/$shortId/passwords/$passwordId'
     | '/admin/groups/$shortId/edit'
     | '/admin/roles/$shortId/edit'
     | '/admin/users/$shortId/edit'
+    | '/organizations/$shortId/passwords/new'
+    | '/organizations/$shortId/passwords/'
+    | '/organizations/$shortId/passwords/$passwordId/edit'
+    | '/organizations/$shortId/passwords/$passwordId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -433,7 +486,6 @@ export interface FileRouteTypes {
     | '/organizations/$shortId/documents'
     | '/organizations/$shortId/edit'
     | '/organizations/$shortId/locations'
-    | '/organizations/$shortId/passwords'
     | '/organizations/$shortId/vendors'
     | '/admin/groups'
     | '/admin/roles'
@@ -442,6 +494,10 @@ export interface FileRouteTypes {
     | '/admin/groups/$shortId/edit'
     | '/admin/roles/$shortId/edit'
     | '/admin/users/$shortId/edit'
+    | '/organizations/$shortId/passwords/new'
+    | '/organizations/$shortId/passwords'
+    | '/organizations/$shortId/passwords/$passwordId/edit'
+    | '/organizations/$shortId/passwords/$passwordId'
   id:
     | '__root__'
     | '/'
@@ -465,6 +521,7 @@ export interface FileRouteTypes {
     | '/_app/organizations/new'
     | '/_app/admin/'
     | '/_app/organizations/'
+    | '/_app/organizations/$shortId/passwords'
     | '/_app/admin/groups/new'
     | '/_app/admin/roles/new'
     | '/_app/admin/users/new'
@@ -473,15 +530,19 @@ export interface FileRouteTypes {
     | '/_app/organizations/$shortId/documents'
     | '/_app/organizations/$shortId/edit'
     | '/_app/organizations/$shortId/locations'
-    | '/_app/organizations/$shortId/passwords'
     | '/_app/organizations/$shortId/vendors'
     | '/_app/admin/groups/'
     | '/_app/admin/roles/'
     | '/_app/admin/users/'
     | '/_app/organizations/$shortId/'
+    | '/_app/organizations/$shortId/passwords/$passwordId'
     | '/_app/admin/groups/$shortId/edit'
     | '/_app/admin/roles/$shortId/edit'
     | '/_app/admin/users/$shortId/edit'
+    | '/_app/organizations/$shortId/passwords/new'
+    | '/_app/organizations/$shortId/passwords/'
+    | '/_app/organizations/$shortId/passwords/$passwordId/edit'
+    | '/_app/organizations/$shortId/passwords/$passwordId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -728,7 +789,7 @@ declare module '@tanstack/react-router' {
       id: '/_app/organizations/$shortId/passwords'
       path: '/passwords'
       fullPath: '/organizations/$shortId/passwords'
-      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsRouteImport
+      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsRouteRouteImport
       parentRoute: typeof AppOrganizationsShortIdRouteRoute
     }
     '/_app/organizations/$shortId/vendors': {
@@ -759,22 +820,98 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminUsersShortIdEditRouteImport
       parentRoute: typeof AppAdminUsersRouteRoute
     }
+    '/_app/organizations/$shortId/passwords/': {
+      id: '/_app/organizations/$shortId/passwords/'
+      path: '/'
+      fullPath: '/organizations/$shortId/passwords/'
+      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsIndexRouteImport
+      parentRoute: typeof AppOrganizationsShortIdPasswordsRouteRoute
+    }
+    '/_app/organizations/$shortId/passwords/$passwordId': {
+      id: '/_app/organizations/$shortId/passwords/$passwordId'
+      path: '/$passwordId'
+      fullPath: '/organizations/$shortId/passwords/$passwordId'
+      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdRouteRouteImport
+      parentRoute: typeof AppOrganizationsShortIdPasswordsRouteRoute
+    }
+    '/_app/organizations/$shortId/passwords/new': {
+      id: '/_app/organizations/$shortId/passwords/new'
+      path: '/new'
+      fullPath: '/organizations/$shortId/passwords/new'
+      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsNewRouteImport
+      parentRoute: typeof AppOrganizationsShortIdPasswordsRouteRoute
+    }
+    '/_app/organizations/$shortId/passwords/$passwordId/': {
+      id: '/_app/organizations/$shortId/passwords/$passwordId/'
+      path: '/'
+      fullPath: '/organizations/$shortId/passwords/$passwordId/'
+      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdIndexRouteImport
+      parentRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdRouteRoute
+    }
+    '/_app/organizations/$shortId/passwords/$passwordId/edit': {
+      id: '/_app/organizations/$shortId/passwords/$passwordId/edit'
+      path: '/edit'
+      fullPath: '/organizations/$shortId/passwords/$passwordId/edit'
+      preLoaderRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdEditRouteImport
+      parentRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdRouteRoute
+    }
   }
 }
 
+interface AppOrganizationsShortIdPasswordsPasswordIdRouteRouteChildren {
+  AppOrganizationsShortIdPasswordsPasswordIdEditRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdEditRoute
+  AppOrganizationsShortIdPasswordsPasswordIdIndexRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdIndexRoute
+}
+
+const AppOrganizationsShortIdPasswordsPasswordIdRouteRouteChildren: AppOrganizationsShortIdPasswordsPasswordIdRouteRouteChildren =
+  {
+    AppOrganizationsShortIdPasswordsPasswordIdEditRoute:
+      AppOrganizationsShortIdPasswordsPasswordIdEditRoute,
+    AppOrganizationsShortIdPasswordsPasswordIdIndexRoute:
+      AppOrganizationsShortIdPasswordsPasswordIdIndexRoute,
+  }
+
+const AppOrganizationsShortIdPasswordsPasswordIdRouteRouteWithChildren =
+  AppOrganizationsShortIdPasswordsPasswordIdRouteRoute._addFileChildren(
+    AppOrganizationsShortIdPasswordsPasswordIdRouteRouteChildren,
+  )
+
+interface AppOrganizationsShortIdPasswordsRouteRouteChildren {
+  AppOrganizationsShortIdPasswordsPasswordIdRouteRoute: typeof AppOrganizationsShortIdPasswordsPasswordIdRouteRouteWithChildren
+  AppOrganizationsShortIdPasswordsNewRoute: typeof AppOrganizationsShortIdPasswordsNewRoute
+  AppOrganizationsShortIdPasswordsIndexRoute: typeof AppOrganizationsShortIdPasswordsIndexRoute
+}
+
+const AppOrganizationsShortIdPasswordsRouteRouteChildren: AppOrganizationsShortIdPasswordsRouteRouteChildren =
+  {
+    AppOrganizationsShortIdPasswordsPasswordIdRouteRoute:
+      AppOrganizationsShortIdPasswordsPasswordIdRouteRouteWithChildren,
+    AppOrganizationsShortIdPasswordsNewRoute:
+      AppOrganizationsShortIdPasswordsNewRoute,
+    AppOrganizationsShortIdPasswordsIndexRoute:
+      AppOrganizationsShortIdPasswordsIndexRoute,
+  }
+
+const AppOrganizationsShortIdPasswordsRouteRouteWithChildren =
+  AppOrganizationsShortIdPasswordsRouteRoute._addFileChildren(
+    AppOrganizationsShortIdPasswordsRouteRouteChildren,
+  )
+
 interface AppOrganizationsShortIdRouteRouteChildren {
+  AppOrganizationsShortIdPasswordsRouteRoute: typeof AppOrganizationsShortIdPasswordsRouteRouteWithChildren
   AppOrganizationsShortIdConfigurationsRoute: typeof AppOrganizationsShortIdConfigurationsRoute
   AppOrganizationsShortIdContactsRoute: typeof AppOrganizationsShortIdContactsRoute
   AppOrganizationsShortIdDocumentsRoute: typeof AppOrganizationsShortIdDocumentsRoute
   AppOrganizationsShortIdEditRoute: typeof AppOrganizationsShortIdEditRoute
   AppOrganizationsShortIdLocationsRoute: typeof AppOrganizationsShortIdLocationsRoute
-  AppOrganizationsShortIdPasswordsRoute: typeof AppOrganizationsShortIdPasswordsRoute
   AppOrganizationsShortIdVendorsRoute: typeof AppOrganizationsShortIdVendorsRoute
   AppOrganizationsShortIdIndexRoute: typeof AppOrganizationsShortIdIndexRoute
 }
 
 const AppOrganizationsShortIdRouteRouteChildren: AppOrganizationsShortIdRouteRouteChildren =
   {
+    AppOrganizationsShortIdPasswordsRouteRoute:
+      AppOrganizationsShortIdPasswordsRouteRouteWithChildren,
     AppOrganizationsShortIdConfigurationsRoute:
       AppOrganizationsShortIdConfigurationsRoute,
     AppOrganizationsShortIdContactsRoute: AppOrganizationsShortIdContactsRoute,
@@ -783,8 +920,6 @@ const AppOrganizationsShortIdRouteRouteChildren: AppOrganizationsShortIdRouteRou
     AppOrganizationsShortIdEditRoute: AppOrganizationsShortIdEditRoute,
     AppOrganizationsShortIdLocationsRoute:
       AppOrganizationsShortIdLocationsRoute,
-    AppOrganizationsShortIdPasswordsRoute:
-      AppOrganizationsShortIdPasswordsRoute,
     AppOrganizationsShortIdVendorsRoute: AppOrganizationsShortIdVendorsRoute,
     AppOrganizationsShortIdIndexRoute: AppOrganizationsShortIdIndexRoute,
   }

@@ -9,6 +9,7 @@ mod avatar;
 mod error;
 mod id;
 mod organization;
+mod password;
 mod settings;
 mod user;
 
@@ -26,6 +27,11 @@ pub use organization::{
     Address, AddressInput, Location, MAX_ORGANIZATION_DESCRIPTION_CHARS,
     MAX_ORGANIZATION_LABEL_CHARS, NewOrganization, Organization, OrganizationLabel,
     OrganizationPatch, OrganizationStatus, OrganizationType, organization_label_name,
+};
+pub use password::{
+    MAX_FOLDER_NAME_CHARS, MAX_PASSWORD_FIELD_CHARS, MAX_PASSWORD_NAME_CHARS,
+    MAX_PASSWORD_NOTES_CHARS, MAX_STORED_PASSWORD_BYTES, PasswordFields, PasswordKind,
+    StoredPassword, Strength, check_stored_password, is_safe_url, password_folder_name,
 };
 pub use settings::{
     DEFAULT_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PasswordPolicy,

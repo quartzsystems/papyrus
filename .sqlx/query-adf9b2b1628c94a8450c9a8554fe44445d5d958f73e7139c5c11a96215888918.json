@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update passwords set password_sealed = $2, strength = $3, password_changed_at = now()\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "adf9b2b1628c94a8450c9a8554fe44445d5d958f73e7139c5c11a96215888918"
+}

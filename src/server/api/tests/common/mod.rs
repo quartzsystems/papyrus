@@ -43,7 +43,8 @@ impl TestResponse {
 impl TestApp {
     pub fn new(pool: PgPool) -> Self {
         let key = vault::DataKey::generate().unwrap();
-        let router = api::app(api::AppState::new(pool.clone(), key));
+        let organizations_key = vault::DataKey::generate().unwrap();
+        let router = api::app(api::AppState::new(pool.clone(), key, organizations_key));
         Self { router, pool }
     }
 

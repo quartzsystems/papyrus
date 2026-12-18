@@ -522,6 +522,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/password-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a folder of passwords to an organization. */
+        post: operations["createPasswordFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List an organization's passwords and folders, archived passwords included. */
+        get: operations["listPasswords"];
+        put?: never;
+        /** Store a new password for an organization. */
+        post: operations["createPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password-folders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a folder of passwords. */
+        patch: operations["renamePasswordFolder"];
+        trace?: never;
+    };
     "/api/v1/password-policy": {
         parameters: {
             query?: never;
@@ -536,6 +588,92 @@ export interface paths {
         get: operations["getPasswordPolicy"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one stored password, by id or short id, without its value. */
+        get: operations["getPassword"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a stored password. */
+        patch: operations["updatePassword"];
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Archive a stored password: kept, hidden unless asked for, and read-only. */
+        post: operations["archivePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/otp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The current one-time code of a stored password. Audited. */
+        post: operations["passwordOneTimeCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore an archived password. */
+        post: operations["restorePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reveal a stored password's value, to show or copy it. Audited. */
+        post: operations["revealPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -734,6 +872,23 @@ export interface components {
             /** Format: uuid */
             type_id?: string | null;
         };
+        /** @description A new password. */
+        CreatePassword: {
+            category?: string;
+            /** Format: uuid */
+            folder_id?: string | null;
+            name: string;
+            notes?: string;
+            /**
+             * @description A TOTP secret in base32, or an `otpauth://` link with one; empty or
+             *     absent for none.
+             */
+            otp_secret?: string | null;
+            /** @description The value to store; empty or absent for none. */
+            password?: string | null;
+            url?: string;
+            username?: string;
+        };
         CreateUser: {
             /**
              * @description Work in every organization (default true). Only someone who does can
@@ -793,6 +948,20 @@ export interface components {
         /** @description Your current password, to start setting up an authenticator. */
         EnrollRequest: {
             password: string;
+        };
+        /** @description A folder's name. */
+        FolderBody: {
+            name: string;
+        };
+        /** @description A folder of passwords. */
+        FolderView: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @description A group's fields; members and organizations replace the old ones. */
         GroupBody: {
@@ -915,6 +1084,21 @@ export interface components {
             /** @description You sign in with an authenticator app. */
             totp_enabled: boolean;
         };
+        /** @description The current one-time code of a stored password. */
+        OneTimeCode: {
+            /** @description Six digits. */
+            code: string;
+            /**
+             * Format: int64
+             * @description Seconds each code lasts.
+             */
+            period: number;
+            /**
+             * Format: int64
+             * @description Seconds until the code changes.
+             */
+            seconds_remaining: number;
+        };
         /** @description An organization with its primary location. */
         OrganizationDetail: components["schemas"]["OrganizationView"] & {
             primary_location: components["schemas"]["LocationBody"] | null;
@@ -961,6 +1145,20 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description A stored password with its notes, without its value or one-time code. */
+        PasswordDetail: components["schemas"]["PasswordView"] & {
+            /** @description The folder's name, if it is in one. */
+            folder_name: string | null;
+            notes: string;
+        };
+        /** @description All of an organization's passwords and folders. */
+        PasswordList: {
+            /** @description The categories in use, for suggestions. */
+            categories: string[];
+            folders: components["schemas"]["FolderView"][];
+            /** @description Every password, archived ones included, by name. */
+            passwords: components["schemas"]["PasswordView"][];
+        };
         /** @description What a new password must contain. */
         PasswordPolicyView: {
             /**
@@ -976,6 +1174,54 @@ export interface components {
             require_symbol: boolean;
             /** @description At least one letter from A to Z. */
             require_uppercase: boolean;
+        };
+        /**
+         * @description What a password is for.
+         * @enum {string}
+         */
+        PasswordType: "general";
+        /** @description A stored password, without its value or one-time code. */
+        PasswordView: {
+            /** Format: date-time */
+            archived_at: string | null;
+            category: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            folder_id: string | null;
+            /** @description It has a TOTP secret: one-time codes are available. */
+            has_otp: boolean;
+            /** @description It has a stored value. */
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            organization_id: string;
+            /**
+             * Format: date-time
+             * @description When the value was last set or removed.
+             */
+            password_changed_at: string | null;
+            /**
+             * Format: int64
+             * @description A shorter id for addresses, such as `/passwords/123456789`.
+             */
+            short_id: number;
+            /**
+             * Format: int32
+             * @description How strong the value was when saved: 0 (very weak) to 4 (very strong).
+             */
+            strength: number | null;
+            type: components["schemas"]["PasswordType"];
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * @description The sign-in address; empty without one. Without a scheme, open it with
+             *     `https://` in front.
+             */
+            url: string;
+            username: string;
         };
         /**
          * @description One permission a role may have.
@@ -1020,6 +1266,10 @@ export interface components {
          */
         RecoveryCodes: {
             recovery_codes: string[];
+        };
+        /** @description A stored password's value. */
+        RevealedPassword: {
+            password: string;
         };
         /** @description A custom role's fields. */
         RoleBody: {
@@ -1113,6 +1363,23 @@ export interface components {
             status_id?: string | null;
             /** Format: uuid */
             type_id?: string | null;
+        };
+        /** @description Changes to a password. Absent fields stay as they are. */
+        UpdatePassword: {
+            category?: string | null;
+            /**
+             * Format: uuid
+             * @description `null` takes it out of its folder.
+             */
+            folder_id?: string | null;
+            name?: string | null;
+            notes?: string | null;
+            /** @description A new TOTP secret (base32 or an `otpauth://` link); empty removes it. */
+            otp_secret?: string | null;
+            /** @description A new value; empty removes it. */
+            password?: string | null;
+            url?: string | null;
+            username?: string | null;
         };
         /** @description Partial update: omitted fields are unchanged. */
         UpdateUser: {
@@ -2649,6 +2916,229 @@ export interface operations {
             };
         };
     };
+    createPasswordFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken, or the organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPasswords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization's passwords */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordList"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePassword"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description URL of the new password */
+                    location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordDetail"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    renamePasswordFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Folder id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FolderBody"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such folder */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken, or the organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getPasswordPolicy: {
         parameters: {
             query?: never;
@@ -2669,6 +3159,265 @@ export interface operations {
             };
             /** @description No valid session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The password */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordDetail"];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updatePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePassword"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordDetail"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It or its organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archivePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordDetail"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    passwordOneTimeCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OneTimeCode"];
+                };
+            };
+            /** @description No such password, or it has no TOTP secret */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restorePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordDetail"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revealPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedPassword"];
+                };
+            };
+            /** @description No such password, or it has no value */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

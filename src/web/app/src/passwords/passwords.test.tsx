@@ -1,0 +1,249 @@
+// Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+// licensed under the terms of the MIT license which can be found in the
+// root directory of this project.
+
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { respond, respondWith, resetApi, result } from "../test/apiMock";
+import { ADA, GRACE, organization, renderApp, signIn } from "../test/render";
+
+vi.mock("../api/client", () => import("../test/apiMock"));
+
+const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp");
+const ORG = String(ACME.short_id);
+const NETWORK = {
+  id: "0192f0c4-0000-7000-8000-0000000000f1",
+  name: "Network",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+function password(id: string, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    short_id: 200000000 + Number.parseInt(id.slice(-4), 16),
+    organization_id: ACME.id,
+    folder_id: null,
+    name,
+    username: "",
+    url: "",
+    type: "general",
+    category: "",
+    has_password: true,
+    has_otp: false,
+    strength: 3,
+    password_changed_at: "2026-02-01T12:00:00Z",
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    archived_at: null,
+    ...extra,
+  };
+}
+
+const ROUTER = password("0192f0c4-0000-7000-8000-0000000000b1", "Core Router", {
+  folder_id: NETWORK.id,
+  username: "admin",
+  url: "10.0.0.1:8443",
+  category: "Network",
+  has_otp: true,
+});
+const WIFI = password("0192f0c4-0000-7000-8000-0000000000b2", "Guest Wi-Fi", { category: "Wireless" });
+const OLD = password("0192f0c4-0000-7000-8000-0000000000b3", "Old VPN", {
+  archived_at: "2026-03-01T00:00:00Z",
+});
+
+/** What was last copied; user-event's setup() stands in for the clipboard. */
+const copied = () => navigator.clipboard.readText();
+
+beforeEach(() => {
+  resetApi();
+  respond("GET", "/api/v1/organizations/{id}", 200, { ...ACME, primary_location: null });
+  respond("GET", "/api/v1/organizations/{id}/passwords", 200, {
+    folders: [NETWORK],
+    passwords: [ROUTER, WIFI, OLD],
+    categories: ["Network", "Wireless"],
+  });
+});
+
+describe("Passwords", () => {
+  it("lists folders and passwords under its own heading, with a count", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    renderApp(`/organizations/${ORG}/passwords`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Passwords" })).toBeTruthy();
+    // No organization header above it.
+    expect(screen.queryByRole("heading", { name: "Acme Corp" })).toBeNull();
+
+    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    expect(table.getByText("Network")).toBeTruthy();
+    expect(table.getByText("Guest Wi-Fi")).toBeTruthy();
+    // In its folder, and archived: neither at the top.
+    expect(table.queryByText("Core Router")).toBeNull();
+    expect(table.queryByText("Old VPN")).toBeNull();
+    expect(screen.getByText("1 of 3")).toBeTruthy();
+
+    await user.click(screen.getByRole("checkbox", { name: "Include Archived" }));
+    expect(table.getByText("Old VPN")).toBeTruthy();
+    expect(table.getByText("Archived")).toBeTruthy();
+    expect(screen.getByText("2 of 3")).toBeTruthy();
+    expect(table.getByRole("button", { name: "Restore Old VPN" })).toBeTruthy();
+
+    // Searching looks in folders too.
+    await user.type(screen.getByRole("textbox", { name: "Search passwords" }), "router");
+    expect(table.getByText("Core Router")).toBeTruthy();
+    expect(table.getByRole("img", { name: "Has a one-time password" })).toBeTruthy();
+    expect(screen.getByText("1 of 3")).toBeTruthy();
+  });
+
+  it("opens a folder, and copies a username and a password", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    let reveals = 0;
+    respondWith("POST", "/api/v1/passwords/{id}/reveal", () => {
+      reveals += 1;
+      return result(200, { password: "s3cret!" });
+    });
+    renderApp(`/organizations/${ORG}/passwords`);
+    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    await user.click(table.getByRole("link", { name: "Network" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Network" })).toBeTruthy();
+    const inFolder = within(screen.getByRole("table", { name: "Passwords" }));
+    expect(inFolder.getByText("Core Router")).toBeTruthy();
+    expect(inFolder.queryByText("Guest Wi-Fi")).toBeNull();
+
+    await user.click(inFolder.getByRole("button", { name: "Copy username of Core Router" }));
+    await waitFor(async () => {
+      expect(await copied()).toBe("admin");
+    });
+    await user.click(inFolder.getByRole("button", { name: "Copy password of Core Router" }));
+    await waitFor(async () => {
+      expect(await copied()).toBe("s3cret!");
+    });
+    expect(reveals).toBe(1);
+    const open = inFolder.getByRole("link", { name: "Open Core Router in a new tab" });
+    expect(open.getAttribute("href")).toBe("https://10.0.0.1:8443");
+    expect(open.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("creates and renames folders from New and the folder's pencil", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    respondWith("POST", "/api/v1/organizations/{id}/password-folders", (body) => {
+      sent.push(body);
+      return result(201, { ...NETWORK, id: "0192f0c4-0000-7000-8000-0000000000f2", name: "Servers" });
+    });
+    respondWith("PATCH", "/api/v1/password-folders/{id}", (body) => {
+      sent.push(body);
+      return result(200, { ...NETWORK, name: "Networking" });
+    });
+    renderApp(`/organizations/${ORG}/passwords`);
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Folder" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "New Folder" }));
+    await user.type(dialog.getByRole("textbox", { name: "Name" }), "Servers");
+    await user.click(dialog.getByRole("button", { name: "Create Folder" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename folder Network" }));
+    const rename = within(await screen.findByRole("dialog", { name: "Rename Folder" }));
+    const name = rename.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Networking");
+    await user.click(rename.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent).toEqual([{ name: "Servers" }, { name: "Networking" }]);
+    });
+  });
+
+  it("creates a password and opens it", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    let sent: Record<string, unknown> | undefined;
+    respondWith("POST", "/api/v1/organizations/{id}/passwords", (body) => {
+      sent = body as Record<string, unknown>;
+      return result(201, { ...WIFI, notes: "", folder_name: null });
+    });
+    respond("GET", "/api/v1/passwords/{id}", 200, { ...WIFI, notes: "", folder_name: null });
+    renderApp(`/organizations/${ORG}/passwords?folder=${NETWORK.id}`);
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Password" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "New Password" })).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Guest Wi-Fi");
+    await user.type(screen.getByLabelText("Password", { selector: "input" }), "password");
+    expect(screen.getByRole("img", { name: "Password strength: Very Weak" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Create Password" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Guest Wi-Fi" })).toBeTruthy();
+    expect(sent).toMatchObject({
+      name: "Guest Wi-Fi",
+      password: "password",
+      folder_id: NETWORK.id,
+      otp_secret: null,
+    });
+  });
+
+  it("shows a password's page: strength, values on request, notes and when it changed", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, {
+      ...ROUTER,
+      notes: "Rack 2, top unit.",
+      folder_name: "Network",
+    });
+    respond("POST", "/api/v1/passwords/{id}/reveal", 200, { password: "s3cret!" });
+    respond("POST", "/api/v1/passwords/{id}/otp", 200, {
+      code: "123456",
+      seconds_remaining: 20,
+      period: 30,
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Core Router" })).toBeTruthy();
+    expect(document.title).toContain("Core Router");
+    expect(screen.getByRole("img", { name: "Password strength: Strong" })).toBeTruthy();
+    expect(screen.queryByText("s3cret!")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show Password" }));
+    expect(await screen.findByText("s3cret!")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Hide Password" }));
+    expect(screen.queryByText("s3cret!")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show OTP" }));
+    expect(await screen.findByText("123 456")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Copy OTP" }));
+    await waitFor(async () => {
+      expect(await copied()).toBe("123456");
+    });
+
+    expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
+    expect(screen.getByText("Rack 2, top unit.")).toBeTruthy();
+    expect(screen.getByText(/^Password Changed:/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
+  });
+
+  it("hides the notes without any, and editing from read-only accounts", async () => {
+    signIn(GRACE);
+    respond("GET", "/api/v1/passwords/{id}", 200, { ...WIFI, notes: "", folder_name: null });
+    renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Guest Wi-Fi" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show Password" })).toBeTruthy();
+  });
+
+  it("does not show a password of another organization", async () => {
+    signIn(ADA);
+    respond("GET", "/api/v1/passwords/{id}", 200, {
+      ...WIFI,
+      organization_id: "0192f0c4-0000-7000-8000-0000000000a9",
+      notes: "",
+      folder_name: null,
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+    expect(await screen.findByText(/There is no such password/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Guest Wi-Fi" })).toBeNull();
+  });
+});

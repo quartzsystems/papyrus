@@ -403,5 +403,5 @@ or per-group MFA policy, password change and reset flows, API keys, SSO.
   `GET /password-policy` lets any signed-in user read it, so forms can show the
   rule before submitting.
 - **TOTP for stored passwords.** `authn::totp` also parses base32 secrets and
-  generates codes, so the organization Passwords feature (not built yet) can show
-  codes for the TOTP secrets kept with a password.
+  generates codes, so the organization Passwords feature can show codes for the
+  TOTP secrets kept with a password (built: `POST /passwords/{id}/otp`).

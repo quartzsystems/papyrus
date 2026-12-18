@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update passwords set otp_sealed = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b78e0658934a5734b46bb44ed2d32b9090027678a0009028f0fb3dbb2f7da84a"
+}

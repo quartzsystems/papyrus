@@ -126,6 +126,7 @@ dependencies = [
  "utoipa-axum",
  "uuid",
  "vault",
+ "zeroize",
 ]
 
 [[package]]

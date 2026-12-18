@@ -6,12 +6,14 @@
 //!
 //! - The **master key** (32 random bytes, stored base64 in `master_key_file`)
 //!   only wraps data keys.
-//! - Each organization has a **data key**, stored wrapped by the master key with
-//!   the organization id as associated data.
-//! - Secrets that belong to no organization, such as users' TOTP secrets, are
-//!   sealed with an **instance key**: a data key per purpose (for example
-//!   `auth`), wrapped with `papyrus:instance-key:<purpose>` as associated data
-//!   (see [`instance_key_owner`]).
+//! - **Instance keys** are data keys, one per purpose, stored wrapped by the
+//!   master key with `papyrus:instance-key:<purpose>` as associated data (see
+//!   [`instance_key_owner`]). Secrets that belong to no organization, such as
+//!   users' TOTP secrets, are sealed with one (`auth`).
+//! - Each organization has its own **data key**, stored wrapped by the
+//!   `organizations` instance key with the organization id as associated data
+//!   (see [`DataKey::wrap`]). The server keeps instance keys in memory, never
+//!   the master key.
 //! - Secret values are sealed with a data key, using the owning row id as
 //!   associated data, so a ciphertext copied to another row does not open.
 //!
@@ -175,6 +177,19 @@ impl DataKey {
     pub fn open(&self, sealed: &[u8], row_id: &[u8]) -> Result<Zeroizing<Vec<u8>>, Error> {
         open(&self.0, sealed, row_id)
     }
+
+    /// Wraps another data key for storage, bound to its owner (such as an
+    /// organization id): for a key-wrapping instance key.
+    pub fn wrap(&self, data_key: &DataKey, owner: &[u8]) -> Result<Vec<u8>, Error> {
+        seal(&self.0, data_key.0.as_slice(), owner)
+    }
+
+    /// Unwraps a data key stored for `owner` by [`DataKey::wrap`].
+    pub fn unwrap_key(&self, wrapped: &[u8], owner: &[u8]) -> Result<DataKey, Error> {
+        let bytes = open(&self.0, wrapped, owner)?;
+        let key: [u8; KEY_LEN] = bytes.as_slice().try_into().map_err(|_| Error::Open)?;
+        Ok(DataKey(Zeroizing::new(key)))
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +203,23 @@ mod tests {
         assert_eq!(sealed[0], FORMAT_V1);
         assert_eq!(sealed.len(), 1 + NONCE_LEN + 7 + TAG_LEN);
         assert_eq!(dk.open(&sealed, b"row-1").unwrap().as_slice(), b"hunter2");
+    }
+
+    #[test]
+    fn data_keys_wrap_data_keys_for_one_owner() {
+        let outer = DataKey::generate().unwrap();
+        let inner = DataKey::generate().unwrap();
+        let wrapped = outer.wrap(&inner, b"org-1").unwrap();
+        let back = outer.unwrap_key(&wrapped, b"org-1").unwrap();
+        let sealed = inner.seal(b"secret", b"row").unwrap();
+        assert_eq!(back.open(&sealed, b"row").unwrap().as_slice(), b"secret");
+        assert!(outer.unwrap_key(&wrapped, b"org-2").is_err());
+        assert!(
+            DataKey::generate()
+                .unwrap()
+                .unwrap_key(&wrapped, b"org-1")
+                .is_err()
+        );
     }
 
     #[test]

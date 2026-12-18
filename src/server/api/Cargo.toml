@@ -28,6 +28,7 @@ utoipa = { version = "6.0.0", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["serde"] }
 vault = { path = "../../security/vault" }
+zeroize = "1.9.2"
 
 [dev-dependencies]
 authn = { path = "../../security/authn" }

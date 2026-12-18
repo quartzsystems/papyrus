@@ -24,21 +24,30 @@ pub async fn run(config: Config) -> Result<()> {
         anyhow::bail!("{schema}; refusing to serve");
     }
 
+    let context = || {
+        format!(
+            "loading the instance keys with {}",
+            config.master_key_file.display()
+        )
+    };
     let auth_key = db::instance_keys::load_or_create(&pool, &master_key, db::instance_keys::AUTH)
         .await
-        .with_context(|| {
-            format!(
-                "loading the instance keys with {}",
-                config.master_key_file.display()
-            )
-        })?;
+        .with_context(context)?;
+    let organizations_key =
+        db::instance_keys::load_or_create(&pool, &master_key, db::passwords::ORGANIZATIONS_KEY)
+            .await
+            .with_context(context)?;
     drop(master_key);
 
     tokio::spawn(purge_expired(pool.clone()));
 
-    let app = crate::ui::attach(api::app(api::AppState::new(pool, auth_key)))
-        .layer(CompressionLayer::new())
-        .layer(TraceLayer::new_for_http());
+    let app = crate::ui::attach(api::app(api::AppState::new(
+        pool,
+        auth_key,
+        organizations_key,
+    )))
+    .layer(CompressionLayer::new())
+    .layer(TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(config.listen)
         .await

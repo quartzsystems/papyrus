@@ -98,13 +98,27 @@ else.
 `master_key_file`) wraps data keys; values are sealed with XChaCha20-Poly1305 under a
 data key, with the owning row id as associated data.
 
-- Organization secrets (credentials, M2) will use one data key per organization,
-  wrapped with the organization id as associated data.
+- Each organization has its own data key, in `organization_keys`, created on first
+  use. It is wrapped by the `organizations` instance key (not by the master key,
+  which `serve` does not keep), with the organization id as associated data.
+- Stored passwords (`passwords`) keep their value in `password_sealed` and their
+  TOTP secret in `otp_sealed`, each sealed with the organization's key and the
+  password id as associated data. Lists and reads never include them:
+  `POST /passwords/{id}/reveal` returns the value and `POST /passwords/{id}/otp`
+  the current code, both `Cache-Control: no-store`, and each writes an audit row
+  (`password.reveal`, `password.otp`). Changes log which fields changed, never
+  values or notes. `strength` keeps the value's score (0 to 4) from when it was
+  saved, from `model::Strength`; the web app's `passwordStrength.ts` is the same
+  rule, for the meter while typing, and both are tested on the same examples.
+- Who may do what follows the Documentation permissions: everyone in the
+  organization reads and reveals, `documentation.create` adds passwords and
+  folders, `documentation.edit` changes them, `documentation.delete` archives
+  and restores. Passwords of an archived organization are read-only.
 - Secrets that belong to no organization use **instance keys**, one per purpose, in
   `instance_keys`, wrapped with `papyrus:instance-key:<purpose>` as associated data.
-  `serve` loads (or on first start creates) the `auth` key with
-  `db::instance_keys::load_or_create` and keeps it in `AppState`; the master key is
-  dropped after that. A master key that does not unwrap the stored key stops
+  `serve` loads (or on first start creates) the `auth` and `organizations` keys with
+  `db::instance_keys::load_or_create` and keeps them in `AppState`; the master key is
+  dropped after that. A master key that does not unwrap a stored key stops
   startup with a message saying the key file does not match the database.
 - Users' TOTP secrets are in `user_totp.secret_sealed`, sealed with the `auth` key
   and the user id as associated data. Recovery codes are stored only as SHA-256 of

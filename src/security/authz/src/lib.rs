@@ -95,6 +95,17 @@ pub enum Action {
     SettingsUpdate,
     /// Read the password policy, to check a new password before sending it.
     PasswordPolicyRead,
+    /// List and read an organization's stored passwords and folders, without
+    /// their secret values.
+    PasswordRead,
+    /// See a stored password's value or its one-time code: audited each time.
+    PasswordReveal,
+    /// Add a stored password or a folder to an organization.
+    PasswordCreate,
+    /// Change a stored password, or rename a folder.
+    PasswordUpdate,
+    /// Archive or restore a stored password.
+    PasswordArchive,
 }
 
 /// What the action applies to.
@@ -167,6 +178,16 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (UserMfaReset, Resource::User(_)) => actor.can(P::UsersManage),
         (SettingsRead | SettingsUpdate, Resource::Instance) => actor.can(P::SettingsManage),
         (PasswordPolicyRead, Resource::Instance) => true,
+        (PasswordRead | PasswordReveal, Resource::Organization(org)) => actor.in_organization(org),
+        (PasswordCreate, Resource::Organization(org)) => {
+            actor.can(P::DocumentationCreate) && actor.in_organization(org)
+        }
+        (PasswordUpdate, Resource::Organization(org)) => {
+            actor.can(P::DocumentationEdit) && actor.in_organization(org)
+        }
+        (PasswordArchive, Resource::Organization(org)) => {
+            actor.can(P::DocumentationDelete) && actor.in_organization(org)
+        }
         // Any other pairing is a programming error; deny it.
         _ => false,
     };
@@ -319,6 +340,39 @@ mod tests {
             Action::OrganizationLabelManage,
             Resource::Instance
         ));
+    }
+
+    #[test]
+    fn passwords_follow_documentation_permissions_and_access() {
+        let acme = OrganizationId::new();
+        let other = OrganizationId::new();
+        let only_acme = OrganizationAccess::Only([acme].into());
+        let cases = [
+            (Role::Admin, true, true, true),
+            (Role::Editor, true, true, true),
+            (Role::Creator, true, true, false),
+            (Role::ReadOnly, false, false, false),
+        ];
+        for (role, create, update, archive) in cases {
+            let a = access(role, only_acme.clone());
+            let a = actor(role, &a);
+            let here = Resource::Organization(acme);
+            assert!(ok(&a, Action::PasswordRead, here), "{role:?}");
+            assert!(ok(&a, Action::PasswordReveal, here), "{role:?}");
+            assert_eq!(ok(&a, Action::PasswordCreate, here), create, "{role:?}");
+            assert_eq!(ok(&a, Action::PasswordUpdate, here), update, "{role:?}");
+            assert_eq!(ok(&a, Action::PasswordArchive, here), archive, "{role:?}");
+            if role != Role::Admin {
+                let there = Resource::Organization(other);
+                for action in [
+                    Action::PasswordRead,
+                    Action::PasswordReveal,
+                    Action::PasswordCreate,
+                ] {
+                    assert!(!ok(&a, action, there), "{role:?} {action:?}");
+                }
+            }
+        }
     }
 
     #[test]

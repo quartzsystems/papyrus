@@ -4,7 +4,7 @@
 
 import { Alert, Badge, Center, Group, Loader, Stack, Title } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useMatches } from "@tanstack/react-router";
 import { ApiProblem } from "../../../../api/problem";
 import { usePageTitle } from "../../../../components/usePageTitle";
 import { OrganizationAvatar } from "../../../../organizations/OrganizationAvatar";
@@ -22,6 +22,9 @@ export const Route = createFileRoute("/_app/organizations/$shortId")({
 
 function OrganizationLayout() {
   const organization = useCurrentOrganization();
+  const header = useMatches({
+    select: (matches) => !matches.some((m) => m.staticData.organizationHeader === false),
+  });
   const error = organization.error;
   const missing = error instanceof ApiProblem && (error.status === 404 || error.status === 403);
 
@@ -39,6 +42,7 @@ function OrganizationLayout() {
     );
   }
   const org = organization.data;
+  if (!header) return <Outlet />;
   return (
     <Stack gap="lg">
       <Group gap="md" wrap="nowrap">

@@ -8,6 +8,7 @@ pub mod groups;
 pub mod health;
 pub mod mfa;
 pub mod organizations;
+pub mod passwords;
 pub mod ready;
 pub mod roles;
 pub mod settings;

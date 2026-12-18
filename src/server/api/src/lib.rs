@@ -34,14 +34,22 @@ pub struct AppState {
     pub login_limiter: Arc<rate_limit::LoginLimiter>,
     /// The `auth` instance key: seals users' TOTP secrets.
     pub auth_key: Arc<vault::DataKey>,
+    /// The `organizations` instance key: wraps each organization's data key,
+    /// which seals its stored passwords.
+    pub organizations_key: Arc<vault::DataKey>,
 }
 
 impl AppState {
-    pub fn new(pool: db::PgPool, auth_key: vault::DataKey) -> Self {
+    pub fn new(
+        pool: db::PgPool,
+        auth_key: vault::DataKey,
+        organizations_key: vault::DataKey,
+    ) -> Self {
         Self {
             pool,
             login_limiter: Arc::new(rate_limit::LoginLimiter::new(rate_limit::Limits::default())),
             auth_key: Arc::new(auth_key),
+            organizations_key: Arc::new(organizations_key),
         }
     }
 }
@@ -63,6 +71,7 @@ impl AppState {
         (name = "roles", description = "Built-in and custom roles"),
         (name = "groups", description = "Groups of users and their organizations"),
         (name = "organizations", description = "Client organizations"),
+        (name = "passwords", description = "Passwords stored for organizations"),
         (name = "admin", description = "Instance administration"),
     )
 )]
@@ -158,6 +167,14 @@ fn protected() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(routes::organizations::rename_status))
         .routes(routes!(routes::organizations::archive_status))
+        .routes(routes!(routes::passwords::list, routes::passwords::create))
+        .routes(routes!(routes::passwords::get, routes::passwords::update))
+        .routes(routes!(routes::passwords::archive))
+        .routes(routes!(routes::passwords::restore))
+        .routes(routes!(routes::passwords::reveal))
+        .routes(routes!(routes::passwords::one_time_code))
+        .routes(routes!(routes::passwords::create_folder))
+        .routes(routes!(routes::passwords::rename_folder))
 }
 
 struct Parts {

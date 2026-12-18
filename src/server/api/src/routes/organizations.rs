@@ -278,7 +278,7 @@ fn accessible(current: &CurrentSession) -> Option<Vec<OrganizationId>> {
 }
 
 /// Reads an organization id from the path: its id or its short id.
-async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<OrganizationId> {
+pub(crate) async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<OrganizationId> {
     if let Ok(uuid) = id.parse::<Uuid>() {
         return Ok(OrganizationId::from_uuid(uuid));
     }

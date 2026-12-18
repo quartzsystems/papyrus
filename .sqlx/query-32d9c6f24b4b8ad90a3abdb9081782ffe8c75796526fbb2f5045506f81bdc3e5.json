@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select otp_sealed from passwords where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "otp_sealed",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "otp_sealed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "32d9c6f24b4b8ad90a3abdb9081782ffe8c75796526fbb2f5045506f81bdc3e5"
+}
