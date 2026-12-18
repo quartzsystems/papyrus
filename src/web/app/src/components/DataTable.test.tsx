@@ -78,9 +78,14 @@ describe("DataTable", () => {
       number
     >;
     expect(saved.name).toBe(width + 16);
-    // Double-click puts the columns back as they were.
+    // Sized, the table still fills its box.
+    expect(screen.getByRole("table", { name: "Things" }).style.width).toBe("100%");
+    // Double-click puts that column back where it started, and only that one.
+    const size = table.getByRole("separator", { name: "Resize Size column" });
+    fireEvent.keyDown(size, { key: "ArrowRight" });
+    const sizeWidth = Number(size.getAttribute("aria-valuenow"));
     fireEvent.doubleClick(grip);
-    expect(grip.getAttribute("aria-valuenow")).toBeNull();
-    expect(window.localStorage.getItem("papyrus.table.test.widths")).toBeNull();
+    expect(Number(grip.getAttribute("aria-valuenow"))).toBe(width - 16);
+    expect(Number(size.getAttribute("aria-valuenow"))).toBe(sizeWidth);
   });
 });

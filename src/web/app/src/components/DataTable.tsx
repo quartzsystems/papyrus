@@ -2,11 +2,12 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Table, UnstyledButton } from "@mantine/core";
+import { Table, UnstyledButton, type TableTrProps } from "@mantine/core";
 import { IconChevronDown, IconChevronUp, IconSelector } from "@tabler/icons-react";
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -34,6 +35,11 @@ export interface Column<T> {
   width?: string;
   /** Default true. */
   resizable?: boolean;
+  /**
+   * Stays at the right edge while the table scrolls sideways. Default: true
+   * for the "actions" column.
+   */
+  sticky?: boolean;
 }
 
 export interface SortState {
@@ -57,6 +63,8 @@ interface Props<T> {
   highlightOnHover?: boolean;
   /** Content for a full-width row under `row`, or null for none. */
   renderExpanded?: (row: T) => ReactNode;
+  /** More attributes for a row, such as drag and drop handlers. */
+  rowProps?: (row: T) => TableTrProps & Record<`data-${string}`, string | boolean | undefined>;
 }
 
 const MIN_WIDTH = 48;
@@ -102,7 +110,7 @@ function compare(a: string | number, b: string | number) {
 /**
  * A table whose columns sort (click a header: A to Z, then Z to A) and resize
  * (drag a header's right edge, or focus it and use the arrow keys; double-click
- * to reset). Widths are remembered per table.
+ * it to put that column back). Widths are remembered per table.
  */
 export function DataTable<T>({
   id,
@@ -116,6 +124,7 @@ export function DataTable<T>({
   minWidth = "40rem",
   highlightOnHover = true,
   renderExpanded,
+  rowProps,
 }: Props<T>) {
   const keys = columns.map((c) => c.key);
   const [widths, setWidths] = useState<Widths | null>(() => loadWidths(id, keys));
@@ -154,6 +163,26 @@ export function DataTable<T>({
       keys.map((k) => [k, Math.max(MIN_WIDTH, headers.current.get(k)?.offsetWidth ?? 120)]),
     );
 
+  // Each column's width as laid out before any resizing: where a double-click
+  // on its edge puts it back.
+  const natural = useRef<Widths | null>(null);
+  useLayoutEffect(() => {
+    if (widths === null) natural.current = measure();
+  });
+
+  /** One column back to its starting width; all of them if that is not known. */
+  const resetColumn = (key: string) => {
+    const start = natural.current?.[key];
+    const declared = columns.find((c) => c.key === key)?.width;
+    const fallback =
+      declared?.endsWith("rem") === true
+        ? Number.parseFloat(declared) *
+          Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+        : undefined;
+    const width = start ?? fallback;
+    setWidths((w) => (w === null || width === undefined ? null : { ...w, [key]: width }));
+  };
+
   const startResize = (key: string, event: PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
@@ -185,6 +214,27 @@ export function DataTable<T>({
   };
 
   const total = widths === null ? null : keys.reduce((sum, k) => sum + (widths[k] ?? 0), 0);
+  const isSticky = (c: Column<T>) => c.sticky ?? c.key === "actions";
+  // With widths set, the table still fills the page: an empty column before
+  // the sticky ones (or at the end) takes what the others leave.
+  const fillerAt =
+    widths === null
+      ? -1
+      : (() => {
+          const i = columns.findIndex(isSticky);
+          return i === -1 ? columns.length : i;
+        })();
+  const filler = (key: string, header: boolean) =>
+    header ? (
+      <Table.Th key={key} className={classes.filler} aria-hidden />
+    ) : (
+      <Table.Td key={key} className={classes.filler} aria-hidden />
+    );
+  /** The cells of a row, with the filler in its place. */
+  const withFiller = (cells: ReactNode[], header: boolean) =>
+    fillerAt === -1
+      ? cells
+      : [...cells.slice(0, fillerAt), filler("filler", header), ...cells.slice(fillerAt)];
 
   return (
     <Table.ScrollContainer minWidth={total === null ? minWidth : 0}>
@@ -193,16 +243,20 @@ export function DataTable<T>({
         verticalSpacing="xs"
         aria-label={label}
         className={widths === null ? undefined : classes.fixed}
-        style={total === null ? undefined : { tableLayout: "fixed", width: total }}
+        style={total === null ? undefined : { tableLayout: "fixed", width: "100%", minWidth: total }}
       >
         <colgroup>
-          {columns.map((c) => (
-            <col key={c.key} style={{ width: widths?.[c.key] ?? c.width }} />
+          {columns.map((c, i) => (
+            <Fragment key={c.key}>
+              {i === fillerAt && <col />}
+              <col style={{ width: widths?.[c.key] ?? c.width }} />
+            </Fragment>
           ))}
+          {fillerAt === columns.length && <col />}
         </colgroup>
         <Table.Thead>
           <Table.Tr>
-            {columns.map((c) => {
+            {withFiller(columns.map((c) => {
               const sortable = c.sortValue !== undefined || (serverSorted && c.sortable === true);
               const sorted = sort?.key === c.key ? sort.direction : null;
               const SortIcon =
@@ -214,7 +268,7 @@ export function DataTable<T>({
                     if (el === null) headers.current.delete(c.key);
                     else headers.current.set(c.key, el);
                   }}
-                  className={classes.th}
+                  className={isSticky(c) ? [classes.th, classes.sticky].join(" ") : classes.th}
                   ta={c.align}
                   aria-sort={
                     !sortable
@@ -259,7 +313,7 @@ export function DataTable<T>({
                         resizeByKey(c.key, e);
                       }}
                       onDoubleClick={() => {
-                        setWidths(null);
+                        resetColumn(c.key);
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -268,7 +322,7 @@ export function DataTable<T>({
                   )}
                 </Table.Th>
               );
-            })}
+            }), true)}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -277,16 +331,23 @@ export function DataTable<T>({
             const expanded = renderExpanded?.(row) ?? null;
             return (
               <Fragment key={key}>
-                <Table.Tr>
-                  {columns.map((c) => (
-                    <Table.Td key={c.key} ta={c.align} className={classes.cell}>
-                      {c.render(row)}
-                    </Table.Td>
-                  ))}
+                <Table.Tr {...rowProps?.(row)}>
+                  {withFiller(
+                    columns.map((c) => (
+                      <Table.Td
+                        key={c.key}
+                        ta={c.align}
+                        className={isSticky(c) ? [classes.cell, classes.sticky].join(" ") : classes.cell}
+                      >
+                        {c.render(row)}
+                      </Table.Td>
+                    )),
+                    false,
+                  )}
                 </Table.Tr>
                 {expanded !== null && (
                   <Table.Tr>
-                    <Table.Td colSpan={columns.length}>{expanded}</Table.Td>
+                    <Table.Td colSpan={columns.length + (fillerAt === -1 ? 0 : 1)}>{expanded}</Table.Td>
                   </Table.Tr>
                 )}
               </Fragment>

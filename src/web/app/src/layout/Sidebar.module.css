@@ -62,3 +62,24 @@
     box-shadow: inset var(--papyrus-active-mark) 0 0 var(--mantine-primary-color-filled);
   }
 }
+
+/* Names that do not fit end in an ellipsis. */
+.itemBody {
+  min-width: 0;
+}
+
+.itemLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Icons only: centered in the narrow sidebar. */
+.item[data-collapsed] {
+  justify-content: center;
+  padding-inline: 0;
+
+  & :global(.mantine-NavLink-section) {
+    margin-inline-end: 0;
+  }
+}

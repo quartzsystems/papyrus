@@ -2,15 +2,18 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Collapse, UnstyledButton } from "@mantine/core";
+import { Collapse, Divider, UnstyledButton } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useId, type ReactNode } from "react";
 import classes from "./Sidebar.module.css";
+import { useSidebarCollapsed } from "./sidebarState";
 
 /**
  * A titled group of sidebar entries. The arrow on the right collapses it;
- * whether it is collapsed is remembered in this browser, by `id`.
+ * whether it is collapsed is remembered in this browser, by `id`. With the
+ * whole sidebar collapsed to icons, a rule stands in for the title and every
+ * entry shows.
  */
 export function SidebarSection({
   id,
@@ -31,6 +34,15 @@ export function SidebarSection({
     getInitialValueInEffect: false,
   });
   const contentId = useId();
+  const iconsOnly = useSidebarCollapsed();
+  if (iconsOnly) {
+    return (
+      <>
+        <Divider my="xs" mx="xs" aria-label={title} role="separator" />
+        {children}
+      </>
+    );
+  }
   return (
     <>
       <Heading className={classes.sectionHeading}>

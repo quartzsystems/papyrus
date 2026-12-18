@@ -73,3 +73,23 @@
 .handle:focus-visible {
   outline: none;
 }
+
+/* Takes the width the sized columns leave, so the table always fills its box. */
+.filler {
+  padding: 0;
+}
+
+/* Pinned to the right edge while the table scrolls sideways, such as Actions:
+   opaque, in the row's own color, with a rule on its left. */
+.sticky {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background-color: var(--mantine-color-body);
+  background-image: linear-gradient(var(--papyrus-row-bg, transparent), var(--papyrus-row-bg, transparent));
+  box-shadow: inset calc(0.0625rem * var(--mantine-scale)) 0 0 var(--mantine-color-dark-4);
+}
+
+tr:hover > .sticky {
+  --papyrus-row-bg: var(--table-hover-color);
+}
