@@ -121,7 +121,7 @@ fn failure(e: MaintenanceError) -> (u8, String) {
 
 /// Whether systemd reports papyrus.service as active. False where systemd is
 /// not running (containers, development machines).
-fn service_running() -> bool {
+pub(crate) fn service_running() -> bool {
     if !Path::new("/run/systemd/system").exists() {
         return false;
     }

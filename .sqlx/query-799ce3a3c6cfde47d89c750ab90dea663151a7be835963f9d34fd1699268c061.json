@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select purpose, wrapped_key from instance_keys order by purpose for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "purpose",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "instance_keys",
+            "name": "purpose"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "wrapped_key",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "instance_keys",
+            "name": "wrapped_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "799ce3a3c6cfde47d89c750ab90dea663151a7be835963f9d34fd1699268c061"
+}

@@ -20,6 +20,7 @@ pub mod migrate;
 pub mod organizations;
 pub mod passwords;
 pub mod roles;
+pub mod rotation;
 pub mod sessions;
 pub mod settings;
 pub mod users;

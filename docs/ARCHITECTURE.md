@@ -162,6 +162,9 @@ the request.
 `master_key_file`) wraps data keys; values are sealed with XChaCha20-Poly1305 under a
 data key, with the owning row id as associated data.
 
+- `papyrus keys` (`keys_cmd.rs`, `db::rotation`) replaces the master key, an
+  instance key or an organization's data key, rewriting what it protected in one
+  transaction and reopening it all with the new key before committing.
 - Each organization has its own data key, in `organization_keys`, created on first
   use. It is wrapped by the `organizations` instance key (not by the master key,
   which `serve` does not keep), with the organization id as associated data.

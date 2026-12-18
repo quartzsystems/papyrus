@@ -128,6 +128,41 @@ everywhere and writes an `mfa.reset` audit entry. They sign in with their passwo
 alone afterwards; if the instance requires two-factor authentication, they set it up
 again right away. It needs the database but not the master key.
 
+### Rotating keys
+
+Stored passwords, their one-time-code secrets and notes, and users' authenticator
+secrets are encrypted with keys kept in the database, wrapped in turn by the master
+key in `/etc/papyrus/master.key`. `papyrus keys` replaces one of them. Each command
+stops if Papyrus is running, does everything in one transaction, checks that what it
+wrote opens with the new key before committing, and writes an audit entry (counts
+only). Take a database backup first.
+
+```sh
+sudo systemctl stop papyrus
+
+# The master key file may have been copied or exposed: make a new one.
+sudo -u papyrus papyrus keys rotate-master --new-key-file /etc/papyrus/master.key.new
+# Then set master_key_file = "/etc/papyrus/master.key.new" in
+# /etc/papyrus/config.toml, back the new file up, and delete the old one.
+
+# Rotate a key that wraps others, if it may be known (a database dump together
+# with the master key leaked): auth for authenticator secrets, organizations for
+# every organization's key.
+sudo -u papyrus papyrus keys rotate-instance --purpose auth
+sudo -u papyrus papyrus keys rotate-instance --purpose organizations
+
+# One organization's stored passwords: after someone with access to that data
+# leaves, or on a schedule. By id or short id.
+sudo -u papyrus papyrus keys rotate-organization --organization 100000042
+
+sudo systemctl start papyrus
+```
+
+`rotate-master` creates the new file with mode 0600 and never overwrites an existing
+one. The old key no longer opens anything afterwards, so Papyrus will not start until
+`master_key_file` points at the new file. Rotation does not re-encrypt backups made
+before it: they still need the old key, so keep it with them, or retire them too.
+
 ## Uninstall
 
 ### Keep the data (default)

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update instance_keys set wrapped_key = $2 where purpose = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "528afb4aca065bc7cda42c8fd823f4675d138e89a999b5260f1d028ebd151435"
+}

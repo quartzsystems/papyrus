@@ -188,3 +188,8 @@ All notable changes to Papyrus are recorded here. Add entries under
   one cannot be swapped for another. `papyrus serve` converts existing
   passwords and notes at startup, before it listens. Names, usernames, URLs and
   categories stay unencrypted, for lists and search.
+- `papyrus keys rotate-master --new-key-file`, `papyrus keys rotate-instance
+  --purpose auth|organizations` and `papyrus keys rotate-organization
+  --organization` replace the master key, an instance key or an organization's
+  data key. They refuse to run while Papyrus is running, work in one checked
+  transaction and are audited. See "Rotating keys" in `docs/INSTALL.md`.

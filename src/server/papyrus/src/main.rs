@@ -8,6 +8,7 @@ mod admin;
 mod config;
 mod db_cmd;
 mod keys;
+mod keys_cmd;
 mod serve;
 mod telemetry;
 mod ui;
@@ -52,6 +53,11 @@ enum Command {
         #[command(subcommand)]
         command: db_cmd::DbCommand,
     },
+    /// Key rotation: the master key, an instance key or an organization's key
+    Keys {
+        #[command(subcommand)]
+        command: keys_cmd::KeysCommand,
+    },
 }
 
 fn main() -> Result<ExitCode> {
@@ -74,6 +80,7 @@ fn main() -> Result<ExitCode> {
                 .await
                 .map(|()| ExitCode::SUCCESS),
             Command::Db { command } => Ok(db_cmd::run(&config, command).await),
+            Command::Keys { command } => Ok(keys_cmd::run(&config, command).await),
             Command::Openapi => Ok(ExitCode::SUCCESS),
         }
     })
