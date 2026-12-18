@@ -40,7 +40,31 @@ describe("login page", () => {
     expect(email.getAttribute("autocomplete")).toBe("username");
     expect(password.getAttribute("autocomplete")).toBe("current-password");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
-    expect(document.title).toBe("Sign in · Papyrus");
+    expect(document.title).toBe("Sign in — Papyrus");
+  });
+
+  it("links to the forgot-password page and shows the copyright", async () => {
+    const { user, router } = await openLogin();
+    expect(screen.getByText(`© ${String(new Date().getFullYear())} Quartz Systems`)).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: "Forgot password?" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Forgot your password?" }),
+    ).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/forgot-password");
+    expect(document.title).toBe("Forgot password — Papyrus");
+    expect(screen.getByText(/Quartz Systems/)).toBeTruthy();
+
+    await user.click(screen.getByRole("link", { name: "Back to sign in" }));
+    expect(await screen.findByLabelText("Password")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it("sends a signed-in user away from the forgot-password page", async () => {
+    signIn(ADA);
+    const { router } = renderApp("/forgot-password");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/dashboard");
+    });
   });
 
   it("shows validation errors under the fields and sends nothing", async () => {

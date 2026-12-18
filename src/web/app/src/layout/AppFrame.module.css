@@ -1,0 +1,12 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* The same surface as the sign-in card, a shade darker than the page, set off
+   by a line halfway between its color and the darkest gray. */
+.header {
+  background-color: var(--mantine-color-dark-8);
+  border-bottom: calc(0.0625rem * var(--mantine-scale)) solid color-mix(in srgb, var(--mantine-color-dark-8), var(--mantine-color-dark-9));
+}

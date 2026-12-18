@@ -2,24 +2,28 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Menu, Text, UnstyledButton } from "@mantine/core";
-import { IconChevronDown, IconLogout, IconUser } from "@tabler/icons-react";
+import { Group, Menu, Stack, Text, UnstyledButton } from "@mantine/core";
+import { IconChevronDown, IconLogout } from "@tabler/icons-react";
 import { displayName } from "../auth/displayName";
 import { useCurrentUser } from "../auth/guards";
 import { useSignOut } from "../auth/logout";
+import { UserAvatar } from "../components/UserAvatar";
 import classes from "./Header.module.css";
 
-/** The signed-in user at the right of the header, with the sign-out menu. */
+/**
+ * The signed-in user at the right of the header. The menu starts with who is
+ * signed in (picture, name, email), then the actions.
+ */
 export function UserMenu() {
   const user = useCurrentUser();
   const name = displayName(user);
   const signOut = useSignOut();
   return (
-    <Menu position="bottom-end" shadow="md" width="14rem">
+    <Menu position="bottom-end" offset={0} shadow="md" width="16rem" radius="xs">
       <Menu.Target>
         {/* The visible name is hidden on narrow screens; the label keeps it. */}
         <UnstyledButton className={classes.user} aria-label={name}>
-          <IconUser aria-hidden size="1.25rem" stroke={1.75} />
+          <UserAvatar user={user} size="sm" />
           <Text span size="sm" fw={500} truncate="end" visibleFrom="sm" className={classes.userName}>
             {name}
           </Text>
@@ -27,9 +31,20 @@ export function UserMenu() {
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>{name}</Menu.Label>
+        <Group gap="sm" wrap="nowrap" px="sm" py="xs">
+          <UserAvatar user={user} size="md" />
+          <Stack gap={0} miw={0}>
+            <Text size="sm" fw={500} truncate="end">
+              {name}
+            </Text>
+            <Text size="xs" c="dimmed" truncate="end">
+              {user.email}
+            </Text>
+          </Stack>
+        </Group>
+        <Menu.Divider />
         <Menu.Item
-          leftSection={<IconLogout aria-hidden size="1rem" stroke={1.75} />}
+          leftSection={<IconLogout aria-hidden size="1rem" stroke={1.75} className={classes.menuIcon} />}
           disabled={signOut.isPending}
           onClick={() => {
             signOut.mutate();

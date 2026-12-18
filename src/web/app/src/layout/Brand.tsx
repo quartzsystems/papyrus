@@ -12,8 +12,8 @@ import classes from "./Header.module.css";
 export function Brand() {
   return (
     <Link to={HOME_PATH} className={classes.brand} aria-label={`${PRODUCT_NAME} dashboard`}>
-      <Logo h="1.75rem" visibleFrom="sm" />
-      <Logo variant="mark" h="1.75rem" hiddenFrom="sm" />
+      <Logo h="1.5rem" visibleFrom="sm" />
+      <Logo variant="mark" h="1.5rem" hiddenFrom="sm" />
     </Link>
   );
 }

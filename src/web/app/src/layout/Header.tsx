@@ -8,7 +8,7 @@ import { HeaderTabs } from "./HeaderTabs";
 import { UserMenu } from "./UserMenu";
 
 /** Height of the header bar, in pixels (Mantine converts it to rem). */
-export const HEADER_HEIGHT = 56;
+export const HEADER_HEIGHT = 48;
 
 /** Brand, tabs, spacer, user: one line, never wrapping. */
 export function Header() {

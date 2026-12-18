@@ -6,7 +6,7 @@ import { useDocumentTitle } from "@mantine/hooks";
 
 export const PRODUCT_NAME = "Papyrus";
 
-/** Sets `document.title` to "<title> · Papyrus". */
+/** Sets `document.title` to "<title> — Papyrus". */
 export function usePageTitle(title: string): void {
-  useDocumentTitle(`${title} · ${PRODUCT_NAME}`);
+  useDocumentTitle(`${title} — ${PRODUCT_NAME}`);
 }

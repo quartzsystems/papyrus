@@ -76,21 +76,37 @@
   }
 }
 
+/* Fills the bar's height like a tab, with the same square hover; while its
+   menu is open it looks like the active tab, without the underline. */
 .user {
   composes: focusable;
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-xs);
   flex: none;
-  padding-inline: var(--mantine-spacing-xs);
+  padding-inline: var(--mantine-spacing-md);
   color: var(--mantine-color-text);
-  border-radius: var(--mantine-radius-sm);
 
   @mixin hover {
     background-color: var(--mantine-color-dark-6);
+  }
+
+  &[data-expanded] {
+    background-color: var(--mantine-color-dark-5);
+  }
+
+  @media (max-width: $mantine-breakpoint-sm) {
+    padding-inline: var(--mantine-spacing-xs);
   }
 }
 
 .userName {
   max-width: 14rem;
+}
+
+/* Menu labels are mostly lowercase, whose middle sits below the line box's;
+   centered on the box, an icon looks high. Lower it to between the middle of
+   the capitals and of the lowercase letters. */
+.menuIcon {
+  transform: translateY(calc(0.0625rem * var(--mantine-scale)));
 }

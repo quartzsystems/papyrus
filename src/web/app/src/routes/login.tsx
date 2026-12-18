@@ -4,9 +4,11 @@
 
 import {
   Alert,
+  Anchor,
   Button,
   Center,
-  Paper,
+  Group,
+  Input,
   PasswordInput,
   Stack,
   TextInput,
@@ -14,12 +16,13 @@ import {
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { requireSignedOut } from "../auth/guards";
 import { loginMessage, useLogin } from "../auth/login";
 import { safeRedirect } from "../auth/redirect";
 import { Logo } from "../components/Logo";
+import { SignedOutCard } from "../components/SignedOutCard";
 import { usePageTitle } from "../components/usePageTitle";
 
 interface LoginSearch {
@@ -33,6 +36,8 @@ export const Route = createFileRoute("/login")({
   beforeLoad: requireSignedOut,
   component: LoginPage,
 });
+
+const PASSWORD_ID = "login-password";
 
 // Deliberately loose: the server decides whether the account exists.
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -80,8 +85,7 @@ function LoginPage() {
   const busy = login.isPending;
 
   return (
-    <Center mih="100dvh" p="md">
-      <Paper withBorder shadow="md" radius="md" p="xl" w="100%" maw="24rem">
+    <SignedOutCard>
         <form onSubmit={submit} noValidate>
           <Stack gap="md">
             <Title order={1}>
@@ -104,20 +108,29 @@ function LoginPage() {
               key={form.key("email")}
               {...form.getInputProps("email")}
             />
-            <PasswordInput
-              label="Password"
-              autoComplete="current-password"
-              disabled={busy}
-              ref={passwordRef}
-              key={form.key("password")}
-              {...form.getInputProps("password")}
-            />
+            {/* The label stands apart from the input so the link beside it is
+                not inside a <label>. */}
+            <div>
+              <Group justify="space-between" wrap="nowrap">
+                <Input.Label htmlFor={PASSWORD_ID}>Password</Input.Label>
+                <Anchor component={Link} to="/forgot-password" size="xs">
+                  Forgot password?
+                </Anchor>
+              </Group>
+              <PasswordInput
+                id={PASSWORD_ID}
+                autoComplete="current-password"
+                disabled={busy}
+                ref={passwordRef}
+                key={form.key("password")}
+                {...form.getInputProps("password")}
+              />
+            </div>
             <Button type="submit" fullWidth loading={busy}>
               Sign in
             </Button>
           </Stack>
         </form>
-      </Paper>
-    </Center>
+    </SignedOutCard>
   );
 }

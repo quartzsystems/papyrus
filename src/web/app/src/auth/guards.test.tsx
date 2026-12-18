@@ -72,7 +72,7 @@ describe("route guards", () => {
     const { router } = renderApp("/admin");
     expect(await screen.findByRole("heading", { name: "Not authorized" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/admin");
-    expect(document.title).toBe("Not authorized · Papyrus");
+    expect(document.title).toBe("Not authorized — Papyrus");
   });
 
   it("lets an admin into /admin", async () => {

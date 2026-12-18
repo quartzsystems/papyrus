@@ -19,6 +19,13 @@ All notable changes to Papyrus are recorded here. Add entries under
   system user. Published with each release and listed in `SHA256SUMS`, as is
   `install.sh`.
 - `papyrus db info`, `papyrus db drop --yes` and `papyrus db wipe --yes`.
+- Profile pictures: users have an optional picture (PNG, JPEG or WebP, at
+  most 512 KiB) stored in the new `user_avatars` table. User records carry
+  `avatar_url`, null for the default picture. `GET /api/v1/users/{id}/avatar`,
+  `PUT /api/v1/me/avatar` and `DELETE /api/v1/me/avatar`.
+- Web UI: Quartz green as the primary color, darker sign-in card with the
+  copyright and a "Forgot password?" page, thinner header, user menu with
+  picture, name and email, page titles as "Page — Papyrus".
 - `install.sh` sets up PostgreSQL on a fresh install with no database
   configured: installs the distribution's server (15 or newer) if none is
   running, creates a `papyrus` role and database, writes `database_url`,

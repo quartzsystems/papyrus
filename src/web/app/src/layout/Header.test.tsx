@@ -91,7 +91,7 @@ describe("header", () => {
     });
     expect(nav.getByRole("link", { name: "Organizations" }).getAttribute("aria-current")).toBe("page");
     expect(nav.getByRole("link", { name: "Dashboard" }).getAttribute("aria-current")).toBeNull();
-    expect(document.title).toBe("Organizations · Papyrus");
+    expect(document.title).toBe("Organizations — Papyrus");
   });
 
   it("matches tabs by path segment, not prefix", () => {
@@ -102,6 +102,22 @@ describe("header", () => {
 });
 
 describe("sign out", () => {
+  it("shows the profile picture, or the default one without it", async () => {
+    const url = `/api/v1/users/${ADA.id}/avatar?v=1`;
+    signIn({ ...ADA, avatar_url: url });
+    const { unmount } = renderApp("/dashboard");
+    const button = await screen.findByRole("button", { name: "Ada Lovelace" });
+    expect(button.querySelector("img")?.getAttribute("src")).toBe(url);
+    unmount();
+
+    signIn(ADA);
+    renderApp("/dashboard");
+    const plain = await screen.findByRole("button", { name: "Ada Lovelace" });
+    expect(plain.querySelector("img")).toBeNull();
+    // The default picture: the filled silhouette.
+    expect(plain.querySelector(".mantine-Avatar-placeholder .tabler-icon-user-filled")).not.toBeNull();
+  });
+
   it("ends the session, clears the cache and goes to the login page for good", async () => {
     const user = userEvent.setup();
     signIn(ADA);
@@ -113,8 +129,10 @@ describe("sign out", () => {
 
     await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
     const item = await screen.findByRole("menuitem", { name: "Sign out" });
-    // The name heads the menu, for narrow screens where the button shows only the icon.
-    expect(within(item.closest("[role=menu]") as HTMLElement).getByText("Ada Lovelace")).toBeTruthy();
+    // Name and email head the menu, for narrow screens where the button shows only the icon.
+    const menu = within(item.closest("[role=menu]") as HTMLElement);
+    expect(menu.getByText("Ada Lovelace")).toBeTruthy();
+    expect(menu.getByText("ada@example.com")).toBeTruthy();
     signIn(null);
     await user.click(item);
 
@@ -156,14 +174,14 @@ describe("pages", () => {
     renderApp(path);
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeTruthy();
     expect(screen.getByText("This section is not built yet.")).toBeTruthy();
-    expect(document.title).toBe(`${title} · Papyrus`);
+    expect(document.title).toBe(`${title} — Papyrus`);
   });
 
   it("the Admin page shows that the server accepted the check", async () => {
     signIn(ADA);
     renderApp("/admin");
     expect(await screen.findByText("Accepted")).toBeTruthy();
-    expect(document.title).toBe("Admin · Papyrus");
+    expect(document.title).toBe("Admin — Papyrus");
   });
 
   it("the Admin page shows when the server refuses", async () => {
@@ -177,6 +195,6 @@ describe("pages", () => {
     signIn(GRACE);
     renderApp("/nowhere");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
-    expect(document.title).toBe("Page not found · Papyrus");
+    expect(document.title).toBe("Page not found — Papyrus");
   });
 });
