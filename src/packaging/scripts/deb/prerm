@@ -1,0 +1,16 @@
+#!/bin/sh
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Debian prerm: stop and disable the service on removal, not on upgrade.
+
+set -e
+
+case "$1" in
+  remove | deconfigure)
+    /usr/lib/papyrus/package-hooks.sh remove
+    ;;
+esac
+
+exit 0

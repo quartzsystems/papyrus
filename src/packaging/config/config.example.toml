@@ -1,0 +1,30 @@
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Papyrus configuration: /etc/papyrus/config.toml
+#
+# Every key can be overridden by an environment variable:
+#   listen          PAPYRUS_LISTEN
+#   database_url    PAPYRUS_DATABASE_URL
+#   public_url      PAPYRUS_PUBLIC_URL
+#   master_key_file PAPYRUS_MASTER_KEY_FILE
+#   log.format      PAPYRUS_LOG_FORMAT
+
+# Address the HTTP server listens on. Put a TLS-terminating reverse proxy in
+# front of it; keep it on 127.0.0.1 unless the proxy runs elsewhere.
+listen = "127.0.0.1:8080"
+
+# PostgreSQL 15 or newer. Required. The database may be local or remote.
+# database_url = "postgres://papyrus:CHANGE-ME@localhost:5432/papyrus"
+
+# The URL users reach Papyrus at, through the reverse proxy.
+public_url = "https://papyrus.example.com"
+
+# Created on install (mode 0600, owner papyrus). Back it up: without it, stored
+# secrets cannot be decrypted. Never replace it on a running installation.
+master_key_file = "/etc/papyrus/master.key"
+
+[log]
+# "text" or "json"
+format = "text"

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Debian postinst: "configure" with an empty $2 is a first install, otherwise
+# $2 is the previously configured version.
+
+set -e
+
+case "$1" in
+  configure)
+    if [ -z "${2:-}" ]; then
+      /usr/lib/papyrus/package-hooks.sh install
+    else
+      /usr/lib/papyrus/package-hooks.sh upgrade
+    fi
+    ;;
+esac
+
+exit 0

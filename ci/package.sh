@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Builds the release packages. The only thing that does; CI and `just package`
+# both call it. Needs Linux x86_64 with musl-tools, bun, cargo-deb and
+# cargo-generate-rpm.
+#
+#   ci/package.sh [--out DIR] [--skip-build] [--version X.Y.Z]
+#
+# Writes into DIR (default dist/):
+#   papyrus_<version>_amd64.deb
+#   papyrus-<version>-1.x86_64.rpm
+#   install.sh
+#   SHA256SUMS
+#
+# The version comes from ci/version.sh. --version is for the install/update
+# test only: it rebuilds this commit as if VERSION said X.Y.Z.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+TARGET=x86_64-unknown-linux-musl
+
+die() {
+  echo "package.sh: $*" >&2
+  exit 1
+}
+
+main() {
+  local out=dist skip_build=0 override="" version
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --out) out="$2"; shift 2 ;;
+      --skip-build) skip_build=1; shift ;;
+      --version) override="$2"; shift 2 ;;
+      *) die "unknown argument '$1'" ;;
+    esac
+  done
+
+  version="$(ci/version.sh)"
+  if [ -n "$override" ]; then
+    [[ "$override" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version must be MAJOR.MINOR.PATCH"
+    version="$override"
+  fi
+
+  for tool in cargo bun cargo-deb cargo-generate-rpm sha256sum file; do
+    command -v "$tool" >/dev/null || die "$tool is required"
+  done
+
+  if [ "$skip_build" -eq 0 ]; then
+    (cd src/web/app && bun install --frozen-lockfile && bun run build)
+    PAPYRUS_VERSION_OVERRIDE="$override" \
+      cargo build --release --locked --target "$TARGET" -p papyrus
+  fi
+
+  local bin="${CARGO_TARGET_DIR:-target}/$TARGET/release/papyrus"
+  [ -x "$bin" ] || die "$bin not found; build first or drop --skip-build"
+  local kind
+  kind="$(file "$bin")"
+  case "$kind" in
+    *"statically linked"* | *"static-pie linked"*) ;;
+    *) die "$bin is not statically linked: $kind" ;;
+  esac
+  local reported
+  reported="$("$bin" --version)"
+  [[ "$reported" == "papyrus $version "* ]] || die "binary reports '$reported', expected version $version"
+
+  mkdir -p "$out"
+  local deb="papyrus_${version}_amd64.deb"
+  local rpm="papyrus-${version}-1.x86_64.rpm"
+  rm -f "$out/$deb" "$out/$rpm" "$out/SHA256SUMS"
+
+  cargo deb -p papyrus --no-build --no-strip --target "$TARGET" \
+    --deb-version "$version" --output "$out/$deb"
+  cargo generate-rpm -p src/server/papyrus --target "$TARGET" \
+    --set-metadata "version = \"$version\"" --output "$out/$rpm"
+
+  if [ -f install.sh ]; then
+    cp install.sh "$out/install.sh"
+  fi
+  (cd "$out" && sha256sum "$deb" "$rpm" > SHA256SUMS)
+
+  echo "packaged $version into $out/:"
+  ls -l "$out"
+}
+
+main "$@"

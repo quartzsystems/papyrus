@@ -1,0 +1,53 @@
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+[Unit]
+Description=Papyrus IT documentation platform
+Documentation=https://github.com/quartzsystems/papyrus
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=no
+User=papyrus
+Group=papyrus
+Environment=PAPYRUS_CONFIG=/etc/papyrus/config.toml
+# Bring the schema up to date on every start or restart, then serve.
+ExecStartPre=/usr/bin/papyrus migrate
+ExecStart=/usr/bin/papyrus serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+StateDirectory=papyrus
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/papyrus
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

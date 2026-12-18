@@ -1,0 +1,25 @@
+#!/bin/sh
+# Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+# licensed under the terms of the MIT license which can be found in the
+# root directory of this project.
+
+# Debian postrm. Purge removes config.toml (dpkg also purges conffiles). It never
+# removes master.key, /var/lib/papyrus or the database.
+
+set -e
+
+case "$1" in
+  remove)
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+      systemctl daemon-reload || true
+    fi
+    ;;
+  purge)
+    rm -f /etc/papyrus/config.toml
+    if [ -e /etc/papyrus/master.key ]; then
+      echo "papyrus: kept /etc/papyrus/master.key and /var/lib/papyrus; remove them by hand only if the data is gone for good"
+    fi
+    ;;
+esac
+
+exit 0

@@ -40,6 +40,7 @@ check-version:
 
 shellcheck:
     shellcheck ci/*.sh
+    shellcheck -s sh src/packaging/scripts/package-hooks.sh src/packaging/scripts/deb/* src/packaging/scripts/rpm/*.sh
 
 # Start the development PostgreSQL.
 db-up:
@@ -79,6 +80,10 @@ web-build: web-install
 build: web-build
     cargo build --release --locked --target x86_64-unknown-linux-musl -p papyrus
     @echo "built target/x86_64-unknown-linux-musl/release/papyrus"
+
+# .deb, .rpm and SHA256SUMS into dist/ (Linux; see ci/package.sh).
+package:
+    ci/package.sh
 
 # Development: PostgreSQL, the server on :8080 and Vite on :5173 (hot reload).
 # Open http://localhost:5173; /api is proxied to the server.

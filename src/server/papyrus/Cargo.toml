@@ -34,3 +34,53 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 vault = { path = "../../security/vault" }
 zeroize = "1.9.2"
+
+# Packaging. The package version is not written here: ci/package.sh passes it
+# from ci/version.sh (VERSION) on the command line.
+
+[package.metadata.deb]
+name = "papyrus"
+maintainer = "Quartz Systems <https://github.com/quartzsystems/papyrus>"
+copyright = "2026 Quartz Systems"
+license-file = ["../../../LICENSE", "0"]
+extended-description = """\
+Self-hosted IT documentation platform: one instance, many client \
+organizations, each with structured assets, credentials and documents. \
+Needs PostgreSQL 15 or newer, local or remote."""
+section = "web"
+priority = "optional"
+depends = ""
+suggests = "postgresql (>= 15)"
+maintainer-scripts = "../../packaging/scripts/deb/"
+conf-files = ["/etc/papyrus/config.toml"]
+assets = [
+    ["target/release/papyrus", "usr/bin/papyrus", "755"],
+    ["../../packaging/systemd/papyrus.service", "usr/lib/systemd/system/papyrus.service", "644"],
+    ["../../packaging/systemd/sysusers.conf", "usr/lib/sysusers.d/papyrus.conf", "644"],
+    ["../../packaging/config/config.example.toml", "usr/share/papyrus/config.example.toml", "644"],
+    ["../../packaging/config/config.example.toml", "etc/papyrus/config.toml", "640"],
+    ["../../packaging/scripts/package-hooks.sh", "usr/lib/papyrus/package-hooks.sh", "755"],
+]
+
+[package.metadata.generate-rpm]
+name = "papyrus"
+summary = "Self-hosted IT documentation platform"
+url = "https://github.com/quartzsystems/papyrus"
+release = "1"
+auto-req = "no"
+pre_install_script = "../../packaging/scripts/rpm/pre.sh"
+post_install_script = "../../packaging/scripts/rpm/post.sh"
+pre_uninstall_script = "../../packaging/scripts/rpm/preun.sh"
+post_uninstall_script = "../../packaging/scripts/rpm/postun.sh"
+assets = [
+    { source = "target/release/papyrus", dest = "/usr/bin/papyrus", mode = "755" },
+    { source = "../../packaging/systemd/papyrus.service", dest = "/usr/lib/systemd/system/papyrus.service", mode = "644" },
+    { source = "../../packaging/systemd/sysusers.conf", dest = "/usr/lib/sysusers.d/papyrus.conf", mode = "644" },
+    { source = "../../packaging/config/config.example.toml", dest = "/usr/share/papyrus/config.example.toml", mode = "644" },
+    { source = "../../packaging/config/config.example.toml", dest = "/etc/papyrus/config.toml", mode = "640", group = "papyrus", config = "noreplace" },
+    { source = "../../packaging/scripts/package-hooks.sh", dest = "/usr/lib/papyrus/package-hooks.sh", mode = "755" },
+    { source = "../../../LICENSE", dest = "/usr/share/licenses/papyrus/LICENSE", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.suggests]
+postgresql-server = ">= 15"
