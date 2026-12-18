@@ -22,7 +22,7 @@ export function useCurrentOrganization(): UseQueryResult<OrganizationDetail> {
 /** Sets the tab title to the organization's name and, below Home, the page's. */
 export function useOrganizationPageTitle(page?: string): void {
   const name = useCurrentOrganization().data?.name ?? "Organization";
-  usePageTitle(page === undefined ? name : `${page} · ${name}`);
+  usePageTitle(page === undefined ? name : `${page} — ${name}`);
 }
 
 /** The breadcrumb for an organization: its name. */

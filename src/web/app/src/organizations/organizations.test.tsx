@@ -250,7 +250,7 @@ describe("Organizations", () => {
     expect(sidebar.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
     await user.click(sidebar.getByRole("link", { name: "Vendors / Support" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Vendors / Support" })).toBeTruthy();
-    expect(document.title).toBe("Vendors / Support · Acme Corp — Papyrus");
+    expect(document.title).toBe("Vendors / Support — Acme Corp — Papyrus");
     expect(crumbs.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Organizations",
       "Acme Corp",

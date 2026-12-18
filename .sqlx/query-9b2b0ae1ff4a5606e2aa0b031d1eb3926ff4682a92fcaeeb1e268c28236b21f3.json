@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into password_access_users (password_id, user_id)\n         select $1, u.id from users u where u.id = any($2) and u.archived_at is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b2b0ae1ff4a5606e2aa0b031d1eb3926ff4682a92fcaeeb1e268c28236b21f3"
+}

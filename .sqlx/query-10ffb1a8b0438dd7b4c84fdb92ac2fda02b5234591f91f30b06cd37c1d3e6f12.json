@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes, password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords where id = $1",
+  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes, access, created_by,\n                  password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords where id = $1",
   "describe": {
     "columns": [
       {
@@ -115,18 +115,40 @@
       },
       {
         "ordinal": 10,
+        "name": "access",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "access"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "has_otp!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "strength",
         "type_info": "Int2",
         "origin": {
@@ -137,7 +159,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "password_changed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -148,7 +170,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -159,7 +181,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -170,7 +192,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -197,6 +219,8 @@
       false,
       false,
       false,
+      false,
+      true,
       null,
       null,
       true,
@@ -206,5 +230,5 @@
       true
     ]
   },
-  "hash": "27550e2cb00865e33c14ca6655b99b4d34c744aaee3c927f89012df3b0a27410"
+  "hash": "10ffb1a8b0438dd7b4c84fdb92ac2fda02b5234591f91f30b06cd37c1d3e6f12"
 }

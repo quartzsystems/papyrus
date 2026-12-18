@@ -7,7 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RequirePermission } from "../../../../../auth/guards";
-import { useOrganizationPageTitle } from "../../../../../organizations/OrganizationPage";
+import {
+  useCurrentOrganization,
+  useOrganizationPageTitle,
+} from "../../../../../organizations/OrganizationPage";
 import { PasswordForm } from "../../../../../passwords/PasswordForm";
 import { passwordListQueryOptions } from "../../../../../passwords/queries";
 
@@ -17,7 +20,7 @@ interface NewSearch {
 }
 
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords/new")({
-  staticData: { crumb: "New Password" },
+  staticData: { crumb: "Create Password" },
   validateSearch: (search: Record<string, unknown>): NewSearch =>
     typeof search.folder === "string" && search.folder !== "" ? { folder: search.folder } : {},
   component: () => (
@@ -28,27 +31,29 @@ export const Route = createFileRoute("/_app/organizations/$shortId/passwords/new
 });
 
 function NewPasswordPage() {
-  useOrganizationPageTitle("New Password");
+  useOrganizationPageTitle("Create Password");
+  const organizationName = useCurrentOrganization().data?.name ?? "this organization";
   const { shortId } = Route.useParams();
   const { folder } = Route.useSearch();
   const navigate = useNavigate();
   const list = useQuery(passwordListQueryOptions(shortId));
   return (
     <Stack gap="lg">
-      <Title order={1}>New Password</Title>
+      <Title order={1}>Create Password</Title>
       {list.isPending && (
-        <Center py="xl" maw="48rem">
+        <Center py="xl" maw="52rem">
           <Loader size="sm" aria-label="Loading" />
         </Center>
       )}
       {list.error !== null && (
-        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="48rem">
+        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="52rem">
           The organization&rsquo;s folders could not be loaded. {list.error.message}
         </Alert>
       )}
       {list.data !== undefined && (
         <PasswordForm
           organization={shortId}
+          organizationName={organizationName}
           password={null}
           folders={list.data.folders}
           categories={list.data.categories}

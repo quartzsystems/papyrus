@@ -114,6 +114,12 @@ data key, with the owning row id as associated data.
   organization reads and reveals, `documentation.create` adds passwords and
   folders, `documentation.edit` changes them, `documentation.delete` archives
   and restores. Passwords of an archived organization are read-only.
+- On top of that, each password's `access` says who sees it: `organization`
+  (everyone with access to it), `specific` (the users in
+  `password_access_users` and members of the groups in
+  `password_access_groups`) or `private` (only `created_by`). Administrators and
+  the creator always see it. `db::passwords::{list, visible, count_visible}`
+  apply the rule; a password someone may not see answers 404 to them.
 - Secrets that belong to no organization use **instance keys**, one per purpose, in
   `instance_keys`, wrapped with `papyrus:instance-key:<purpose>` as associated data.
   `serve` loads (or on first start creates) the `auth` and `organizations` keys with

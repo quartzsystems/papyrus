@@ -124,3 +124,16 @@ All notable changes to Papyrus are recorded here. Add entries under
 - Administrators can require two-factor authentication of one user, in the
   user form, without requiring it of everyone (migration 0015).
 - The breadcrumb bar has its own shade, between the page's and the header's.
+- Password access: everyone in the organization, specific users and groups,
+  or only the creator, set in a Security panel on the password form;
+  administrators always see them (migration 0017). Folders can be selected and
+  deleted (their passwords move to the top level), show how many passwords
+  they hold, and take passwords dragged onto them. The sidebar shows the
+  organization's password count. The password form and page follow a simpler
+  label-and-value layout.
+- Tables fill the page however their columns are sized, keep the Actions
+  column pinned at the right, and double-clicking a column's edge puts just
+  that column back.
+- The sidebar resizes from its edge (double-click for the default width) and
+  collapses to icons, by its button or by dragging it narrow; long names end
+  in an ellipsis. Page titles use em dashes throughout.

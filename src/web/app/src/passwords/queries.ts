@@ -41,9 +41,14 @@ export const passwordQueryOptions = (shortId: string) =>
     },
   });
 
+/** Reloads the passwords, and the organization for its sidebar count. */
 function useRefresh() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: queryKeys.passwords });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.passwords }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organizationDetails }),
+    ]);
 }
 
 export function useCreatePassword(organization: string) {
@@ -136,4 +141,54 @@ export async function oneTimeCode(id: string): Promise<OneTimeCode> {
 export function openableUrl(url: string): string | null {
   if (url === "") return null;
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+}
+
+export type AccessOptions = Schemas["AccessOptions"];
+export type AccessLevel = Schemas["AccessLevel"];
+
+/** Whom the organization's passwords can be shared with. */
+export const accessOptionsQueryOptions = (organization: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.passwords, "access-options", organization],
+    queryFn: async (): Promise<AccessOptions> => {
+      const { data, error, response } = await api.GET(
+        "/api/v1/organizations/{id}/password-access",
+        { params: { path: { id: organization } } },
+      );
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Moves passwords into a folder, or with `null` out of their folder. */
+export function useMovePasswords() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ ids, folder }: { ids: readonly string[]; folder: string | null }) => {
+      for (const id of ids) {
+        const { error, response } = await api.PATCH("/api/v1/passwords/{id}", {
+          params: { path: { id } },
+          body: { folder_id: folder },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Deletes folders; their passwords move to the top level. */
+export function useDeleteFolders() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      for (const id of ids) {
+        const { error, response } = await api.DELETE("/api/v1/password-folders/{id}", {
+          params: { path: { id } },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
+  });
 }

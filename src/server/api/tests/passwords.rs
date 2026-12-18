@@ -380,3 +380,139 @@ async fn passwords_follow_access_and_permissions(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::OK);
 }
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn access_limits_who_sees_a_password(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("root@example.com", PW, model::Role::Admin)
+        .await;
+    let admin = app.login("root@example.com", PW).await;
+    let org = organization(&app, &admin, "Acme").await;
+    let org_id = org["id"].as_str().unwrap().to_owned();
+    for email in ["ed@example.com", "eve@example.com"] {
+        let res = app
+            .send(
+                Method::POST,
+                "/api/v1/users",
+                Some(
+                    json!({ "email": email, "first_name": "E", "role": "editor", "password": PW }),
+                ),
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED);
+    }
+    let ed = app.login("ed@example.com", PW).await;
+    let eve = app.login("eve@example.com", PW).await;
+    let options = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/organizations/{org_id}/password-access"),
+            None,
+            &ed,
+        )
+        .await
+        .json();
+    let eve_id = options["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["email"] == "eve@example.com")
+        .unwrap()["id"]
+        .clone();
+
+    // Ed's private password: Ed and administrators see it, Eve does not.
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{org_id}/passwords"),
+            Some(json!({ "name": "Ed's", "password": "x", "access": "private" })),
+            &ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    assert_eq!(res.json()["access"], "private");
+    let id = res.json()["id"].as_str().unwrap().to_owned();
+    let count = |s: &common::Session| {
+        let app = &app;
+        let path = format!("/api/v1/organizations/{org_id}");
+        let s = s.clone();
+        async move { app.send(Method::GET, &path, None, &s).await.json()["password_count"].clone() }
+    };
+    assert_eq!(count(&ed).await, 1);
+    assert_eq!(count(&eve).await, 0);
+    assert_eq!(count(&admin).await, 1);
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/passwords/{id}/reveal"),
+            None,
+            &eve,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    let list = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/organizations/{org_id}/passwords"),
+            None,
+            &eve,
+        )
+        .await
+        .json();
+    assert_eq!(list["passwords"], json!([]));
+
+    // Shared with Eve by name.
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/passwords/{id}"),
+            Some(json!({ "access": "specific", "access_user_ids": [eve_id] })),
+            &ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    assert_eq!(res.json()["access_user_ids"], json!([eve_id]));
+    assert_eq!(count(&eve).await, 1);
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/passwords/{id}/reveal"),
+            None,
+            &eve,
+        )
+        .await;
+    assert_eq!(res.json()["password"], "x");
+
+    // Deleting a folder keeps its passwords.
+    let folder = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{org_id}/password-folders"),
+            Some(json!({ "name": "Temp" })),
+            &admin,
+        )
+        .await
+        .json()["id"]
+        .clone();
+    app.send(
+        Method::PATCH,
+        &format!("/api/v1/passwords/{id}"),
+        Some(json!({ "folder_id": folder })),
+        &ed,
+    )
+    .await;
+    let res = app
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/password-folders/{}", folder.as_str().unwrap()),
+            None,
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let res = app
+        .send(Method::GET, &format!("/api/v1/passwords/{id}"), None, &ed)
+        .await;
+    assert_eq!(res.json()["folder_id"], Value::Null);
+}

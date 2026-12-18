@@ -4,6 +4,7 @@
 
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { usePageTitle } from "../../../../../../components/usePageTitle";
+import { useCurrentOrganization } from "../../../../../../organizations/OrganizationPage";
 import { PasswordPage } from "../../../../../../passwords/PasswordPage";
 import { useCurrentPassword } from "./route";
 
@@ -15,11 +16,13 @@ function ShowPassword() {
   const { shortId } = Route.useParams();
   const navigate = useNavigate();
   const password = useCurrentPassword().data;
+  const organizationName = useCurrentOrganization().data?.name ?? "this organization";
   usePageTitle(password?.name ?? "Password");
   if (password === undefined) return null;
   return (
     <PasswordPage
       organization={shortId}
+      organizationName={organizationName}
       password={password}
       onArchived={() => {
         void navigate({ to: "/organizations/$shortId/passwords", params: { shortId } });

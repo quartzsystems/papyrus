@@ -7,7 +7,7 @@
 
 use time::OffsetDateTime;
 
-use crate::{OrganizationId, ValidationError};
+use crate::{OrganizationId, UserId, ValidationError};
 
 /// The longest password, folder or category name, in characters.
 pub const MAX_PASSWORD_NAME_CHARS: usize = 200;
@@ -42,6 +42,37 @@ impl PasswordKind {
     }
 }
 
+/// Who may see a stored password, on top of access to its organization.
+/// Administrators and the password's creator always may.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordAccess {
+    /// Everyone with access to the organization.
+    Organization,
+    /// The users and groups given.
+    Specific,
+    /// Only its creator.
+    Private,
+}
+
+impl PasswordAccess {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Organization => "organization",
+            Self::Specific => "specific",
+            Self::Private => "private",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "organization" => Some(Self::Organization),
+            "specific" => Some(Self::Specific),
+            "private" => Some(Self::Private),
+            _ => None,
+        }
+    }
+}
+
 /// A stored password, without its secret values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredPassword {
@@ -55,6 +86,9 @@ pub struct StoredPassword {
     pub kind: PasswordKind,
     pub category: String,
     pub notes: String,
+    pub access: PasswordAccess,
+    /// Who created it; `None` once that account is gone.
+    pub created_by: Option<UserId>,
     pub has_password: bool,
     pub has_otp: bool,
     /// The [`Strength`] score of the password when it was saved.

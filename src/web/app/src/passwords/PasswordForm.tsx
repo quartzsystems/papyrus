@@ -5,23 +5,30 @@
 import {
   Alert,
   Autocomplete,
+  Box,
   Button,
   Checkbox,
   Group,
+  MultiSelect,
   Paper,
   PasswordInput,
+  Radio,
   Select,
   Stack,
   Text,
   TextInput,
   Textarea,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { IconAlertCircle, IconInfoCircle, IconRefresh, IconShieldLock } from "@tabler/icons-react";
 import { ApiProblem } from "../api/problem";
+import { useCurrentUser } from "../auth/guards";
 import { passwordStrength } from "./passwordStrength";
 import {
+  accessOptionsQueryOptions,
   useCreatePassword,
   useUpdatePassword,
   type Folder,
@@ -47,23 +54,11 @@ export function generatePassword(length = GENERATED_LENGTH): string {
   return out.join("");
 }
 
-/** The form's sections, each a titled panel like the password page's. */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Paper withBorder p="md">
-      <Stack gap="md">
-        <Title order={2} size="h5">
-          {title}
-        </Title>
-        {children}
-      </Stack>
-    </Paper>
-  );
-}
-
 interface Props {
   /** The organization's short id. */
   organization: string;
+  /** The organization's name, for the Security choices. */
+  organizationName: string;
   /** The password to edit, or `null` for a new one. */
   password: PasswordDetail | null;
   folders: readonly Folder[];
@@ -76,6 +71,7 @@ interface Props {
 /** New password, or edit one. */
 export function PasswordForm({
   organization,
+  organizationName,
   password,
   folders,
   categories,
@@ -83,6 +79,9 @@ export function PasswordForm({
   onDone,
 }: Props) {
   const isNew = password === null;
+  const me = useCurrentUser();
+  const options = useQuery(accessOptionsQueryOptions(organization));
+  const mine = isNew || password.created_by === me.id;
   const create = useCreatePassword(organization);
   const update = useUpdatePassword();
   const mutation = isNew ? create : update;
@@ -100,6 +99,9 @@ export function PasswordForm({
       otp_secret: "",
       remove_otp: false,
       notes: password?.notes ?? "",
+      access: (password?.access ?? "organization"),
+      access_user_ids: password?.access_user_ids ?? [],
+      access_group_ids: password?.access_group_ids ?? [],
     },
     validate: {
       name: (v) => (v.trim() === "" ? "Enter a name." : null),
@@ -125,6 +127,9 @@ export function PasswordForm({
       username: values.username,
       url: values.url.trim(),
       notes: values.notes,
+      access: values.access,
+      access_user_ids: values.access === "specific" ? values.access_user_ids : [],
+      access_group_ids: values.access === "specific" ? values.access_group_ids : [],
     };
     if (isNew) {
       create.mutate(
@@ -150,13 +155,13 @@ export function PasswordForm({
 
   return (
     <form onSubmit={submit} noValidate>
-      <Stack gap="md" maw="48rem">
-        {mutation.error !== null && !fieldError && (
-          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
-            {mutation.error.message}
-          </Alert>
-        )}
-        <Section title="Details">
+      <Group align="flex-start" gap="xl" wrap="wrap">
+        <Stack gap="md" style={{ flex: "1 1 30rem" }} maw="52rem">
+          {mutation.error !== null && !fieldError && (
+            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+              {mutation.error.message}
+            </Alert>
+          )}
           <TextInput
             label="Name"
             withAsterisk
@@ -164,60 +169,59 @@ export function PasswordForm({
             key={form.key("name")}
             {...form.getInputProps("name")}
           />
-          <Group grow align="flex-start">
-            <Select
-              label="Folder"
-              placeholder="No folder"
-              data={folders.map((f) => ({ value: f.id, label: f.name }))}
-              clearable
-              searchable
-              nothingFoundMessage="No such folder"
-              key={form.key("folder_id")}
-              {...form.getInputProps("folder_id")}
-            />
-            <Autocomplete
-              label="Category"
-              placeholder="Such as Network or Email"
-              data={[...categories]}
-              key={form.key("category")}
-              {...form.getInputProps("category")}
-            />
-          </Group>
-        </Section>
-
-        <Section title="Credentials">
+          <Select
+            label="Folder"
+            placeholder="No folder"
+            data={folders.map((f) => ({ value: f.id, label: f.name }))}
+            clearable
+            searchable
+            nothingFoundMessage="No such folder"
+            key={form.key("folder_id")}
+            {...form.getInputProps("folder_id")}
+          />
+          <Autocomplete
+            label="Category"
+            placeholder="Search or type a new one"
+            data={[...categories]}
+            key={form.key("category")}
+            {...form.getInputProps("category")}
+          />
           <TextInput
             label="Username"
             autoComplete="off"
             key={form.key("username")}
             {...form.getInputProps("username")}
           />
-          <Stack gap="xs">
-            <Group gap="xs" align="flex-end" wrap="nowrap">
-              <PasswordInput
-                label="Password"
-                description={
-                  isNew || !password.has_password
-                    ? undefined
-                    : "Leave blank to keep the current password."
-                }
-                autoComplete="new-password"
-                disabled={v.remove_password}
-                style={{ flex: 1 }}
-                key={form.key("password")}
-                {...form.getInputProps("password")}
-              />
-              <Button
-                variant="default"
-                leftSection={<IconRefresh aria-hidden size="1rem" />}
-                disabled={v.remove_password}
-                onClick={() => {
-                  form.setFieldValue("password", generatePassword());
-                }}
-              >
-                Generate
-              </Button>
-            </Group>
+          <Stack gap={6}>
+            <PasswordInput
+              label={
+                <Group justify="space-between" wrap="nowrap" w="100%">
+                  <span>Password</span>
+                  <Button
+                    variant="subtle"
+                    size="compact-sm"
+                    leftSection={<IconRefresh aria-hidden size="0.875rem" />}
+                    disabled={v.remove_password}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      form.setFieldValue("password", generatePassword());
+                    }}
+                  >
+                    Generate
+                  </Button>
+                </Group>
+              }
+              labelProps={{ style: { display: "block", width: "100%" } }}
+              description={
+                isNew || !password.has_password
+                  ? undefined
+                  : "Leave blank to keep the current password."
+              }
+              autoComplete="new-password"
+              disabled={v.remove_password}
+              key={form.key("password")}
+              {...form.getInputProps("password")}
+            />
             {v.password !== "" && !v.remove_password && (
               <StrengthMeter score={passwordStrength(v.password)} />
             )}
@@ -229,19 +233,14 @@ export function PasswordForm({
               />
             )}
           </Stack>
-          <TextInput
-            label="URL"
-            placeholder="https://portal.example.com"
-            key={form.key("url")}
-            {...form.getInputProps("url")}
-          />
-          <Stack gap="xs">
+          <Stack gap={6}>
             <PasswordInput
               label="One-Time Password"
+              placeholder="Enter the text-based secret key"
               description={
                 !isNew && password.has_otp
                   ? "A secret is stored. Enter a new one to replace it, or leave blank to keep it."
-                  : "The setup key (base32) or otpauth:// link a service shows when you turn on its authenticator app."
+                  : "The setup key (base32) or otpauth:// link a service shows when you turn on an authenticator app."
               }
               autoComplete="off"
               disabled={v.remove_otp}
@@ -256,36 +255,119 @@ export function PasswordForm({
               />
             )}
           </Stack>
-        </Section>
-
-        <Section title="Notes">
+          <TextInput
+            label="URL"
+            placeholder="https://portal.example.com"
+            key={form.key("url")}
+            {...form.getInputProps("url")}
+          />
           <Textarea
-            aria-label="Notes"
+            label="Notes"
             autosize
             minRows={4}
             maxRows={16}
             key={form.key("notes")}
             {...form.getInputProps("notes")}
           />
-          <Text size="xs" c="dimmed">
-            Shown on the password&rsquo;s page.
-          </Text>
-        </Section>
+          <Group gap="sm">
+            <Button
+              variant="default"
+              onClick={() => {
+                onDone(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={mutation.isPending}>
+              Save
+            </Button>
+          </Group>
+        </Stack>
 
-        <Group justify="flex-end" gap="sm">
-          <Button
-            variant="default"
-            onClick={() => {
-              onDone(null);
-            }}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" loading={mutation.isPending}>
-            {isNew ? "Create Password" : "Save"}
-          </Button>
-        </Group>
-      </Stack>
+        <Paper withBorder p="md" style={{ flex: "0 1 24rem" }} miw="18rem" component="aside" aria-label="Security">
+          <Stack gap="md">
+            <Group gap="xs">
+              <IconShieldLock aria-hidden size="1.25rem" stroke={1.75} />
+              <Title order={2} size="h4" fw={400}>
+                Security
+              </Title>
+            </Group>
+            <Radio.Group
+              aria-label="Who can access this password"
+              key={form.key("access")}
+              {...form.getInputProps("access")}
+            >
+              <Stack gap="sm">
+                <Radio
+                  value="organization"
+                  label={
+                    <>
+                      All users with access to <strong>{organizationName}</strong> can access this
+                      password
+                    </>
+                  }
+                />
+                <Radio
+                  value="specific"
+                  label="Specific groups and/or users can access this password"
+                />
+                <Radio
+                  value="private"
+                  label={
+                    <Group gap={6} wrap="nowrap">
+                      <span>{mine ? "Only me" : "Only the user who created it"}</span>
+                      <Tooltip
+                        label="Administrators can see every password in the organizations they access."
+                        multiline
+                        w="16rem"
+                      >
+                        <Box component="span" c="dimmed" display="inline-flex" aria-label="About Only me">
+                          <IconInfoCircle aria-hidden size="1rem" />
+                        </Box>
+                      </Tooltip>
+                    </Group>
+                  }
+                />
+              </Stack>
+            </Radio.Group>
+            {v.access === "specific" && (
+              <Stack gap="sm">
+                {options.error !== null && (
+                  <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+                    The users and groups could not be loaded. {options.error.message}
+                  </Alert>
+                )}
+                <MultiSelect
+                  label="Groups"
+                  placeholder="Search groups"
+                  data={(options.data?.groups ?? []).map((g) => ({ value: g.id, label: g.name }))}
+                  searchable
+                  clearable
+                  nothingFoundMessage="No such group"
+                  key={form.key("access_group_ids")}
+                  {...form.getInputProps("access_group_ids")}
+                />
+                <MultiSelect
+                  label="Users"
+                  placeholder="Search users"
+                  data={(options.data?.users ?? []).map((u) => ({
+                    value: u.id,
+                    label: u.name === "" ? (u.email ?? u.id) : `${u.name} (${u.email ?? ""})`,
+                  }))}
+                  searchable
+                  clearable
+                  nothingFoundMessage="No such user"
+                  key={form.key("access_user_ids")}
+                  {...form.getInputProps("access_user_ids")}
+                />
+                <Text size="xs" c="dimmed">
+                  You{mine ? "" : ", its creator"} and administrators can always see it.
+                </Text>
+              </Stack>
+            )}
+          </Stack>
+        </Paper>
+      </Group>
     </form>
   );
 }

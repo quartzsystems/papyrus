@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select u.id, u.first_name, u.last_name, u.email from users u\n           where u.archived_at is null\n             and (u.all_organizations or u.role = 'admin'\n                  or exists (select 1 from user_organizations uo\n                             where uo.user_id = u.id and uo.organization_id = $1)\n                  or exists (select 1 from group_members gm\n                             join group_organizations go on go.group_id = gm.group_id\n                             where gm.user_id = u.id and go.organization_id = $1))\n           order by lower(u.first_name), lower(u.last_name), u.email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "first_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "first_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "last_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6dc85879012fa028e10fc905b8c709a5690298f421b3d7424dec4b697e0fb7f9"
+}

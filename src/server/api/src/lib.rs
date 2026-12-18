@@ -174,7 +174,11 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::passwords::reveal))
         .routes(routes!(routes::passwords::one_time_code))
         .routes(routes!(routes::passwords::create_folder))
-        .routes(routes!(routes::passwords::rename_folder))
+        .routes(routes!(
+            routes::passwords::rename_folder,
+            routes::passwords::delete_folder
+        ))
+        .routes(routes!(routes::passwords::access_options))
 }
 
 struct Parts {

@@ -8,8 +8,8 @@ import {
   Anchor,
   Badge,
   Button,
+  Box,
   Group,
-  Paper,
   RingProgress,
   Stack,
   Text,
@@ -41,8 +41,25 @@ import {
 import { StrengthMeter } from "./StrengthMeter";
 import classes from "./PasswordPage.module.css";
 
-const MASK = "••••••••••••";
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+/** "3 months ago", "yesterday", "just now". */
+export function relativeTime(iso: string, now = Date.now()): string {
+  const seconds = (new Date(iso).getTime() - now) / 1000;
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 365 * 24 * 3600],
+    ["month", 30 * 24 * 3600],
+    ["week", 7 * 24 * 3600],
+    ["day", 24 * 3600],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return RELATIVE.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
+}
 
 /** One labeled line of the password's details. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -67,12 +84,14 @@ function None() {
 interface Props {
   /** The organization's short id. */
   organization: string;
+  /** The organization's name, for who can access it. */
+  organizationName: string;
   password: PasswordDetail;
   onArchived: () => void;
 }
 
 /** A stored password: its fields, its value and one-time code on request, and its notes. */
-export function PasswordPage({ organization, password: p, onArchived }: Props) {
+export function PasswordPage({ organization, organizationName, password: p, onArchived }: Props) {
   const canEdit = useCan("documentation.edit");
   const canArchive = useCan("documentation.delete");
   const archive = useSetArchived();
@@ -82,9 +101,14 @@ export function PasswordPage({ organization, password: p, onArchived }: Props) {
   return (
     <Stack gap="lg">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Group gap="sm" wrap="nowrap" miw={0}>
+        <Group gap="sm" wrap="nowrap" miw={0} align="baseline">
           <Title order={1} style={{ overflowWrap: "anywhere" }}>
             {p.name}
+            {p.category !== "" && (
+              <Text span inherit c="dimmed" fw={300} ml="sm">
+                {p.category}
+              </Text>
+            )}
           </Title>
           {archived && (
             <Badge color="gray" variant="light">
@@ -139,7 +163,7 @@ export function PasswordPage({ organization, password: p, onArchived }: Props) {
         </Alert>
       )}
 
-      <Paper withBorder maw="56rem">
+      <Box maw="56rem">
         <Field label="Password Strength">
           {p.strength === null ? <None /> : <StrengthMeter score={p.strength as StrengthScore} />}
         </Field>
@@ -185,7 +209,6 @@ export function PasswordPage({ organization, password: p, onArchived }: Props) {
             </Group>
           )}
         </Field>
-        <Field label="Category">{p.category === "" ? <None /> : <Text size="sm">{p.category}</Text>}</Field>
         {p.folder_name !== null && (
           <Field label="Folder">
             <Anchor
@@ -203,25 +226,41 @@ export function PasswordPage({ organization, password: p, onArchived }: Props) {
             </Anchor>
           </Field>
         )}
-      </Paper>
+        <Field label="Access">
+          <Text size="sm">
+            {p.access === "organization"
+              ? `Everyone with access to ${organizationName}`
+              : p.access === "specific"
+                ? "Specific groups and users"
+                : "Only the user who created it"}
+          </Text>
+        </Field>
+      </Box>
 
       {p.notes.trim() !== "" && (
-        <Paper withBorder p="md" maw="56rem">
-          <Stack gap="xs">
-            <Title order={2} size="h5">
-              Notes
-            </Title>
-            <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {p.notes}
-            </Text>
-          </Stack>
-        </Paper>
+        <Stack gap="xs" maw="56rem">
+          <Title order={2} size="h4" fw={400}>
+            Notes
+          </Title>
+          <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {p.notes}
+          </Text>
+        </Stack>
       )}
 
-      <Text size="sm" c="dimmed">
-        Password Changed:{" "}
-        {p.password_changed_at === null ? "Never" : DATE.format(new Date(p.password_changed_at))}
-      </Text>
+      <Box maw="56rem">
+        <Field label="Password Changed">
+          {p.password_changed_at === null ? (
+            <Text size="sm">Never</Text>
+          ) : (
+            <Tooltip label={DATE.format(new Date(p.password_changed_at))} openDelay={300}>
+              <Text size="sm" span>
+                {relativeTime(p.password_changed_at)}
+              </Text>
+            </Tooltip>
+          )}
+        </Field>
+      </Box>
     </Stack>
   );
 }
@@ -230,39 +269,47 @@ export function PasswordPage({ organization, password: p, onArchived }: Props) {
 function PasswordValue({ id }: { id: string }) {
   const [shown, setShown] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const show = () => {
+    revealPassword(id).then(
+      (v) => {
+        setFailed(null);
+        setShown(v);
+      },
+      (e: unknown) => {
+        setFailed(e instanceof Error ? e.message : "The password could not be shown.");
+      },
+    );
+  };
   return (
     <Group gap="xs" wrap="nowrap">
-      <Text size="sm" className={classes.secret} aria-label={shown === null ? "Hidden" : undefined}>
-        {shown ?? MASK}
-      </Text>
-      <Tooltip label={shown === null ? "Show Password" : "Hide Password"} openDelay={400}>
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          aria-label={shown === null ? "Show Password" : "Hide Password"}
-          onClick={() => {
-            if (shown !== null) {
-              setShown(null);
-              return;
-            }
-            revealPassword(id).then(
-              (v) => {
-                setFailed(null);
-                setShown(v);
-              },
-              (e: unknown) => {
-                setFailed(e instanceof Error ? e.message : "The password could not be shown.");
-              },
-            );
-          }}
+      {shown === null ? (
+        <Button
+          variant="default"
+          size="compact-sm"
+          leftSection={<IconEye aria-hidden size="0.875rem" />}
+          onClick={show}
         >
-          {shown === null ? (
-            <IconEye aria-hidden size="1rem" stroke={1.75} />
-          ) : (
-            <IconEyeOff aria-hidden size="1rem" stroke={1.75} />
-          )}
-        </ActionIcon>
-      </Tooltip>
+          Show Password
+        </Button>
+      ) : (
+        <>
+          <Text size="sm" className={classes.secret}>
+            {shown}
+          </Text>
+          <Tooltip label="Hide Password" openDelay={400}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label="Hide Password"
+              onClick={() => {
+                setShown(null);
+              }}
+            >
+              <IconEyeOff aria-hidden size="1rem" stroke={1.75} />
+            </ActionIcon>
+          </Tooltip>
+        </>
+      )}
       <CopyButton label="Copy Password" value={() => shown ?? revealPassword(id)} />
       {failed !== null && (
         <Text size="xs" c="red">
@@ -314,12 +361,13 @@ function OneTimeValue({ id }: { id: string }) {
   }, [shown, code, load]);
 
   const digits = code?.code ?? "";
-  const display = shown && digits !== "" ? `${digits.slice(0, 3)} ${digits.slice(3)}` : "••• •••";
   return (
     <Group gap="xs" wrap="nowrap">
-      <Text size="sm" className={classes.secret} aria-label={shown ? undefined : "Hidden"}>
-        {display}
-      </Text>
+      {shown && digits !== "" && (
+        <Text size="sm" className={classes.secret}>
+          {`${digits.slice(0, 3)} ${digits.slice(3)}`}
+        </Text>
+      )}
       {shown && code !== null && (
         <Tooltip label={`Changes in ${String(Math.max(0, left))} seconds`} openDelay={400}>
           <RingProgress
@@ -336,17 +384,26 @@ function OneTimeValue({ id }: { id: string }) {
           />
         </Tooltip>
       )}
-      <Tooltip label={shown ? "Hide OTP" : "Show OTP"} openDelay={400}>
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          aria-label={shown ? "Hide OTP" : "Show OTP"}
-          onClick={() => {
-            if (shown) {
+      {shown ? (
+        <Tooltip label="Hide OTP" openDelay={400}>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label="Hide OTP"
+            onClick={() => {
               setShown(false);
               setCode(null);
-              return;
-            }
+            }}
+          >
+            <IconEyeOff aria-hidden size="1rem" stroke={1.75} />
+          </ActionIcon>
+        </Tooltip>
+      ) : (
+        <Button
+          variant="default"
+          size="compact-sm"
+          leftSection={<IconEye aria-hidden size="0.875rem" />}
+          onClick={() => {
             load().then(
               () => {
                 setShown(true);
@@ -355,13 +412,9 @@ function OneTimeValue({ id }: { id: string }) {
             );
           }}
         >
-          {shown ? (
-            <IconEyeOff aria-hidden size="1rem" stroke={1.75} />
-          ) : (
-            <IconEye aria-hidden size="1rem" stroke={1.75} />
-          )}
-        </ActionIcon>
-      </Tooltip>
+          Show OTP
+        </Button>
+      )}
       <CopyButton
         label="Copy OTP"
         value={() => (shown && code !== null && left > 1 ? code.code : load())}

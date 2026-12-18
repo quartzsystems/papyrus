@@ -27,16 +27,19 @@ import {
   IconKey,
   IconPlus,
   IconSearch,
+  IconTrash,
 } from "@tabler/icons-react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCan } from "../../../../../auth/guards";
 import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../../organizations/OrganizationPage";
 import { ArchivePasswordsModal } from "../../../../../passwords/ArchivePasswordsModal";
+import { DeleteFoldersModal } from "../../../../../passwords/DeleteFoldersModal";
 import { FolderModal } from "../../../../../passwords/FolderModal";
-import { PasswordsTable, type Row } from "../../../../../passwords/PasswordsTable";
+import { PasswordsTable, rowKey, type Row } from "../../../../../passwords/PasswordsTable";
 import {
   passwordListQueryOptions,
+  useMovePasswords,
   useSetArchived,
   type Folder,
   type PasswordView,
@@ -70,12 +73,18 @@ function PasswordsPage() {
   const canArchive = useCan("documentation.delete") && writable;
   const list = useQuery(passwordListQueryOptions(shortId));
   const restore = useSetArchived();
+  const move = useMovePasswords();
 
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [archiving, setArchiving] = useState<PasswordView[] | null>(null);
   const [editingFolder, setEditingFolder] = useState<Folder | "new" | null>(null);
+  const [deletingFolders, setDeletingFolders] = useState<{ folder: Folder; count: number }[] | null>(
+    null,
+  );
+  const [dragging, setDragging] = useState<string[] | null>(null);
+  const [overTop, setOverTop] = useState(false);
 
   const q = search.trim().toLowerCase();
   const data = list.data;
@@ -120,6 +129,10 @@ function PasswordsPage() {
       ? [r.password]
       : [],
   );
+  const chosenFolders = rows.flatMap((r) =>
+    r.kind === "folder" && selected.has(rowKey(r)) ? [{ folder: r.folder, count: r.count }] : [],
+  );
+  const chosenCount = rows.filter((r) => selected.has(rowKey(r))).length;
 
   const clear = () => {
     setSelected(new Set());
@@ -132,7 +145,30 @@ function PasswordsPage() {
           <Title order={1}>Passwords</Title>
         ) : (
           <Group gap="xs" wrap="nowrap" miw={0}>
-            <Title order={1}>
+            <Title
+              order={1}
+              // Dropping passwords here takes them out of the folder.
+              px={4}
+              bdrs="xs"
+              bg={overTop ? "var(--mantine-primary-color-light)" : undefined}
+              onDragOver={(e) => {
+                if (dragging === null) return;
+                e.preventDefault();
+                setOverTop(true);
+              }}
+              onDragLeave={() => {
+                setOverTop(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOverTop(false);
+                if (dragging !== null) {
+                  move.mutate({ ids: dragging, folder: null });
+                  clear();
+                }
+                setDragging(null);
+              }}
+            >
               <Anchor
                 inherit
                 c="dimmed"
@@ -215,17 +251,30 @@ function PasswordsPage() {
           )}
         </Group>
 
-        {chosen.length > 0 && (
+        {chosenCount > 0 && (
           <Paper withBorder px="md" py="xs">
             <Group justify="space-between">
               <Text size="sm">
-                {chosen.length === 1 ? "1 selected" : `${String(chosen.length)} selected`}
+                {chosenCount === 1 ? "1 selected" : `${String(chosenCount)} selected`}
               </Text>
               <Group gap="xs">
                 <Button variant="default" size="xs" onClick={clear}>
                   Clear Selection
                 </Button>
-                {canArchive && (
+                {canArchive && chosenFolders.length > 0 && (
+                  <Button
+                    color="red.8"
+                    size="xs"
+                    variant="outline"
+                    leftSection={<IconTrash aria-hidden size="0.875rem" />}
+                    onClick={() => {
+                      setDeletingFolders(chosenFolders);
+                    }}
+                  >
+                    {chosenFolders.length === 1 ? "Delete Folder" : "Delete Folders"}
+                  </Button>
+                )}
+                {canArchive && chosen.length > 0 && (
                   <Button
                     color="red.8"
                     size="xs"
@@ -245,6 +294,11 @@ function PasswordsPage() {
         {restore.isError && (
           <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             {restore.error.message}
+          </Alert>
+        )}
+        {move.isError && (
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            The passwords could not be moved. {move.error.message}
           </Alert>
         )}
         {list.isPending && (
@@ -278,7 +332,16 @@ function PasswordsPage() {
             selected={selected}
             onSelectedChange={setSelected}
             onRenameFolder={setEditingFolder}
+            onDeleteFolder={(f) => {
+              setDeletingFolders([f]);
+            }}
             onArchive={setArchiving}
+            dragging={dragging}
+            onDraggingChange={setDragging}
+            onMove={(ids, folder) => {
+              move.mutate({ ids, folder });
+              clear();
+            }}
             onRestore={(p) => {
               restore.mutate({ ids: [p.id], restore: true });
             }}
@@ -291,6 +354,16 @@ function PasswordsPage() {
         folder={editingFolder}
         onClose={() => {
           setEditingFolder(null);
+        }}
+      />
+      <DeleteFoldersModal
+        folders={deletingFolders}
+        onClose={() => {
+          setDeletingFolders(null);
+        }}
+        onDeleted={() => {
+          setDeletingFolders(null);
+          clear();
         }}
       />
       <ArchivePasswordsModal

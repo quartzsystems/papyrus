@@ -8,6 +8,7 @@ import { IconAlertCircle } from "@tabler/icons-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { RequirePermission } from "../../../../../../auth/guards";
 import { usePageTitle } from "../../../../../../components/usePageTitle";
+import { useCurrentOrganization } from "../../../../../../organizations/OrganizationPage";
 import { PasswordForm } from "../../../../../../passwords/PasswordForm";
 import { passwordListQueryOptions } from "../../../../../../passwords/queries";
 import { useCurrentPassword } from "./route";
@@ -27,33 +28,33 @@ function EditPasswordPage() {
   const password = useCurrentPassword().data;
   usePageTitle(`Edit ${password?.name ?? "Password"}`);
   const list = useQuery(passwordListQueryOptions(shortId));
+  const organizationName = useCurrentOrganization().data?.name ?? "this organization";
   const back = () => {
     void navigate({ to: "/organizations/$shortId/passwords/$passwordId", params: { shortId, passwordId } });
   };
   if (password === undefined) return null;
   return (
     <Stack gap="lg">
-      <Title order={1} style={{ overflowWrap: "anywhere" }}>
-        Edit {password.name}
-      </Title>
+      <Title order={1}>Edit Password</Title>
       {password.archived_at !== null && (
-        <Alert color="yellow" variant="light" icon={<IconAlertCircle aria-hidden />} maw="48rem">
+        <Alert color="yellow" variant="light" icon={<IconAlertCircle aria-hidden />} maw="52rem">
           This password is archived. Restore it to change it.
         </Alert>
       )}
       {list.isPending && (
-        <Center py="xl" maw="48rem">
+        <Center py="xl" maw="52rem">
           <Loader size="sm" aria-label="Loading" />
         </Center>
       )}
       {list.error !== null && (
-        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="48rem">
+        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="52rem">
           The organization&rsquo;s folders could not be loaded. {list.error.message}
         </Alert>
       )}
       {list.data !== undefined && password.archived_at === null && (
         <PasswordForm
           organization={shortId}
+          organizationName={organizationName}
           password={password}
           folders={list.data.folders}
           categories={list.data.categories}

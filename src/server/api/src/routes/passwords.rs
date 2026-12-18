@@ -17,7 +17,10 @@ use axum::{
     response::{AppendHeaders, IntoResponse},
 };
 use db::PgConnection;
-use model::{OffsetDateTime, OrganizationId, PasswordFields, StoredPassword, Strength};
+use model::{
+    GroupId, OffsetDateTime, OrganizationId, PasswordAccess, PasswordFields, StoredPassword,
+    Strength, UserId,
+};
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -102,7 +105,40 @@ impl From<&StoredPassword> for PasswordView {
     }
 }
 
-/// A stored password with its notes, without its value or one-time code.
+/// Who may see a stored password, on top of access to its organization.
+/// Administrators and the password's creator always may.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessLevel {
+    /// Everyone with access to the organization.
+    Organization,
+    /// The users and groups listed.
+    Specific,
+    /// Only the user who created it.
+    Private,
+}
+
+impl From<PasswordAccess> for AccessLevel {
+    fn from(a: PasswordAccess) -> Self {
+        match a {
+            PasswordAccess::Organization => Self::Organization,
+            PasswordAccess::Specific => Self::Specific,
+            PasswordAccess::Private => Self::Private,
+        }
+    }
+}
+
+impl From<AccessLevel> for PasswordAccess {
+    fn from(a: AccessLevel) -> Self {
+        match a {
+            AccessLevel::Organization => Self::Organization,
+            AccessLevel::Specific => Self::Specific,
+            AccessLevel::Private => Self::Private,
+        }
+    }
+}
+
+/// A stored password with its notes and access, without its value or one-time code.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PasswordDetail {
     #[serde(flatten)]
@@ -111,6 +147,42 @@ pub struct PasswordDetail {
     /// The folder's name, if it is in one.
     #[schema(required = true)]
     pub folder_name: Option<String>,
+    pub access: AccessLevel,
+    /// With `specific` access: the users who may see it.
+    pub access_user_ids: Vec<Uuid>,
+    /// With `specific` access: the groups whose members may see it.
+    pub access_group_ids: Vec<Uuid>,
+    /// Who created it; absent once that account is gone.
+    #[schema(required = true)]
+    pub created_by: Option<Uuid>,
+}
+
+/// Someone a password's access can name.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AccessCandidate {
+    pub id: Uuid,
+    pub name: String,
+    /// A user's e-mail address; absent for groups.
+    #[schema(required = true)]
+    pub email: Option<String>,
+}
+
+/// Whom an organization's passwords can be shared with.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AccessOptions {
+    /// Active users who can access the organization.
+    pub users: Vec<AccessCandidate>,
+    pub groups: Vec<AccessCandidate>,
+}
+
+impl From<db::passwords::Candidate> for AccessCandidate {
+    fn from(c: db::passwords::Candidate) -> Self {
+        Self {
+            id: c.id,
+            name: c.name,
+            email: c.email,
+        }
+    }
 }
 
 /// A folder of passwords.
@@ -167,6 +239,15 @@ pub struct CreatePassword {
     /// absent for none.
     #[serde(default)]
     pub otp_secret: Option<String>,
+    /// Who may see it (default: everyone in the organization).
+    #[serde(default)]
+    pub access: Option<AccessLevel>,
+    /// With `specific` access: users who may see it.
+    #[serde(default)]
+    pub access_user_ids: Vec<Uuid>,
+    /// With `specific` access: groups whose members may see it.
+    #[serde(default)]
+    pub access_group_ids: Vec<Uuid>,
 }
 
 /// Changes to a password. Absent fields stay as they are.
@@ -186,6 +267,10 @@ pub struct UpdatePassword {
     pub notes: Option<String>,
     /// A new TOTP secret (base32 or an `otpauth://` link); empty removes it.
     pub otp_secret: Option<String>,
+    /// Who may see it. With `specific`, the lists below replace the old ones.
+    pub access: Option<AccessLevel>,
+    pub access_user_ids: Option<Vec<Uuid>>,
+    pub access_group_ids: Option<Vec<Uuid>>,
 }
 
 /// Distinguishes an explicit `null` (`Some(None)`) from an absent field (`None`).
@@ -274,7 +359,17 @@ async fn readable(
     current
         .authorize(Action::PasswordRead, Resource::Organization(org))
         .map_err(|_| ApiError::not_found("No such password."))?;
+    if !db::passwords::visible(&mut *conn, id, viewer(current)).await? {
+        return Err(ApiError::not_found("No such password."));
+    }
     Ok(org)
+}
+
+pub(crate) fn viewer(current: &CurrentSession) -> db::passwords::Viewer {
+    db::passwords::Viewer {
+        user: current.user().id,
+        admin: current.user().role.is_admin(),
+    }
 }
 
 /// Passwords of archived organizations are read-only.
@@ -333,11 +428,24 @@ async fn detail(conn: &mut PgConnection, id: Uuid) -> ApiResult<PasswordDetail> 
         Some(f) => Some(db::passwords::folder(&mut *conn, f).await?.name),
         None => None,
     };
+    let (users, groups) = db::passwords::access_lists(&mut *conn, id).await?;
     Ok(PasswordDetail {
         password: PasswordView::from(&p),
         notes: p.notes,
         folder_name,
+        access: p.access.into(),
+        access_user_ids: users.into_iter().map(Uuid::from).collect(),
+        access_group_ids: groups.into_iter().map(Uuid::from).collect(),
+        created_by: p.created_by.map(Uuid::from),
     })
+}
+
+fn user_ids(ids: &[Uuid]) -> Vec<UserId> {
+    ids.iter().copied().map(UserId::from_uuid).collect()
+}
+
+fn group_ids(ids: &[Uuid]) -> Vec<GroupId> {
+    ids.iter().copied().map(GroupId::from_uuid).collect()
 }
 
 fn folder_problem(e: db::Error) -> ApiError {
@@ -383,7 +491,7 @@ pub async fn list(
     let org = resolve_organization(&mut conn, &id).await?;
     current.authorize(Action::PasswordRead, Resource::Organization(org))?;
     let folders = db::passwords::folders(&mut *conn, org).await?;
-    let passwords = db::passwords::list(&mut *conn, org).await?;
+    let passwords = db::passwords::list(&mut *conn, org, viewer(&current)).await?;
     let categories = db::passwords::categories(&mut *conn, org).await?;
     Ok(axum::Json(PasswordList {
         folders: folders.into_iter().map(FolderView::from).collect(),
@@ -457,10 +565,20 @@ pub async fn create(
                 .as_ref()
                 .map(|(s, strength)| (s.as_slice(), *strength)),
             otp: sealed_otp.as_deref(),
+            created_by: current.user().id,
         },
     )
     .await
     .map_err(folder_problem)?;
+    let access = PasswordAccess::from(body.access.unwrap_or(AccessLevel::Organization));
+    db::passwords::set_access(
+        &mut tx,
+        id,
+        access,
+        &user_ids(&body.access_user_ids),
+        &group_ids(&body.access_group_ids),
+    )
+    .await?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -475,6 +593,7 @@ pub async fn create(
                 "folder_id": created.folder_id,
                 "has_password": created.has_password,
                 "has_otp": created.has_otp,
+                "access": access.as_str(),
             }),
         ),
     )
@@ -648,6 +767,30 @@ pub async fn update(
                     .into(),
                 );
             }
+        }
+    }
+
+    if body.access.is_some() || body.access_user_ids.is_some() || body.access_group_ids.is_some() {
+        let (old_users, old_groups) = db::passwords::access_lists(&mut tx, id).await?;
+        let access = body.access.map_or(before.access, PasswordAccess::from);
+        let users = body
+            .access_user_ids
+            .as_deref()
+            .map_or_else(|| old_users.clone(), user_ids);
+        let groups = body
+            .access_group_ids
+            .as_deref()
+            .map_or_else(|| old_groups.clone(), group_ids);
+        db::passwords::set_access(&mut tx, id, access, &users, &groups).await?;
+        let (new_users, new_groups) = db::passwords::access_lists(&mut tx, id).await?;
+        if access != before.access || new_users != old_users || new_groups != old_groups {
+            changes.insert(
+                "access".into(),
+                serde_json::json!({
+                    "from": { "level": before.access.as_str(), "users": old_users, "groups": old_groups },
+                    "to": { "level": access.as_str(), "users": new_users, "groups": new_groups },
+                }),
+            );
         }
     }
 
@@ -925,6 +1068,87 @@ pub async fn create_folder(
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok((StatusCode::CREATED, axum::Json(FolderView::from(folder))))
+}
+
+/// Whom an organization's passwords can be shared with: its users and all groups.
+#[utoipa::path(
+    get,
+    path = "/organizations/{id}/password-access",
+    tag = "passwords",
+    operation_id = "passwordAccessOptions",
+    params(("id" = String, Path, description = "Organization id or short id")),
+    security(("session" = [])),
+    responses(
+        (status = OK, description = "Users and groups", body = AccessOptions),
+        (status = FORBIDDEN, description = "Not allowed",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn access_options(
+    State(state): State<AppState>,
+    current: CurrentSession,
+    Path(id): Path<String>,
+) -> ApiResult<axum::Json<AccessOptions>> {
+    let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
+    let org = resolve_organization(&mut conn, &id).await?;
+    current.authorize(Action::PasswordRead, Resource::Organization(org))?;
+    let (users, groups) = db::passwords::access_candidates(&mut conn, org).await?;
+    Ok(axum::Json(AccessOptions {
+        users: users.into_iter().map(AccessCandidate::from).collect(),
+        groups: groups.into_iter().map(AccessCandidate::from).collect(),
+    }))
+}
+
+/// Delete a folder of passwords. Its passwords are kept, at the top level.
+#[utoipa::path(
+    delete,
+    path = "/password-folders/{id}",
+    tag = "passwords",
+    operation_id = "deletePasswordFolder",
+    params(("id" = Uuid, Path, description = "Folder id")),
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such folder",
+            body = Problem, content_type = "application/problem+json"),
+        (status = FORBIDDEN, description = "Not allowed",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "The organization is archived",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn delete_folder(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let folder = db::passwords::folder(&mut *tx, id)
+        .await
+        .map_err(|e| missing(e, "No such folder."))?;
+    let org = folder.organization_id;
+    current
+        .authorize(Action::PasswordRead, Resource::Organization(org))
+        .map_err(|_| ApiError::not_found("No such folder."))?;
+    current.authorize(Action::PasswordArchive, Resource::Organization(org))?;
+    writable(&mut tx, org).await?;
+    db::passwords::delete_folder(&mut *tx, id).await?;
+    db::audit::record(
+        &mut *tx,
+        &audit(
+            &current,
+            ip,
+            "password_folder.delete",
+            org,
+            "password_folder",
+            id,
+            serde_json::json!({ "name": folder.name }),
+        ),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Rename a folder of passwords.

@@ -2,7 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { ActionIcon, Anchor, Badge, Checkbox, Group, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Checkbox, Group, Stack, Text, Tooltip } from "@mantine/core";
 import {
   IconArchive,
   IconArchiveOff,
@@ -12,13 +12,16 @@ import {
   IconFolder,
   IconKey,
   IconPencil,
+  IconTrash,
   IconUser,
 } from "@tabler/icons-react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useCan } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
 import { CopyButton } from "./CopyButton";
 import { oneTimeCode, openableUrl, revealPassword, type Folder, type PasswordView } from "./queries";
+import classes from "./PasswordsTable.module.css";
 
 /** A row: a folder (with how many passwords it holds) or a password. */
 export type Row =
@@ -26,6 +29,11 @@ export type Row =
   | { kind: "password"; password: PasswordView };
 
 const TYPE_LABELS: Record<PasswordView["type"], string> = { general: "General" };
+
+/** A row's key in the selection: a password's id, or "folder:" and a folder's id. */
+export const rowKey = (r: Row) => (r.kind === "folder" ? `folder:${r.folder.id}` : r.password.id);
+
+export const countPasswords = (n: number) => (n === 1 ? "1 Password" : `${String(n)} Passwords`);
 
 function None() {
   return (
@@ -42,8 +50,14 @@ interface Props {
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: Set<string>) => void;
   onRenameFolder: (folder: Folder) => void;
+  onDeleteFolder: (row: { folder: Folder; count: number }) => void;
   onArchive: (passwords: PasswordView[]) => void;
   onRestore: (password: PasswordView) => void;
+  /** The passwords being dragged, or `null`; shared with other drop targets. */
+  dragging: readonly string[] | null;
+  onDraggingChange: (ids: string[] | null) => void;
+  /** Passwords dropped on a folder. */
+  onMove: (ids: readonly string[], folder: string) => void;
 }
 
 /** Folders, then passwords: copy, open, edit and archive. */
@@ -53,14 +67,19 @@ export function PasswordsTable({
   selected,
   onSelectedChange,
   onRenameFolder,
+  onDeleteFolder,
   onArchive,
   onRestore,
+  dragging,
+  onDraggingChange,
+  onMove,
 }: Props) {
   const canEdit = useCan("documentation.edit");
   const canArchive = useCan("documentation.delete");
-  const passwords = rows.flatMap((r) => (r.kind === "password" ? [r.password] : []));
-  const all = passwords.length > 0 && passwords.every((p) => selected.has(p.id));
-  const some = passwords.some((p) => selected.has(p.id));
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const keys = rows.map(rowKey);
+  const all = keys.length > 0 && keys.every((k) => selected.has(k));
+  const some = keys.some((k) => selected.has(k));
   const toggle = (id: string) => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
@@ -79,25 +98,23 @@ export function PasswordsTable({
       resizable: false,
       headerContent: (
         <Checkbox
-          aria-label="Select all passwords"
+          aria-label="Select all"
           checked={all}
           indeterminate={some && !all}
-          disabled={passwords.length === 0}
           onChange={() => {
-            onSelectedChange(all ? new Set() : new Set(passwords.map((p) => p.id)));
+            onSelectedChange(all ? new Set() : new Set(keys));
           }}
         />
       ),
-      render: (r) =>
-        r.kind === "password" ? (
-          <Checkbox
-            aria-label={`Select ${r.password.name}`}
-            checked={selected.has(r.password.id)}
-            onChange={() => {
-              toggle(r.password.id);
-            }}
-          />
-        ) : null,
+      render: (r) => (
+        <Checkbox
+          aria-label={`Select ${r.kind === "folder" ? `folder ${r.folder.name}` : r.password.name}`}
+          checked={selected.has(rowKey(r))}
+          onChange={() => {
+            toggle(rowKey(r));
+          }}
+        />
+      ),
     },
     {
       key: "name",
@@ -105,8 +122,16 @@ export function PasswordsTable({
       sortValue: byName,
       render: (r) =>
         r.kind === "folder" ? (
-          <Group gap="xs" wrap="nowrap">
-            <IconFolder aria-hidden size="1rem" stroke={1.75} color="var(--mantine-color-yellow-5)" />
+          <Group gap="xs" wrap="nowrap" align="flex-start">
+            <IconFolder
+              aria-hidden
+              size="1.125rem"
+              stroke={1.75}
+              color="var(--mantine-color-dimmed)"
+              className={classes.folderIcon}
+            />
+            <Stack gap={0} miw={0}>
+              <Group gap={4} wrap="nowrap">
             <Anchor
               size="sm"
               fw={500}
@@ -123,9 +148,6 @@ export function PasswordsTable({
             >
               {r.folder.name}
             </Anchor>
-            <Text span size="xs" c="dimmed">
-              {r.count}
-            </Text>
             {canEdit && (
               <Tooltip label="Rename folder" openDelay={400}>
                 <ActionIcon
@@ -141,6 +163,11 @@ export function PasswordsTable({
                 </ActionIcon>
               </Tooltip>
             )}
+              </Group>
+              <Text size="xs" c="dimmed">
+                {countPasswords(r.count)}
+              </Text>
+            </Stack>
           </Group>
         ) : (
           <Group gap="xs" wrap="nowrap">
@@ -219,7 +246,24 @@ export function PasswordsTable({
       width: "6rem",
       resizable: false,
       render: (r) => {
-        if (r.kind === "folder") return null;
+        if (r.kind === "folder") {
+          return canArchive ? (
+            <Group gap={4} justify="flex-end" wrap="nowrap">
+              <Tooltip label="Delete folder" openDelay={400}>
+                <ActionIcon
+                  variant="subtle"
+                  color="red"
+                  aria-label={`Delete folder ${r.folder.name}`}
+                  onClick={() => {
+                    onDeleteFolder(r);
+                  }}
+                >
+                  <IconTrash aria-hidden size="1rem" stroke={1.75} />
+                </ActionIcon>
+              </Tooltip>
+            </Group>
+          ) : null;
+        }
         const p = r.password;
         const archived = p.archived_at !== null;
         return (
@@ -282,9 +326,57 @@ export function PasswordsTable({
       label="Passwords"
       columns={columns}
       rows={rows}
-      rowKey={(r) => (r.kind === "folder" ? `folder:${r.folder.id}` : r.password.id)}
+      rowKey={rowKey}
       defaultSort={null}
       minWidth="56rem"
+      rowProps={(r) => {
+        if (r.kind === "password") {
+          const p = r.password;
+          if (!canEdit || p.archived_at !== null) return {};
+          return {
+            draggable: true,
+            className: classes.draggable,
+            "data-dragging": dragging?.includes(p.id) === true ? true : undefined,
+            onDragStart: (e) => {
+              // A selected row carries the whole selection with it.
+              const ids = selected.has(p.id)
+                ? rows.flatMap((x) =>
+                    x.kind === "password" && selected.has(x.password.id) && x.password.archived_at === null
+                      ? [x.password.id]
+                      : [],
+                  )
+                : [p.id];
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", ids.length === 1 ? p.name : `${String(ids.length)} passwords`);
+              onDraggingChange(ids);
+            },
+            onDragEnd: () => {
+              onDraggingChange(null);
+              setDropTarget(null);
+            },
+          };
+        }
+        const id = r.folder.id;
+        return {
+          className: classes.folderRow,
+          "data-drop-target": dropTarget === id ? true : undefined,
+          onDragOver: (e) => {
+            if (dragging === null) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            setDropTarget(id);
+          },
+          onDragLeave: () => {
+            setDropTarget((t) => (t === id ? null : t));
+          },
+          onDrop: (e) => {
+            e.preventDefault();
+            setDropTarget(null);
+            if (dragging !== null) onMove(dragging, id);
+            onDraggingChange(null);
+          },
+        };
+      }}
     />
   );
 }

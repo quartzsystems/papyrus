@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into password_access_groups (password_id, group_id)\n         select $1, g.id from groups g where g.id = any($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8040f38fa6362407d841474202553fdcd9babdb90f861555d92f411ec2654c9f"
+}

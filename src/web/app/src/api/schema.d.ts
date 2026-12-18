@@ -522,6 +522,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/password-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whom an organization's passwords can be shared with: its users and all groups. */
+        get: operations["passwordAccessOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}/password-folders": {
         parameters: {
             query?: never;
@@ -567,7 +584,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete a folder of passwords. Its passwords are kept, at the top level. */
+        delete: operations["deletePasswordFolder"];
         options?: never;
         head?: never;
         /** Rename a folder of passwords. */
@@ -847,6 +865,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Someone a password's access can name. */
+        AccessCandidate: {
+            /** @description A user's e-mail address; absent for groups. */
+            email: string | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /**
+         * @description Who may see a stored password, on top of access to its organization.
+         *     Administrators and the password's creator always may.
+         * @enum {string}
+         */
+        AccessLevel: "organization" | "specific" | "private";
+        /** @description Whom an organization's passwords can be shared with. */
+        AccessOptions: {
+            groups: components["schemas"]["AccessCandidate"][];
+            /** @description Active users who can access the organization. */
+            users: components["schemas"]["AccessCandidate"][];
+        };
         /** @description A built-in role. Names and descriptions belong to the client. */
         BuiltInRoleView: {
             permissions: components["schemas"]["PermissionView"][];
@@ -874,6 +912,11 @@ export interface components {
         };
         /** @description A new password. */
         CreatePassword: {
+            access?: components["schemas"]["AccessLevel"] | null;
+            /** @description With `specific` access: groups whose members may see it. */
+            access_group_ids?: string[];
+            /** @description With `specific` access: users who may see it. */
+            access_user_ids?: string[];
             category?: string;
             /** Format: uuid */
             folder_id?: string | null;
@@ -1101,6 +1144,12 @@ export interface components {
         };
         /** @description An organization with its primary location. */
         OrganizationDetail: components["schemas"]["OrganizationView"] & {
+            /**
+             * Format: int64
+             * @description How many of its passwords you can see, archived ones left out: for the
+             *     sidebar.
+             */
+            password_count: number;
             primary_location: components["schemas"]["LocationBody"] | null;
         };
         /** @description One page of organizations. */
@@ -1145,8 +1194,18 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
-        /** @description A stored password with its notes, without its value or one-time code. */
+        /** @description A stored password with its notes and access, without its value or one-time code. */
         PasswordDetail: components["schemas"]["PasswordView"] & {
+            access: components["schemas"]["AccessLevel"];
+            /** @description With `specific` access: the groups whose members may see it. */
+            access_group_ids: string[];
+            /** @description With `specific` access: the users who may see it. */
+            access_user_ids: string[];
+            /**
+             * Format: uuid
+             * @description Who created it; absent once that account is gone.
+             */
+            created_by: string | null;
             /** @description The folder's name, if it is in one. */
             folder_name: string | null;
             notes: string;
@@ -1366,6 +1425,9 @@ export interface components {
         };
         /** @description Changes to a password. Absent fields stay as they are. */
         UpdatePassword: {
+            access?: components["schemas"]["AccessLevel"] | null;
+            access_group_ids?: string[] | null;
+            access_user_ids?: string[] | null;
             category?: string | null;
             /**
              * Format: uuid
@@ -2916,6 +2978,38 @@ export interface operations {
             };
         };
     };
+    passwordAccessOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users and groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessOptions"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     createPasswordFolder: {
         parameters: {
             query?: never;
@@ -3067,6 +3161,54 @@ export interface operations {
             };
             /** @description Invalid input */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deletePasswordFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Folder id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such folder */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The organization is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

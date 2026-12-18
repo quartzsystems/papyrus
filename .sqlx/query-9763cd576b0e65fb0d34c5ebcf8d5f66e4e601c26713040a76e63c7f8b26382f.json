@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes, password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords where organization_id = $1\n           order by lower(name), id",
+  "query": "select id, short_id, organization_id, folder_id, name, username, url, kind,\n                  category, notes, access, created_by,\n                  password_sealed is not null as \"has_password!\",\n                  otp_sealed is not null as \"has_otp!\", strength, password_changed_at,\n                  created_at, updated_at, archived_at\n           from passwords p\n           where organization_id = $1\n             and ($3 or p.access = 'organization' or p.created_by = $2\n                  or (p.access = 'specific'\n                      and (exists (select 1 from password_access_users au\n                                   where au.password_id = p.id and au.user_id = $2)\n                           or exists (select 1 from password_access_groups ag\n                                      join group_members gm on gm.group_id = ag.group_id\n                                      where ag.password_id = p.id and gm.user_id = $2))))\n           order by lower(name), id",
   "describe": {
     "columns": [
       {
@@ -115,18 +115,40 @@
       },
       {
         "ordinal": 10,
+        "name": "access",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "access"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "passwords",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "has_otp!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "strength",
         "type_info": "Int2",
         "origin": {
@@ -137,7 +159,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "password_changed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -148,7 +170,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -159,7 +181,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -170,7 +192,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -183,7 +205,9 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
@@ -197,6 +221,8 @@
       false,
       false,
       false,
+      false,
+      true,
       null,
       null,
       true,
@@ -206,5 +232,5 @@
       true
     ]
   },
-  "hash": "79446e91222698c9d2abb8e623faef1ae3f1584d968fcbcb052aba8e73141341"
+  "hash": "9763cd576b0e65fb0d34c5ebcf8d5f66e4e601c26713040a76e63c7f8b26382f"
 }

@@ -5,7 +5,10 @@
 //! Passwords stored for organizations, their folders, and the organizations'
 //! data keys that seal them.
 
-use model::{OffsetDateTime, OrganizationId, PasswordFields, PasswordKind, StoredPassword};
+use model::{
+    GroupId, OffsetDateTime, OrganizationId, PasswordAccess, PasswordFields, PasswordKind,
+    StoredPassword, UserId,
+};
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
@@ -90,6 +93,9 @@ macro_rules! stored {
                 .ok_or_else(|| Error::Corrupt(format!("unknown password kind {:?}", r.kind)))?,
             category: r.category,
             notes: r.notes,
+            access: PasswordAccess::parse(&r.access)
+                .ok_or_else(|| Error::Corrupt(format!("unknown password access {:?}", r.access)))?,
+            created_by: r.created_by.map(UserId::from_uuid),
             has_password: r.has_password,
             has_otp: r.has_otp,
             strength: r
@@ -104,30 +110,224 @@ macro_rules! stored {
     }};
 }
 
-/// Every password of `organization`, archived ones included, by name.
+/// Who is looking: administrators see every password of the organizations
+/// they access; others what the password's access allows.
+#[derive(Debug, Clone, Copy)]
+pub struct Viewer {
+    pub user: UserId,
+    pub admin: bool,
+}
+
+/// The passwords of `organization` `viewer` may see, archived ones included,
+/// by name.
 pub async fn list<'e>(
     ex: impl PgExecutor<'e>,
     organization: OrganizationId,
+    viewer: Viewer,
 ) -> Result<Vec<StoredPassword>, Error> {
     let rows = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes, password_sealed is not null as "has_password!",
+                  category, notes, access, created_by,
+                  password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
-           from passwords where organization_id = $1
+           from passwords p
+           where organization_id = $1
+             and ($3 or p.access = 'organization' or p.created_by = $2
+                  or (p.access = 'specific'
+                      and (exists (select 1 from password_access_users au
+                                   where au.password_id = p.id and au.user_id = $2)
+                           or exists (select 1 from password_access_groups ag
+                                      join group_members gm on gm.group_id = ag.group_id
+                                      where ag.password_id = p.id and gm.user_id = $2))))
            order by lower(name), id"#,
-        organization.as_uuid()
+        organization.as_uuid(),
+        viewer.user.as_uuid(),
+        viewer.admin,
     )
     .fetch_all(ex)
     .await?;
     rows.into_iter().map(|r| Ok(stored!(r))).collect()
 }
 
+/// Whether `viewer` may see password `id` (given access to its organization).
+pub async fn visible<'e>(ex: impl PgExecutor<'e>, id: Uuid, viewer: Viewer) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"select ($3 or p.access = 'organization' or p.created_by = $2
+                   or (p.access = 'specific'
+                       and (exists (select 1 from password_access_users au
+                                    where au.password_id = p.id and au.user_id = $2)
+                            or exists (select 1 from password_access_groups ag
+                                       join group_members gm on gm.group_id = ag.group_id
+                                       where ag.password_id = p.id and gm.user_id = $2))))
+                  as "visible!"
+           from passwords p where p.id = $1"#,
+        id,
+        viewer.user.as_uuid(),
+        viewer.admin,
+    )
+    .fetch_optional(ex)
+    .await?
+    .unwrap_or(false))
+}
+
+/// How many passwords of `organization` `viewer` may see, archived ones left out.
+pub async fn count_visible<'e>(
+    ex: impl PgExecutor<'e>,
+    organization: OrganizationId,
+    viewer: Viewer,
+) -> Result<i64, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"select count(*) as "count!" from passwords p
+           where organization_id = $1 and archived_at is null
+             and ($3 or p.access = 'organization' or p.created_by = $2
+                  or (p.access = 'specific'
+                      and (exists (select 1 from password_access_users au
+                                   where au.password_id = p.id and au.user_id = $2)
+                           or exists (select 1 from password_access_groups ag
+                                      join group_members gm on gm.group_id = ag.group_id
+                                      where ag.password_id = p.id and gm.user_id = $2))))"#,
+        organization.as_uuid(),
+        viewer.user.as_uuid(),
+        viewer.admin,
+    )
+    .fetch_one(ex)
+    .await?)
+}
+
+/// The users and groups given access to a password with `specific` access.
+pub async fn access_lists(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<(Vec<UserId>, Vec<GroupId>), Error> {
+    let users = sqlx::query_scalar!(
+        "select user_id from password_access_users where password_id = $1 order by user_id",
+        id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let groups = sqlx::query_scalar!(
+        "select group_id from password_access_groups where password_id = $1 order by group_id",
+        id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok((
+        users.into_iter().map(UserId::from_uuid).collect(),
+        groups.into_iter().map(GroupId::from_uuid).collect(),
+    ))
+}
+
+/// Sets who may see a password. The lists are kept only for `specific`.
+pub async fn set_access(
+    conn: &mut PgConnection,
+    id: Uuid,
+    access: PasswordAccess,
+    users: &[UserId],
+    groups: &[GroupId],
+) -> Result<(), Error> {
+    sqlx::query!(
+        "update passwords set access = $2 where id = $1",
+        id,
+        access.as_str()
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "delete from password_access_users where password_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "delete from password_access_groups where password_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    if access != PasswordAccess::Specific {
+        return Ok(());
+    }
+    let users: Vec<Uuid> = users.iter().map(UserId::as_uuid).collect();
+    let groups: Vec<Uuid> = groups.iter().map(GroupId::as_uuid).collect();
+    sqlx::query!(
+        "insert into password_access_users (password_id, user_id)
+         select $1, u.id from users u where u.id = any($2) and u.archived_at is null",
+        id,
+        &users,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "insert into password_access_groups (password_id, group_id)
+         select $1, g.id from groups g where g.id = any($2)",
+        id,
+        &groups,
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Someone who may be given access to an organization's password.
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    pub id: Uuid,
+    pub name: String,
+    pub email: Option<String>,
+}
+
+/// The active users who can access `organization`, and every group, by name:
+/// whom a password's access can name.
+pub async fn access_candidates(
+    conn: &mut PgConnection,
+    organization: OrganizationId,
+) -> Result<(Vec<Candidate>, Vec<Candidate>), Error> {
+    let users = sqlx::query!(
+        r#"select u.id, u.first_name, u.last_name, u.email from users u
+           where u.archived_at is null
+             and (u.all_organizations or u.role = 'admin'
+                  or exists (select 1 from user_organizations uo
+                             where uo.user_id = u.id and uo.organization_id = $1)
+                  or exists (select 1 from group_members gm
+                             join group_organizations go on go.group_id = gm.group_id
+                             where gm.user_id = u.id and go.organization_id = $1))
+           order by lower(u.first_name), lower(u.last_name), u.email"#,
+        organization.as_uuid()
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let groups = sqlx::query!("select id, name from groups order by lower(name)")
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok((
+        users
+            .into_iter()
+            .map(|u| Candidate {
+                id: u.id,
+                name: format!("{} {}", u.first_name, u.last_name)
+                    .trim()
+                    .to_owned(),
+                email: Some(u.email),
+            })
+            .collect(),
+        groups
+            .into_iter()
+            .map(|g| Candidate {
+                id: g.id,
+                name: g.name,
+                email: None,
+            })
+            .collect(),
+    ))
+}
+
 /// One password.
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<StoredPassword, Error> {
     let r = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes, password_sealed is not null as "has_password!",
+                  category, notes, access, created_by,
+                  password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
            from passwords where id = $1"#,
@@ -146,7 +346,8 @@ pub async fn get_for_update<'e>(
 ) -> Result<StoredPassword, Error> {
     let r = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes, password_sealed is not null as "has_password!",
+                  category, notes, access, created_by,
+                  password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
            from passwords where id = $1 for update"#,
@@ -186,6 +387,7 @@ pub struct NewPassword<'a> {
     /// The sealed value and its strength.
     pub password: Option<(&'a [u8], u8)>,
     pub otp: Option<&'a [u8]>,
+    pub created_by: UserId,
 }
 
 pub async fn create(
@@ -199,8 +401,8 @@ pub async fn create(
     sqlx::query!(
         "insert into passwords (id, organization_id, folder_id, name, username, url, kind,
                                 category, notes, password_sealed, strength, otp_sealed,
-                                password_changed_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                                created_by, password_changed_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
                  case when $10::bytea is null then null else now() end)",
         new.id,
         new.organization.as_uuid(),
@@ -214,6 +416,7 @@ pub async fn create(
         sealed,
         strength.map(i16::from),
         new.otp,
+        new.created_by.as_uuid(),
     )
     .execute(&mut *conn)
     .await?;
@@ -434,6 +637,17 @@ pub async fn create_folder<'e>(
     })
 }
 
+/// Deletes a folder; its passwords move to the top level.
+pub async fn delete_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<(), Error> {
+    let done = sqlx::query!("delete from password_folders where id = $1", id)
+        .execute(ex)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    Ok(())
+}
+
 pub async fn rename_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid, name: &str) -> Result<(), Error> {
     let done = sqlx::query!(
         "update password_folders set name = $2 where id = $1",
@@ -479,9 +693,18 @@ mod tests {
         ));
     }
 
+    async fn user(pool: &PgPool, email: &str) -> UserId {
+        let new = model::NewUser::new(email, "First", "", model::Role::Editor).unwrap();
+        crate::users::create(&mut pool.acquire().await.unwrap(), &new, "hash")
+            .await
+            .unwrap()
+            .id
+    }
+
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn passwords_and_folders(pool: PgPool) {
         let org = organization(&pool, "Acme").await;
+        let owner = user(&pool, "owner@example.com").await;
         let mut conn = pool.acquire().await.unwrap();
         let folder = create_folder(&mut *conn, org, "Network").await.unwrap();
         assert!(matches!(
@@ -499,6 +722,7 @@ mod tests {
                 fields: &fields,
                 password: Some((b"sealed", 3)),
                 otp: None,
+                created_by: owner,
             },
         )
         .await
@@ -527,7 +751,51 @@ mod tests {
         ));
         set_archived(&mut *conn, id, true).await.unwrap();
         assert!(get(&mut *conn, id).await.unwrap().is_archived());
-        assert_eq!(list(&mut *conn, org).await.unwrap().len(), 1);
+        let me = Viewer {
+            user: owner,
+            admin: false,
+        };
+        assert_eq!(list(&mut *conn, org, me).await.unwrap().len(), 1);
         assert_eq!(categories(&mut *conn, org).await.unwrap(), ["Network"]);
+        assert_eq!(count_visible(&mut *conn, org, me).await.unwrap(), 0);
+
+        // Private: only its creator and administrators.
+        set_archived(&mut *conn, id, false).await.unwrap();
+        let other = Viewer {
+            user: user(&pool, "other@example.com").await,
+            admin: false,
+        };
+        let admin = Viewer {
+            user: other.user,
+            admin: true,
+        };
+        set_access(&mut conn, id, PasswordAccess::Private, &[other.user], &[])
+            .await
+            .unwrap();
+        assert!(visible(&mut *conn, id, me).await.unwrap());
+        assert!(!visible(&mut *conn, id, other).await.unwrap());
+        assert!(visible(&mut *conn, id, admin).await.unwrap());
+        assert!(list(&mut *conn, org, other).await.unwrap().is_empty());
+        assert_eq!(access_lists(&mut conn, id).await.unwrap().0, []);
+
+        // Specific: the users named, and members of the groups named.
+        set_access(&mut conn, id, PasswordAccess::Specific, &[other.user], &[])
+            .await
+            .unwrap();
+        assert!(visible(&mut *conn, id, other).await.unwrap());
+        assert_eq!(count_visible(&mut *conn, org, other).await.unwrap(), 1);
+        assert_eq!(access_lists(&mut conn, id).await.unwrap().0, [other.user]);
+
+        // Deleting a folder moves its passwords out.
+        let f2 = create_folder(&mut *conn, org, "Servers").await.unwrap();
+        update_fields(&mut conn, id, org, Some(f2.id), &fields)
+            .await
+            .unwrap();
+        delete_folder(&mut *conn, f2.id).await.unwrap();
+        assert_eq!(get(&mut *conn, id).await.unwrap().folder_id, None);
+        assert!(matches!(
+            delete_folder(&mut *conn, f2.id).await,
+            Err(Error::NotFound)
+        ));
     }
 }

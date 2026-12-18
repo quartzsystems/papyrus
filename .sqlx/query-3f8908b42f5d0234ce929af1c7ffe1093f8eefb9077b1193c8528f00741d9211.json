@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select ($3 or p.access = 'organization' or p.created_by = $2\n                   or (p.access = 'specific'\n                       and (exists (select 1 from password_access_users au\n                                    where au.password_id = p.id and au.user_id = $2)\n                            or exists (select 1 from password_access_groups ag\n                                       join group_members gm on gm.group_id = ag.group_id\n                                       where ag.password_id = p.id and gm.user_id = $2))))\n                  as \"visible!\"\n           from passwords p where p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visible!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3f8908b42f5d0234ce929af1c7ffe1093f8eefb9077b1193c8528f00741d9211"
+}

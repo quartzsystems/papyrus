@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) as \"count!\" from passwords p\n           where organization_id = $1 and archived_at is null\n             and ($3 or p.access = 'organization' or p.created_by = $2\n                  or (p.access = 'specific'\n                      and (exists (select 1 from password_access_users au\n                                   where au.password_id = p.id and au.user_id = $2)\n                           or exists (select 1 from password_access_groups ag\n                                      join group_members gm on gm.group_id = ag.group_id\n                                      where ag.password_id = p.id and gm.user_id = $2))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "962e81f4eddf368f118328dbd71cb39f6282d81aff67ce8524ae0f98b134a675"
+}
