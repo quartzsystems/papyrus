@@ -153,3 +153,12 @@ All notable changes to Papyrus are recorded here. Add entries under
   on every route, by id or short id, instead of `403`, and `GET /users` and
   `GET /groups` no longer list the ids of organizations you cannot access
   (saving a user or group keeps them).
+- Behind a reverse proxy the client address comes from `X-Forwarded-For`, read
+  only from the proxies in the new `trusted_proxies` setting
+  (`PAPYRUS_TRUSTED_PROXIES`, default `127.0.0.1` and `::1`); the rate limit,
+  sessions and audit log record the real client. The sign-in limit counts each
+  attempt before checking it, so simultaneous guesses no longer all get
+  through, and now allows 30 attempts per address, 5 per address and account,
+  and 50 per account from all addresses (it was 5 per account from anywhere,
+  which let anyone lock a user out). Password hashing waits at most two seconds
+  for a free core and otherwise answers `503 busy`.

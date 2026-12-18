@@ -26,6 +26,7 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::{Json, Path},
+    hashing,
     session::{ClientIp, CurrentSession},
     views::{RoleView, UserView},
 };
@@ -247,11 +248,7 @@ pub async fn create(
         .await?
         .password_policy
         .check(&body.password)?;
-    let password = body.password;
-    let hash = tokio::task::spawn_blocking(move || authn::hash_password(&password))
-        .await
-        .map_err(ApiError::internal)?
-        .map_err(ApiError::internal)?;
+    let hash = hashing::hash(&state, body.password).await?;
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let created = db::users::create(&mut tx, &new, &hash)

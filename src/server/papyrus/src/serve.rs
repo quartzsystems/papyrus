@@ -48,7 +48,10 @@ pub async fn run(config: Config) -> Result<()> {
 
     tokio::spawn(purge_expired(pool.clone()));
 
-    let app = router(api::AppState::new(pool, auth_key, organizations_key));
+    let app = router(
+        api::AppState::new(pool, auth_key, organizations_key)
+            .with_trusted_proxies(config.trusted_proxies.clone()),
+    );
 
     let listener = tokio::net::TcpListener::bind(config.listen)
         .await

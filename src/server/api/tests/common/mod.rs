@@ -42,10 +42,52 @@ impl TestResponse {
 
 impl TestApp {
     pub fn new(pool: PgPool) -> Self {
+        Self::with_state(pool, |s| s)
+    }
+
+    /// An app whose state `f` adjusts first.
+    pub fn with_state(pool: PgPool, f: impl FnOnce(api::AppState) -> api::AppState) -> Self {
         let key = vault::DataKey::generate().unwrap();
         let organizations_key = vault::DataKey::generate().unwrap();
-        let router = api::app(api::AppState::new(pool.clone(), key, organizations_key));
+        let router = api::app(f(api::AppState::new(pool.clone(), key, organizations_key)));
         Self { router, pool }
+    }
+
+    /// A login as it reaches the server over TCP from `peer`, with an
+    /// `X-Forwarded-For` header if given.
+    pub async fn login_from(
+        &self,
+        peer: &str,
+        forwarded_for: Option<&str>,
+        email: &str,
+        password: &str,
+    ) -> TestResponse {
+        let peer: std::net::IpAddr = peer.parse().unwrap();
+        let mut req = Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::new(
+                peer, 40000,
+            )));
+        if let Some(xff) = forwarded_for {
+            req = req.header("x-forwarded-for", xff);
+        }
+        let body = serde_json::json!({ "email": email, "password": password });
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let headers = res.headers().clone();
+        let body = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        TestResponse {
+            status,
+            headers,
+            body,
+        }
     }
 
     pub async fn request(

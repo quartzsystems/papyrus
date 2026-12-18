@@ -40,7 +40,12 @@ axum or sqlx, so they are unit-tested without a database.
 
 ## Requests
 
-1. tower-http layers: tracing, compression, and one (`serve.rs`) that gives every
+1. The client address is worked out once per request (`client_ip.rs`): the TCP
+   peer, or, when the peer is in `trusted_proxies` (default loopback), the
+   right-most `X-Forwarded-For` entry that is not itself a trusted proxy.
+   `ClientIp` reads it, so the rate limits, sessions, sign-in challenges and
+   audit rows all name the real client.
+   tower-http layers: tracing, compression, and one (`serve.rs`) that gives every
    response, API and web UI alike, a Content Security Policy (`default-src 'self'`;
    inline styles only, for Mantine; no frames, no plugins), HSTS, `Referrer-Policy:
    no-referrer`, `nosniff`, `X-Frame-Options: DENY` and a `Permissions-Policy`,
@@ -108,6 +113,14 @@ M0 tables: `users`, `sessions`, `organizations`, `audit_log`.
 4. Wrong codes count against the challenge (five end it), against the user (ten in
    a row lock code entry for 15 minutes, in `user_totp`) and in the in-memory login
    rate limiter like wrong passwords.
+5. The rate limiter (`rate_limit.rs`) counts every password or code attempt when
+   it starts, under the same lock as the check, before any hashing, so attempts
+   sent at once cannot all pass; a right one is given back. Per 15 minutes it
+   allows 30 attempts per client address, 5 per address and account together, and
+   50 per account from all addresses, so nobody locks a known user out from one
+   address. Every argon2id run in `api` goes through `hashing.rs`: a semaphore
+   with one slot per core, waited on for at most two seconds, then `503 busy` with
+   `Retry-After: 1`.
 
 The `security` row of `settings` holds `require_mfa` and the password policy. With
 `require_mfa` on, a user without a second factor signs in with the password and

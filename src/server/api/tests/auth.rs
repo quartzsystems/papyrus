@@ -261,11 +261,168 @@ async fn login_is_rate_limited(pool: PgPool) {
         let res = app.try_login("a@example.com", "wrong password!!").await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED);
     }
-    // Locked out, even with the right password.
+    // Locked out from this address, even with the right password.
     let res = app.try_login("a@example.com", PW).await;
     assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(res.json()["code"], "rate_limited");
     assert!(res.headers.get(header::RETRY_AFTER).is_some());
+}
+
+/// Guesses sent at once are counted before any is checked: no more get
+/// through than the limit allows.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn concurrent_guesses_are_counted_before_hashing(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
+        .await;
+    let tasks: Vec<_> = (0..25)
+        .map(|_| {
+            let router = app.router.clone();
+            tokio::spawn(async move {
+                use tower::ServiceExt;
+                let req = axum::http::Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/auth/login")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(axum::body::Body::from(
+                        serde_json::json!({ "email": "a@example.com", "password": "wrong password!!" })
+                            .to_string(),
+                    ))
+                    .unwrap();
+                router.oneshot(req).await.unwrap().status()
+            })
+        })
+        .collect();
+    let mut statuses = Vec::new();
+    for t in tasks {
+        statuses.push(t.await.unwrap());
+    }
+    let wrong = statuses
+        .iter()
+        .filter(|s| **s == StatusCode::UNAUTHORIZED)
+        .count();
+    let limited = statuses
+        .iter()
+        .filter(|s| **s == StatusCode::TOO_MANY_REQUESTS)
+        .count();
+    assert!(wrong <= 5, "{statuses:?}");
+    assert_eq!(wrong + limited, 25, "{statuses:?}");
+}
+
+/// Behind the local proxy each client has its own count: one address
+/// guessing does not lock the account for another, and the audit log and
+/// session name the real clients.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn limits_and_records_follow_the_forwarded_client(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let user = app
+        .create_user("a@example.com", PW, model::Role::ReadOnly)
+        .await;
+    let proxy = "127.0.0.1";
+    let (a, b) = ("203.0.113.10", "198.51.100.20");
+    let mut statuses = Vec::new();
+    for _ in 0..30 {
+        statuses.push(
+            app.login_from(proxy, Some(a), "a@example.com", "wrong password!!")
+                .await
+                .status,
+        );
+    }
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|s| **s == StatusCode::UNAUTHORIZED)
+            .count(),
+        5,
+        "{statuses:?}"
+    );
+    assert!(
+        app.login_from(proxy, Some(a), "a@example.com", PW)
+            .await
+            .status
+            == StatusCode::TOO_MANY_REQUESTS
+    );
+    // A exhausts its own address limit on other accounts too.
+    for n in 0..30 {
+        let _ = app
+            .login_from(proxy, Some(a), &format!("u{n}@example.com"), "nope nope")
+            .await;
+    }
+    assert_eq!(
+        app.login_from(proxy, Some(a), "fresh@example.com", "nope nope")
+            .await
+            .status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+
+    // B signs in, unaffected.
+    let res = app.login_from(proxy, Some(b), "a@example.com", PW).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+
+    let failed_from: Vec<String> = sqlx::query_scalar(
+        "select distinct host(ip) from audit_log where action = 'auth.login_failed'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(failed_from, [a]);
+    let session_ip: String = sqlx::query_scalar("select host(ip) from sessions where user_id = $1")
+        .bind(user.id.as_uuid())
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(session_ip, b);
+}
+
+/// From a peer that is not a trusted proxy, `X-Forwarded-For` is ignored:
+/// the guesses count against the peer, not against the address it names.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn forged_forwarded_for_is_ignored(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
+        .await;
+    let (attacker, victim) = ("203.0.113.66", "198.51.100.7");
+    for _ in 0..5 {
+        let res = app
+            .login_from(attacker, Some(victim), "a@example.com", "wrong password!!")
+            .await;
+        assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    }
+    let res = app
+        .login_from(attacker, Some(victim), "a@example.com", PW)
+        .await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
+    // The address the header named was never counted.
+    let res = app
+        .login_from("127.0.0.1", Some(victim), "a@example.com", PW)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    let recorded: Vec<String> = sqlx::query_scalar(
+        "select distinct host(ip) from audit_log where action = 'auth.login_failed'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, [attacker]);
+}
+
+/// With no hashing slot free for two seconds, a sign-in is told to come back.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn hashing_waits_at_most_two_seconds(pool: PgPool) {
+    let app = TestApp::with_state(pool, |mut s| {
+        s.hashing = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+        s
+    });
+    let started = std::time::Instant::now();
+    let res = app.try_login("a@example.com", PW).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(res.json()["code"], "busy");
+    assert_eq!(res.headers[header::RETRY_AFTER], "1");
+    let waited = started.elapsed();
+    assert!(
+        waited >= std::time::Duration::from_secs(2) && waited < std::time::Duration::from_secs(10),
+        "{waited:?}"
+    );
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]

@@ -12,6 +12,9 @@
 //! | `public_url`      | `PAPYRUS_PUBLIC_URL`       | `http://localhost:8080`    |
 //! | `master_key_file` | `PAPYRUS_MASTER_KEY_FILE`  | `/etc/papyrus/master.key`  |
 //! | `log.format`      | `PAPYRUS_LOG_FORMAT`       | `text` (`text` or `json`)  |
+//! | `trusted_proxies` | `PAPYRUS_TRUSTED_PROXIES`  | `["127.0.0.1", "::1"]`     |
+//!
+//! `PAPYRUS_TRUSTED_PROXIES` is comma-separated.
 
 use std::{
     fmt,
@@ -37,6 +40,8 @@ pub struct Config {
     pub public_url: String,
     pub master_key_file: PathBuf,
     pub log_format: LogFormat,
+    /// Reverse proxies whose `X-Forwarded-For` names the client.
+    pub trusted_proxies: api::client_ip::TrustedProxies,
 }
 
 impl fmt::Debug for Config {
@@ -50,6 +55,7 @@ impl fmt::Debug for Config {
             .field("public_url", &self.public_url)
             .field("master_key_file", &self.master_key_file)
             .field("log_format", &self.log_format)
+            .field("trusted_proxies", &self.trusted_proxies)
             .finish()
     }
 }
@@ -61,6 +67,7 @@ struct RawConfig {
     database_url: Option<String>,
     public_url: Option<String>,
     master_key_file: Option<PathBuf>,
+    trusted_proxies: Option<Vec<String>>,
     #[serde(default)]
     log: RawLog,
 }
@@ -110,6 +117,15 @@ impl Config {
         if let Some(v) = env("PAPYRUS_LOG_FORMAT") {
             raw.log.format = Some(v);
         }
+        if let Some(v) = env("PAPYRUS_TRUSTED_PROXIES") {
+            raw.trusted_proxies = Some(
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+            );
+        }
 
         let listen = raw.listen.as_deref().unwrap_or("127.0.0.1:8080");
         let listen = listen
@@ -131,8 +147,15 @@ impl Config {
             other => bail!("log.format: expected 'text' or 'json', found '{other}'"),
         };
 
+        let trusted_proxies = match &raw.trusted_proxies {
+            Some(list) => api::client_ip::TrustedProxies::parse(list)
+                .map_err(|e| anyhow!("trusted_proxies: {e}"))?,
+            None => api::client_ip::TrustedProxies::default(),
+        };
+
         Ok(Self {
             listen,
+            trusted_proxies,
             database_url: raw.database_url.filter(|s| !s.is_empty()),
             public_url,
             master_key_file: raw
@@ -171,6 +194,31 @@ mod tests {
         assert_eq!(c.master_key_file, PathBuf::from("/etc/papyrus/master.key"));
         assert_eq!(c.log_format, LogFormat::Text);
         assert!(c.database_url().is_err());
+        assert_eq!(c.trusted_proxies, api::client_ip::TrustedProxies::default());
+        assert!(c.trusted_proxies.contains("127.0.0.1".parse().unwrap()));
+        assert!(c.trusted_proxies.contains("::1".parse().unwrap()));
+        assert!(!c.trusted_proxies.contains("10.0.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn trusted_proxies_from_file_and_environment() {
+        let c = load("trusted_proxies = [\"10.0.0.0/8\", \"fd00::1\"]", &[]).unwrap();
+        assert!(c.trusted_proxies.contains("10.2.3.4".parse().unwrap()));
+        assert!(c.trusted_proxies.contains("fd00::1".parse().unwrap()));
+        assert!(!c.trusted_proxies.contains("127.0.0.1".parse().unwrap()));
+        let c = load(
+            "trusted_proxies = [\"10.0.0.0/8\"]",
+            &[("PAPYRUS_TRUSTED_PROXIES", "192.0.2.1, 2001:db8::/32")],
+        )
+        .unwrap();
+        assert!(c.trusted_proxies.contains("192.0.2.1".parse().unwrap()));
+        assert!(c.trusted_proxies.contains("2001:db8::9".parse().unwrap()));
+        assert!(!c.trusted_proxies.contains("10.0.0.1".parse().unwrap()));
+        // An empty list trusts nobody.
+        let c = load("trusted_proxies = []", &[]).unwrap();
+        assert!(!c.trusted_proxies.contains("127.0.0.1".parse().unwrap()));
+        assert!(load("trusted_proxies = [\"proxy.local\"]", &[]).is_err());
+        assert!(load("", &[("PAPYRUS_TRUSTED_PROXIES", "10.0.0.0/40")]).is_err());
     }
 
     #[test]

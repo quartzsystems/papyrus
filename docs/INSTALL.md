@@ -58,6 +58,39 @@ sudo -u papyrus papyrus admin create --email you@example.com --first-name Ada --
 Then set `public_url` to the address users will open, put a TLS-terminating reverse
 proxy in front of `127.0.0.1:8080`, and `sudo systemctl restart papyrus`.
 
+### The reverse proxy
+
+Papyrus learns the client's address from `X-Forwarded-For`, but only on requests
+whose TCP peer is in `trusted_proxies` (default `127.0.0.1` and `::1`, a proxy on the
+same host). It takes the right-most address in the header that is not itself a
+trusted proxy; from any other peer it ignores the header. The sign-in rate limit,
+the audit log and the session list all use that address, so the proxy must **set**
+the header to the address it received the connection from, not append to one the
+client sent:
+
+```nginx
+# nginx, in the location that proxies to Papyrus
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header Host $host;
+proxy_pass http://127.0.0.1:8080;
+```
+
+```caddyfile
+# Caddy 2.5 or newer: reverse_proxy sets X-Forwarded-For from the connection and
+# ignores what the client sent, unless the client is in Caddy's own
+# trusted_proxies.
+papyrus.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+A proxy on another machine (or a chain of them) is listed in `trusted_proxies` in
+`/etc/papyrus/config.toml`, as addresses or CIDR ranges, for example
+`trusted_proxies = ["10.0.0.5", "fd00::/8"]`, or in `PAPYRUS_TRUSTED_PROXIES`,
+comma-separated. List only proxies: whoever is listed can claim any client address.
+Without a proxy in front, or with Papyrus reachable directly from clients, set
+`trusted_proxies = []`.
+
 Installing `papyrus` with `apt` or `dnf` directly does none of the database setup; it
 behaves like `--external-database`.
 

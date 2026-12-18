@@ -9,8 +9,10 @@
 //! (health, readiness, login and its second step) or protected; every protected route sits behind
 //! [`session::require_session`].
 
+pub mod client_ip;
 pub mod error;
 mod extract;
+mod hashing;
 pub mod rate_limit;
 mod routes;
 pub mod session;
@@ -32,6 +34,10 @@ pub use error::{ApiError, Problem};
 pub struct AppState {
     pub pool: db::PgPool,
     pub login_limiter: Arc<rate_limit::LoginLimiter>,
+    /// Slots for argon2id runs; see [`hashing`].
+    pub hashing: Arc<tokio::sync::Semaphore>,
+    /// Whose `X-Forwarded-For` is believed; see [`client_ip`].
+    pub trusted_proxies: Arc<client_ip::TrustedProxies>,
     /// The `auth` instance key: seals users' TOTP secrets.
     pub auth_key: Arc<vault::DataKey>,
     /// The `organizations` instance key: wraps each organization's data key,
@@ -48,9 +54,18 @@ impl AppState {
         Self {
             pool,
             login_limiter: Arc::new(rate_limit::LoginLimiter::new(rate_limit::Limits::default())),
+            hashing: hashing::semaphore(),
+            trusted_proxies: Arc::new(client_ip::TrustedProxies::default()),
             auth_key: Arc::new(auth_key),
             organizations_key: Arc::new(organizations_key),
         }
+    }
+
+    /// Believes `X-Forwarded-For` from these proxies (the default: loopback).
+    #[must_use]
+    pub fn with_trusted_proxies(mut self, proxies: client_ip::TrustedProxies) -> Self {
+        self.trusted_proxies = Arc::new(proxies);
+        self
     }
 }
 
@@ -258,5 +273,9 @@ pub fn app(state: AppState) -> Router {
     router
         .route("/api", axum::routing::any(error::api_not_found))
         .route("/api/{*rest}", axum::routing::any(error::api_not_found))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            client_ip::resolve,
+        ))
         .with_state(state)
 }

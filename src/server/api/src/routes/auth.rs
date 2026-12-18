@@ -20,6 +20,7 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::Json,
+    hashing,
     session::{self, ClientIp, CurrentSession, MFA_CHALLENGE_TTL, SESSION_TTL},
     views::{PermissionView, UserView, permission_views},
 };
@@ -122,7 +123,9 @@ pub(crate) fn invalid_credentials() -> ApiError {
             headers(("set-cookie" = String, description = "__Secure-papyrus_mfa cookie"))),
         (status = UNAUTHORIZED, description = "Wrong e-mail address or password",
             body = Problem, content_type = "application/problem+json"),
-        (status = TOO_MANY_REQUESTS, description = "Too many failed attempts",
+        (status = TOO_MANY_REQUESTS, description = "Too many attempts",
+            body = Problem, content_type = "application/problem+json"),
+        (status = SERVICE_UNAVAILABLE, description = "Too many sign-ins at once (busy); try again after Retry-After",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -138,9 +141,11 @@ pub async fn login(
         record_login_failure(&state, ip, email.as_ref()).await?;
         return Err(invalid_credentials());
     }
-    if let Err(retry_after) = state.login_limiter.check(ip, &req.email) {
-        return Err(ApiError::rate_limited(retry_after));
-    }
+    // Counted now, before any hashing; given back if the password is right.
+    let attempt = state
+        .login_limiter
+        .attempt(ip, &req.email)
+        .map_err(ApiError::rate_limited)?;
 
     let creds = match &email {
         Some(email) => db::users::find_credentials(&state.pool, email).await?,
@@ -149,31 +154,23 @@ pub async fn login(
 
     let password = req.password.clone();
     let verified = match &creds {
-        Some(c) => {
-            let phc = c.password_hash.clone();
-            tokio::task::spawn_blocking(move || authn::verify_password(&password, &phc))
-                .await
-                .map_err(ApiError::internal)?
-        }
+        Some(c) => hashing::verify(&state, password, c.password_hash.clone()).await?,
         None => {
-            tokio::task::spawn_blocking(move || authn::dummy_verify(&password))
-                .await
-                .map_err(ApiError::internal)?;
+            hashing::dummy_verify(&state, password).await?;
             false
         }
     };
 
     let Some(creds) = creds.filter(|_| verified) else {
-        state.login_limiter.record_failure(ip, &req.email);
         record_login_failure(&state, ip, email.as_ref()).await?;
         return Err(invalid_credentials());
     };
+    state.login_limiter.succeeded(attempt);
     let user = creds.user;
     let user_agent = user_agent(&headers);
     if user.mfa_enabled {
         return mfa_challenge(&state, &user, ip, user_agent.as_deref()).await;
     }
-    state.login_limiter.record_success(&req.email);
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let token = create_session(

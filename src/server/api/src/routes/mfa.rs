@@ -28,6 +28,7 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::{Json, Path},
+    hashing,
     routes::auth::{self, SessionInfo},
     session::{self, ClientIp, CurrentSession},
 };
@@ -216,21 +217,17 @@ async fn check_password(
     user: &User,
     password: String,
 ) -> ApiResult<()> {
-    let email = user.email.as_str();
-    if let Err(retry_after) = state.login_limiter.check(ip, email) {
-        return Err(ApiError::rate_limited(retry_after));
-    }
+    let attempt = state
+        .login_limiter
+        .attempt(ip, user.email.as_str())
+        .map_err(ApiError::rate_limited)?;
     let creds = db::users::find_credentials(&state.pool, &user.email)
         .await?
         .ok_or_else(auth::invalid_credentials)?;
-    let phc = creds.password_hash;
-    let verified = tokio::task::spawn_blocking(move || authn::verify_password(&password, &phc))
-        .await
-        .map_err(ApiError::internal)?;
-    if verified {
+    if hashing::verify(state, password, creds.password_hash).await? {
+        state.login_limiter.succeeded(attempt);
         Ok(())
     } else {
-        state.login_limiter.record_failure(ip, email);
         Err(auth::invalid_credentials())
     }
 }
@@ -638,10 +635,10 @@ pub async fn verify(
         .await?
         .ok_or_else(challenge_expired)?;
     let user = db::users::get(&state.pool, challenge.user_id).await?;
-    let email = user.email.as_str();
-    if let Err(retry_after) = state.login_limiter.check(ip, email) {
-        return Err(ApiError::rate_limited(retry_after));
-    }
+    let attempt = state
+        .login_limiter
+        .attempt(ip, user.email.as_str())
+        .map_err(ApiError::rate_limited)?;
     let Some(row) = db::mfa::totp(&state.pool, user.id)
         .await?
         .filter(db::mfa::Totp::is_confirmed)
@@ -685,7 +682,7 @@ pub async fn verify(
             )
             .await?;
             tx.commit().await.map_err(ApiError::internal)?;
-            state.login_limiter.record_success(email);
+            state.login_limiter.succeeded(attempt);
             let (cookie, info) = auth::signed_in(&state, &token).await?;
             return Ok((
                 AppendHeaders([
@@ -729,7 +726,6 @@ pub async fn verify(
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    state.login_limiter.record_failure(ip, email);
     Err(ApiError::unauthorized_code(
         "mfa_invalid_code",
         "The code is not correct.",

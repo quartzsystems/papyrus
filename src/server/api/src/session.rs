@@ -4,10 +4,10 @@
 
 //! Session cookie, session middleware and CSRF enforcement.
 
-use std::{net::IpAddr, net::SocketAddr, sync::Arc};
+use std::{net::IpAddr, sync::Arc};
 
 use axum::{
-    extract::{ConnectInfo, FromRequestParts, Request, State},
+    extract::{FromRequestParts, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::Next,
     response::Response,
@@ -93,7 +93,8 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentSession {
     }
 }
 
-/// Client address of the request, from the TCP connection.
+/// Client address of the request, as [`crate::client_ip::resolve`] worked it
+/// out: the TCP peer, or behind a trusted proxy the address it forwarded.
 #[derive(Debug, Clone, Copy)]
 pub struct ClientIp(pub Option<IpAddr>);
 
@@ -104,8 +105,8 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
         Ok(Self(
             parts
                 .extensions
-                .get::<ConnectInfo<SocketAddr>>()
-                .map(|c| c.0.ip()),
+                .get::<crate::client_ip::ClientAddr>()
+                .and_then(|c| c.0),
         ))
     }
 }
