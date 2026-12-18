@@ -3,9 +3,14 @@
 // root directory of this project.
 
 import { createFileRoute } from "@tanstack/react-router";
+import { RequirePermission } from "../../../auth/guards";
 import { PagePlaceholder } from "../../../components/PagePlaceholder";
 
 export const Route = createFileRoute("/_app/admin/activity-logs")({
   staticData: { crumb: "Activity Logs" },
-  component: () => <PagePlaceholder title="Activity Logs" />,
+  component: () => (
+    <RequirePermission permission="activity_logs.view">
+      <PagePlaceholder title="Activity Logs" />
+    </RequirePermission>
+  ),
 });

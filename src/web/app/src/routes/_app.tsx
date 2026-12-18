@@ -5,12 +5,11 @@
 // Every signed-in page sits under this pathless layout route, inside the frame.
 
 import { Outlet, createFileRoute } from "@tanstack/react-router";
-import { requireUser } from "../auth/guards";
-import type { User } from "../auth/session";
+import { requireUser, type AppContext } from "../auth/guards";
 import { AppFrame } from "../layout/AppFrame";
 
 export const Route = createFileRoute("/_app")({
-  beforeLoad: (args): Promise<{ user: User }> => {
+  beforeLoad: (args): Promise<AppContext> => {
     // Unknown paths send signed-out users to the login page without a way back.
     const matches: readonly { routeId: string }[] = args.matches;
     const leaf = matches[matches.length - 1];

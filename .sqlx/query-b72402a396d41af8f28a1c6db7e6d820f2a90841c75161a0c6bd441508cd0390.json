@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, name, short_name, created_at, updated_at, archived_at\n           from organizations\n           where ($1::uuid is null or id > $1)\n             and ($2 or archived_at is null)\n           order by id\n           limit $3",
+  "query": "select id, name, short_name, created_at, updated_at, archived_at\n           from organizations\n           where ($1::uuid is null or id > $1)\n             and ($2 or archived_at is null)\n             and ($4::uuid[] is null or id = any($4))\n           order by id\n           limit $3",
   "describe": {
     "columns": [
       {
@@ -74,7 +74,8 @@
       "Left": [
         "Uuid",
         "Bool",
-        "Int8"
+        "Int8",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -86,5 +87,5 @@
       true
     ]
   },
-  "hash": "099d9f89c59be83d38800da961800c63b3d86b9c43ca244dcce1cf845e1038fc"
+  "hash": "b72402a396d41af8f28a1c6db7e6d820f2a90841c75161a0c6bd441508cd0390"
 }

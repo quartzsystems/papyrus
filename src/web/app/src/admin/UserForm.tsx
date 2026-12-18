@@ -5,33 +5,70 @@
 import {
   Alert,
   Button,
+  Input,
   Group,
+  MultiSelect,
   PasswordInput,
+  Radio,
   Select,
   Stack,
+  Text,
   TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { useCurrentUser } from "../auth/guards";
-import type { User } from "../auth/session";
 import { ApiProblem } from "../api/problem";
-import { ROLE_LABELS } from "./roles";
+import { useAllOrganizations, useCan, useCurrentUser } from "../auth/guards";
+import type { User } from "../auth/session";
+import type { Group as UserGroup } from "./groupsQueries";
+import { groupOptions, organizationOptions } from "./options";
+import type { Organization } from "./organizationsQuery";
+import { BUILT_IN_ORDER, BUILT_IN_ROLES, type RoleKey } from "./roles";
+import type { Roles } from "./rolesQueries";
 import { useCreateUser, useUpdateUser } from "./users";
 
 const MIN_PASSWORD = 12;
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
+const CUSTOM = "custom:";
+
+/** The role picker's value: a built-in role's key, or "custom:<id>". */
+function roleValue(user: User | null): string {
+  if (user === null) return "read_only";
+  return user.role === "custom" && user.custom_role_id !== null
+    ? `${CUSTOM}${user.custom_role_id}`
+    : user.role;
+}
+
+function parseRole(value: string): {
+  role: RoleKey;
+  custom_role_id: string | null;
+} {
+  return value.startsWith(CUSTOM)
+    ? { role: "custom", custom_role_id: value.slice(CUSTOM.length) }
+    : { role: value as RoleKey, custom_role_id: null };
+}
 
 interface Props {
   /** The user to edit, or `null` to create one. */
   user: User | null;
+  roles: Roles;
+  groups: readonly UserGroup[];
+  organizations: readonly Organization[];
   /** After saving or cancelling. */
   onDone: () => void;
 }
 
-/** New user, or edit one: name, email address, role and (new only) password. */
-export function UserForm({ user, onDone }: Props) {
+/** New user, or edit one: name, email, role, organizations, groups and (new only) password. */
+export function UserForm({
+  user,
+  roles,
+  groups,
+  organizations,
+  onDone,
+}: Props) {
   const me = useCurrentUser();
+  const canManageAdmins = useCan("administrators.manage");
+  const iHaveAll = useAllOrganizations();
   const isNew = user === null;
   const isMe = user?.id === me.id;
   const create = useCreateUser();
@@ -44,12 +81,16 @@ export function UserForm({ user, onDone }: Props) {
       first_name: user?.first_name ?? "",
       last_name: user?.last_name ?? "",
       email: user?.email ?? "",
-      role: user?.role ?? "member",
+      role: roleValue(user),
+      access: user === null || user.all_organizations ? "all" : "selected",
+      organization_ids: user?.organization_ids ?? [],
+      group_ids: user?.group_ids ?? [],
       password: "",
     },
     validate: {
       first_name: (v) => (v.trim() === "" ? "Enter a first name." : null),
-      email: (v) => (EMAIL.test(v.trim()) ? null : "Enter a valid email address."),
+      email: (v) =>
+        EMAIL.test(v.trim()) ? null : "Enter a valid email address.",
       password: (v) =>
         isNew && v.length < MIN_PASSWORD
           ? `Use at least ${String(MIN_PASSWORD)} characters.`
@@ -57,34 +98,81 @@ export function UserForm({ user, onDone }: Props) {
     },
   });
 
-  const submit = form.onSubmit((values) => {
+  const values = form.getValues();
+  const isAdmin = values.role === "admin";
+  // Mirrors the server: administrators change every group, others their own.
+  const changeable = (g: UserGroup) =>
+    me.role === "admin" || g.member_ids.includes(me.id);
+
+  const roleData = [
+    {
+      group: "Built-in Roles",
+      items: BUILT_IN_ORDER.map((key) => ({
+        value: key,
+        label: BUILT_IN_ROLES[key].label,
+        disabled: key === "admin" && !canManageAdmins,
+      })),
+    },
+    ...(roles.custom.length > 0
+      ? [
+          {
+            group: "Custom Roles",
+            items: roles.custom.map((r) => ({
+              value: `${CUSTOM}${r.id}`,
+              label: r.name,
+            })),
+          },
+        ]
+      : []),
+  ];
+
+  const submit = form.onSubmit((v) => {
     const fields = {
-      first_name: values.first_name.trim(),
-      last_name: values.last_name.trim(),
-      email: values.email.trim(),
-      role: values.role,
+      first_name: v.first_name.trim(),
+      last_name: v.last_name.trim(),
+      email: v.email.trim(),
+      ...parseRole(v.role),
+      all_organizations: v.access === "all",
+      organization_ids: v.organization_ids,
+      group_ids: v.group_ids,
     };
     const onError = (error: Error) => {
       if (error instanceof ApiProblem && error.code === "email_taken") {
-        form.setFieldError("email", "Another user already has this email address.");
+        form.setFieldError(
+          "email",
+          "Another user already has this email address.",
+        );
       }
     };
     if (isNew) {
-      create.mutate({ ...fields, password: values.password }, { onSuccess: onDone, onError });
+      create.mutate(
+        { ...fields, password: v.password },
+        { onSuccess: onDone, onError },
+      );
     } else {
-      update.mutate({ id: user.id, body: fields }, { onSuccess: onDone, onError });
+      update.mutate(
+        { id: user.id, body: fields },
+        { onSuccess: onDone, onError },
+      );
     }
   });
 
   const failed =
     mutation.error !== null &&
-    !(mutation.error instanceof ApiProblem && mutation.error.code === "email_taken");
+    !(
+      mutation.error instanceof ApiProblem &&
+      mutation.error.code === "email_taken"
+    );
 
   return (
     <form onSubmit={submit} noValidate>
       <Stack gap="md" maw="40rem">
         {failed && (
-          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+          <Alert
+            color="red"
+            variant="light"
+            icon={<IconAlertCircle aria-hidden />}
+          >
             {mutation.error.message}
           </Alert>
         )}
@@ -94,17 +182,79 @@ export function UserForm({ user, onDone }: Props) {
             key={form.key("first_name")}
             {...form.getInputProps("first_name")}
           />
-          <TextInput label="Last Name" key={form.key("last_name")} {...form.getInputProps("last_name")} />
+          <TextInput
+            label="Last Name"
+            key={form.key("last_name")}
+            {...form.getInputProps("last_name")}
+          />
         </Group>
-        <TextInput label="Email" type="email" key={form.key("email")} {...form.getInputProps("email")} />
+        <TextInput
+          label="Email"
+          type="email"
+          key={form.key("email")}
+          {...form.getInputProps("email")}
+        />
         <Select
           label="Role"
-          data={(["admin", "member"] as const).map((value) => ({ value, label: ROLE_LABELS[value] }))}
+          data={roleData}
           allowDeselect={false}
           disabled={isMe}
           description={isMe ? "You cannot change your own role." : undefined}
           key={form.key("role")}
           {...form.getInputProps("role")}
+        />
+        {isAdmin ? (
+          <Input.Wrapper label="Organization Access">
+            <Text size="sm" c="dimmed">
+              Administrators can access every organization.
+            </Text>
+          </Input.Wrapper>
+        ) : (
+          <Stack gap="sm">
+            <Radio.Group
+              label="Organization Access"
+              key={form.key("access")}
+              {...form.getInputProps("access")}
+            >
+              <Stack gap="xs" mt="xs">
+                <Radio
+                  value="all"
+                  label="All organizations, including new ones"
+                  disabled={!iHaveAll && values.access !== "all"}
+                />
+                <Radio value="selected" label="Selected organizations" />
+              </Stack>
+            </Radio.Group>
+            {values.access === "selected" && (
+              <MultiSelect
+                label="Organizations"
+                description="Their groups may give them more."
+                placeholder="Search organizations"
+                data={organizationOptions(
+                  organizations,
+                  values.organization_ids,
+                )}
+                searchable
+                clearable
+                nothingFoundMessage="No such organization"
+                key={form.key("organization_ids")}
+                {...form.getInputProps("organization_ids")}
+              />
+            )}
+          </Stack>
+        )}
+        <MultiSelect
+          label="Groups"
+          placeholder={groups.length === 0 ? "No groups yet" : "Search groups"}
+          data={groupOptions(groups).map((o) => {
+            const g = groups.find((x) => x.id === o.value);
+            return { ...o, disabled: g !== undefined && !changeable(g) };
+          })}
+          searchable
+          clearable
+          nothingFoundMessage="No such group"
+          key={form.key("group_ids")}
+          {...form.getInputProps("group_ids")}
         />
         {isNew && (
           <PasswordInput

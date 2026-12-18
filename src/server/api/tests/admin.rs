@@ -18,7 +18,7 @@ async fn admin_ping_is_for_admins_only(pool: PgPool) {
     let app = TestApp::new(pool);
     app.create_user("admin@example.com", PW, model::Role::Admin)
         .await;
-    app.create_user("member@example.com", PW, model::Role::Member)
+    app.create_user("member@example.com", PW, model::Role::ReadOnly)
         .await;
 
     let admin = app.login("admin@example.com", PW).await;

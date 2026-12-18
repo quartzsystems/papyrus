@@ -125,6 +125,7 @@ impl From<db::Error> for ApiError {
         match e {
             db::Error::NotFound => Self::not_found("The resource does not exist."),
             db::Error::Conflict(what) => Self::conflict("conflict", what),
+            db::Error::Invalid(what) => Self::validation(what),
             other => Self::internal(other),
         }
     }

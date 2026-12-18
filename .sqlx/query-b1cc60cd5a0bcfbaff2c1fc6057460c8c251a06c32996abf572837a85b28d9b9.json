@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select role, custom_role_id, count(*) as \"count!\"\n           from users where archived_at is null group by role, custom_role_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "custom_role_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "custom_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "b1cc60cd5a0bcfbaff2c1fc6057460c8c251a06c32996abf572837a85b28d9b9"
+}

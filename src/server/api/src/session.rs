@@ -33,11 +33,17 @@ impl CurrentSession {
         &self.0.user
     }
 
+    /// What the user may do.
+    pub fn access(&self) -> &model::Access {
+        &self.0.access
+    }
+
     /// The actor for authorization decisions.
-    pub fn actor(&self) -> authz::Actor {
+    pub fn actor(&self) -> authz::Actor<'_> {
         authz::Actor {
             user_id: self.0.user.id,
             role: self.0.user.role,
+            access: &self.0.access,
         }
     }
 

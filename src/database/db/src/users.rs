@@ -4,8 +4,12 @@
 
 //! User accounts.
 
-use model::{Email, NewUser, OffsetDateTime, PersonName, Role, User, UserId};
-use sqlx::PgExecutor;
+use std::collections::BTreeSet;
+
+use model::{
+    Email, GroupId, NewUser, OffsetDateTime, OrganizationId, PersonName, Role, RoleId, User, UserId,
+};
+use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
 use crate::Error;
@@ -17,55 +21,76 @@ pub struct Credentials {
     pub password_hash: String,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn to_user(
-    id: Uuid,
-    short_id: i64,
-    email: String,
-    first_name: String,
-    last_name: String,
-    role: &str,
-    created_at: OffsetDateTime,
-    updated_at: OffsetDateTime,
-    archived_at: Option<OffsetDateTime>,
-    avatar_updated_at: Option<OffsetDateTime>,
-    last_login_at: Option<OffsetDateTime>,
-) -> Result<User, Error> {
-    Ok(User {
-        id: UserId::from_uuid(id),
-        short_id,
-        email: Email::parse(&email).map_err(|e| Error::Corrupt(e.to_string()))?,
-        first_name,
-        last_name,
-        role: role
-            .parse::<Role>()
-            .map_err(|e| Error::Corrupt(e.to_string()))?,
-        created_at,
-        updated_at,
-        archived_at,
-        avatar_updated_at,
-        last_login_at,
-    })
+/// The columns of a user row, as the queries here select them.
+pub(crate) struct UserRow {
+    pub id: Uuid,
+    pub short_id: i64,
+    pub email: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub role: String,
+    pub custom_role_id: Option<Uuid>,
+    pub all_organizations: bool,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+    pub archived_at: Option<OffsetDateTime>,
+    pub avatar_updated_at: Option<OffsetDateTime>,
+    pub last_login_at: Option<OffsetDateTime>,
+    pub organization_ids: Vec<Uuid>,
+    pub group_ids: Vec<Uuid>,
 }
 
-/// Builds a [`User`] from a row with the columns of `USER_COLUMNS`.
+impl UserRow {
+    pub(crate) fn into_user(self) -> Result<User, Error> {
+        let corrupt = |e: model::ValidationError| Error::Corrupt(e.to_string());
+        Ok(User {
+            id: UserId::from_uuid(self.id),
+            short_id: self.short_id,
+            email: Email::parse(&self.email).map_err(corrupt)?,
+            first_name: self.first_name,
+            last_name: self.last_name,
+            role: Role::from_parts(&self.role, self.custom_role_id.map(RoleId::from_uuid))
+                .map_err(corrupt)?,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            archived_at: self.archived_at,
+            avatar_updated_at: self.avatar_updated_at,
+            last_login_at: self.last_login_at,
+            all_organizations: self.all_organizations,
+            organization_ids: self
+                .organization_ids
+                .into_iter()
+                .map(OrganizationId::from_uuid)
+                .collect(),
+            group_ids: self.group_ids.into_iter().map(GroupId::from_uuid).collect(),
+        })
+    }
+}
+
+/// Builds a [`User`] from a query record with the columns of [`UserRow`].
 macro_rules! user_row {
     ($r:expr) => {
-        to_user(
-            $r.id,
-            $r.short_id,
-            $r.email,
-            $r.first_name,
-            $r.last_name,
-            &$r.role,
-            $r.created_at,
-            $r.updated_at,
-            $r.archived_at,
-            $r.avatar_updated_at,
-            $r.last_login_at,
-        )
+        $crate::users::UserRow {
+            id: $r.id,
+            short_id: $r.short_id,
+            email: $r.email,
+            first_name: $r.first_name,
+            last_name: $r.last_name,
+            role: $r.role,
+            custom_role_id: $r.custom_role_id,
+            all_organizations: $r.all_organizations,
+            created_at: $r.created_at,
+            updated_at: $r.updated_at,
+            archived_at: $r.archived_at,
+            avatar_updated_at: $r.avatar_updated_at,
+            last_login_at: $r.last_login_at,
+            organization_ids: $r.organization_ids,
+            group_ids: $r.group_ids,
+        }
+        .into_user()
     };
 }
+pub(crate) use user_row;
 
 /// Maps a unique violation on the e-mail address to `Conflict`.
 fn email_taken(e: sqlx::Error) -> Error {
@@ -79,30 +104,46 @@ fn email_taken(e: sqlx::Error) -> Error {
     }
 }
 
-/// Creates a user. Fails with `Conflict` if an active user has the e-mail
-/// address.
-pub async fn create<'e>(
-    ex: impl PgExecutor<'e>,
+/// Maps a foreign key violation to `Invalid(what)`.
+pub(crate) fn unknown(what: &'static str) -> impl Fn(sqlx::Error) -> Error {
+    move |e| match &e {
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => Error::Invalid(what),
+        _ => Error::from(e),
+    }
+}
+
+/// Unknown custom role is `Invalid`, a taken address `Conflict`.
+fn user_write_error(e: sqlx::Error) -> Error {
+    match unknown("unknown role")(e) {
+        Error::Sqlx(e) => email_taken(e),
+        other => other,
+    }
+}
+
+/// Creates a user with access to all organizations and no groups. Fails with
+/// `Conflict` if an active user has the e-mail address, `Invalid` if the
+/// custom role does not exist.
+pub async fn create(
+    conn: &mut PgConnection,
     new: &NewUser,
     password_hash: &str,
 ) -> Result<User, Error> {
     let id = UserId::new();
-    let r = sqlx::query!(
-        r#"insert into users (id, email, first_name, last_name, password_hash, role)
-           values ($1, $2, $3, $4, $5, $6)
-           returning id, short_id, email, first_name, last_name, role, created_at, updated_at,
-                     archived_at, null::timestamptz as "avatar_updated_at?", last_login_at"#,
+    sqlx::query!(
+        r#"insert into users (id, email, first_name, last_name, password_hash, role, custom_role_id)
+           values ($1, $2, $3, $4, $5, $6, $7)"#,
         id.as_uuid(),
         new.email.as_str(),
         new.name.first,
         new.name.last,
         password_hash,
         new.role.as_str(),
+        new.role.custom_id().map(|r| r.as_uuid()),
     )
-    .fetch_one(ex)
+    .execute(&mut *conn)
     .await
-    .map_err(email_taken)?;
-    user_row!(r)
+    .map_err(user_write_error)?;
+    get(&mut *conn, id).await
 }
 
 /// Looks up an active (not archived) user and its password hash by e-mail.
@@ -111,9 +152,13 @@ pub async fn find_credentials<'e>(
     email: &Email,
 ) -> Result<Option<Credentials>, Error> {
     let row = sqlx::query!(
-        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.password_hash,
-                  u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?", u.last_login_at
+        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
+                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?", u.last_login_at,
+                  array(select uo.organization_id from user_organizations uo
+                        where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
+                  array(select gm.group_id from group_members gm
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!", u.password_hash
            from users u left join user_avatars a on a.user_id = u.id
            where u.email = $1 and u.archived_at is null"#,
         email.as_str(),
@@ -133,9 +178,13 @@ pub async fn find_credentials<'e>(
 /// Fetches a user by id, archived or not.
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error> {
     let r = sqlx::query!(
-        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role,
-                  u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?", u.last_login_at
+        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
+                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?", u.last_login_at,
+                  array(select uo.organization_id from user_organizations uo
+                        where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
+                  array(select gm.group_id from group_members gm
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!"
            from users u left join user_avatars a on a.user_id = u.id
            where u.id = $1"#,
         id.as_uuid(),
@@ -150,11 +199,14 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error>
 /// Archived users are `NotFound`.
 pub async fn get_active_for_update<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error> {
     let r = sqlx::query!(
-        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role,
-                  u.created_at, u.updated_at, u.archived_at,
+        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
+                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,
                   (select a.updated_at from user_avatars a where a.user_id = u.id)
-                      as "avatar_updated_at?",
-                  u.last_login_at
+                      as "avatar_updated_at?", u.last_login_at,
+                  array(select uo.organization_id from user_organizations uo
+                        where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
+                  array(select gm.group_id from group_members gm
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!"
            from users u
            where u.id = $1 and u.archived_at is null
            for update"#,
@@ -169,9 +221,13 @@ pub async fn get_active_for_update<'e>(ex: impl PgExecutor<'e>, id: UserId) -> R
 /// All active users, by last name, first name and e-mail address.
 pub async fn list_active<'e>(ex: impl PgExecutor<'e>) -> Result<Vec<User>, Error> {
     let rows = sqlx::query!(
-        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role,
-                  u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?", u.last_login_at
+        r#"select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
+                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?", u.last_login_at,
+                  array(select uo.organization_id from user_organizations uo
+                        where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
+                  array(select gm.group_id from group_members gm
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!"
            from users u left join user_avatars a on a.user_id = u.id
            where u.archived_at is null
            order by lower(u.last_name), lower(u.first_name), u.email"#,
@@ -182,35 +238,88 @@ pub async fn list_active<'e>(ex: impl PgExecutor<'e>) -> Result<Vec<User>, Error
 }
 
 /// Changes an active user's e-mail address, name and role. Fails with
-/// `Conflict` if another active user has the address.
+/// `Conflict` if another active user has the address, `Invalid` if the custom
+/// role does not exist.
 pub async fn update<'e>(
     ex: impl PgExecutor<'e>,
     id: UserId,
     email: &Email,
     name: &PersonName,
     role: Role,
-) -> Result<User, Error> {
-    let r = sqlx::query!(
-        r#"with u as (
-               update users set email = $2, first_name = $3, last_name = $4, role = $5
-               where id = $1 and archived_at is null
-               returning *
-           )
-           select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role,
-                  u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?", u.last_login_at
-           from u left join user_avatars a on a.user_id = u.id"#,
+) -> Result<(), Error> {
+    let done = sqlx::query!(
+        r#"update users set email = $2, first_name = $3, last_name = $4, role = $5,
+                  custom_role_id = $6
+           where id = $1 and archived_at is null"#,
         id.as_uuid(),
         email.as_str(),
         name.first,
         name.last,
         role.as_str(),
+        role.custom_id().map(|r| r.as_uuid()),
     )
-    .fetch_optional(ex)
+    .execute(ex)
     .await
-    .map_err(email_taken)?
-    .ok_or(Error::NotFound)?;
-    user_row!(r)
+    .map_err(user_write_error)?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    Ok(())
+}
+
+/// Sets which organizations a user works in: all, or those given directly
+/// (plus their groups'). `Invalid` if an organization does not exist.
+pub async fn set_organizations(
+    conn: &mut PgConnection,
+    id: UserId,
+    all: bool,
+    organizations: &BTreeSet<OrganizationId>,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "update users set all_organizations = $2 where id = $1",
+        id.as_uuid(),
+        all
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "delete from user_organizations where user_id = $1",
+        id.as_uuid()
+    )
+    .execute(&mut *conn)
+    .await?;
+    let ids: Vec<Uuid> = organizations.iter().map(|o| o.as_uuid()).collect();
+    sqlx::query!(
+        "insert into user_organizations (user_id, organization_id)
+         select $1, unnest($2::uuid[])",
+        id.as_uuid(),
+        &ids,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(unknown("unknown organization"))?;
+    Ok(())
+}
+
+/// Sets the groups a user belongs to. `Invalid` if a group does not exist.
+pub async fn set_groups(
+    conn: &mut PgConnection,
+    id: UserId,
+    groups: &BTreeSet<GroupId>,
+) -> Result<(), Error> {
+    sqlx::query!("delete from group_members where user_id = $1", id.as_uuid())
+        .execute(&mut *conn)
+        .await?;
+    let ids: Vec<Uuid> = groups.iter().map(|g| g.as_uuid()).collect();
+    sqlx::query!(
+        "insert into group_members (group_id, user_id) select unnest($2::uuid[]), $1",
+        id.as_uuid(),
+        &ids,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(unknown("unknown group"))?;
+    Ok(())
 }
 
 /// Archives (deletes) an active user. The row stays for the audit log; the
@@ -251,7 +360,9 @@ mod tests {
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn create_and_find(pool: PgPool) {
         let new = NewUser::new("Admin@Example.com", "Ada", "Lovelace", Role::Admin).unwrap();
-        let user = create(&pool, &new, "$argon2id$hash").await.unwrap();
+        let user = create(&mut pool.acquire().await.unwrap(), &new, "$argon2id$hash")
+            .await
+            .unwrap();
         assert_eq!(user.email.as_str(), "admin@example.com");
         assert_eq!(user.first_name, "Ada");
         assert_eq!(user.last_name, "Lovelace");
@@ -265,10 +376,12 @@ mod tests {
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn duplicate_email_is_a_conflict(pool: PgPool) {
-        let new = NewUser::new("a@example.com", "A", "", Role::Member).unwrap();
-        create(&pool, &new, "h").await.unwrap();
+        let new = NewUser::new("a@example.com", "A", "", Role::ReadOnly).unwrap();
+        create(&mut pool.acquire().await.unwrap(), &new, "h")
+            .await
+            .unwrap();
         assert!(matches!(
-            create(&pool, &new, "h").await,
+            create(&mut pool.acquire().await.unwrap(), &new, "h").await,
             Err(Error::Conflict(_))
         ));
     }
@@ -276,15 +389,15 @@ mod tests {
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn list_update_archive_and_reuse_the_address(pool: PgPool) {
         let ada = create(
-            &pool,
+            &mut pool.acquire().await.unwrap(),
             &NewUser::new("ada@example.com", "Ada", "Lovelace", Role::Admin).unwrap(),
             "h",
         )
         .await
         .unwrap();
         let grace = create(
-            &pool,
-            &NewUser::new("grace@example.com", "Grace", "Hopper", Role::Member).unwrap(),
+            &mut pool.acquire().await.unwrap(),
+            &NewUser::new("grace@example.com", "Grace", "Hopper", Role::ReadOnly).unwrap(),
             "h",
         )
         .await
@@ -302,7 +415,7 @@ mod tests {
         record_login(&pool, grace.id).await.unwrap();
         assert!(get(&pool, grace.id).await.unwrap().last_login_at.is_some());
 
-        let renamed = update(
+        update(
             &pool,
             grace.id,
             &Email::parse("g@example.com").unwrap(),
@@ -311,6 +424,7 @@ mod tests {
         )
         .await
         .unwrap();
+        let renamed = get(&pool, grace.id).await.unwrap();
         assert_eq!(
             (renamed.email.as_str(), renamed.role),
             ("g@example.com", Role::Admin)
@@ -321,7 +435,7 @@ mod tests {
                 grace.id,
                 &ada.email,
                 &PersonName::new("G", "").unwrap(),
-                Role::Member
+                Role::ReadOnly
             )
             .await,
             Err(Error::Conflict(_))
@@ -346,8 +460,8 @@ mod tests {
         ));
         // The address of a deleted user can be used again.
         create(
-            &pool,
-            &NewUser::new("g@example.com", "New", "", Role::Member).unwrap(),
+            &mut pool.acquire().await.unwrap(),
+            &NewUser::new("g@example.com", "New", "", Role::ReadOnly).unwrap(),
             "h",
         )
         .await

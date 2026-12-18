@@ -3,11 +3,16 @@
 // root directory of this project.
 
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { adminPagesFor } from "../../../admin/pages";
 
-// The Admin tab and crumb lead here; the section opens on Settings.
+// The Admin tab and crumb lead here; the section opens on the first page the
+// user may see (Settings for administrators).
 export const Route = createFileRoute("/_app/admin/")({
-  beforeLoad: () => {
-    // eslint-disable-next-line @typescript-eslint/only-throw-error -- the router's control flow
-    throw redirect({ to: "/admin/settings", replace: true });
+  beforeLoad: ({ context }) => {
+    const first = adminPagesFor(context.permissions)[0];
+    if (first !== undefined) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the router's control flow
+      throw redirect({ to: first.to, replace: true });
+    }
   },
 });

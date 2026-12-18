@@ -18,7 +18,7 @@ use crate::{
     error::{ApiError, ApiResult, Problem},
     extract::Json,
     session::{self, ClientIp, CurrentSession, SESSION_TTL},
-    views::UserView,
+    views::{PermissionView, UserView, permission_views},
 };
 
 /// Credentials for signing in.
@@ -41,9 +41,25 @@ impl std::fmt::Debug for LoginRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SessionInfo {
     pub user: UserView,
+    /// What the user may do: their role's permissions.
+    pub permissions: Vec<PermissionView>,
+    /// Works in every organization, directly or as an administrator.
+    pub all_organizations: bool,
     pub csrf_token: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
+}
+
+impl From<&db::sessions::ActiveSession> for SessionInfo {
+    fn from(s: &db::sessions::ActiveSession) -> Self {
+        Self {
+            user: UserView::from(&s.user),
+            permissions: permission_views(s.access.permissions),
+            all_organizations: s.access.organizations.is_all(),
+            csrf_token: s.csrf_token.clone(),
+            expires_at: s.expires_at,
+        }
+    }
 }
 
 fn invalid_credentials() -> ApiError {
@@ -140,8 +156,8 @@ pub async fn login(
         },
     )
     .await?;
-    let mut user = creds.user;
-    user.last_login_at = Some(db::users::record_login(&mut *tx, user.id).await?);
+    let user = creds.user;
+    db::users::record_login(&mut *tx, user.id).await?;
     db::audit::record(
         &mut *tx,
         &db::audit::Entry {
@@ -156,14 +172,14 @@ pub async fn login(
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
+    // Read back like any later request will, with the user's access.
+    let active = db::sessions::find_active(&state.pool, &token.hash)
+        .await?
+        .ok_or_else(|| ApiError::internal("the new session is missing"))?;
 
     Ok((
         AppendHeaders([(header::SET_COOKIE, session::session_cookie(&token.secret)?)]),
-        axum::Json(SessionInfo {
-            user: UserView::from(&user),
-            csrf_token,
-            expires_at,
-        }),
+        axum::Json(SessionInfo::from(&active)),
     ))
 }
 
@@ -233,9 +249,5 @@ pub async fn me(current: CurrentSession) -> ApiResult<axum::Json<SessionInfo>> {
             owner: current.user().id,
         },
     )?;
-    Ok(axum::Json(SessionInfo {
-        user: UserView::from(current.user()),
-        csrf_token: current.0.csrf_token.clone(),
-        expires_at: current.0.expires_at,
-    }))
+    Ok(axum::Json(SessionInfo::from(&*current.0)))
 }

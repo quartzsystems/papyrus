@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.password_hash,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.email = $1 and u.archived_at is null",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\"\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.id = $1",
   "describe": {
     "columns": [
       {
@@ -71,17 +71,28 @@
       },
       {
         "ordinal": 6,
-        "name": "password_hash",
-        "type_info": "Text",
+        "name": "custom_role_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "users",
-            "name": "password_hash"
+            "name": "custom_role_id"
           }
         }
       },
       {
         "ordinal": 7,
+        "name": "all_organizations",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "all_organizations"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "last_login_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -134,11 +145,23 @@
             "name": "last_login_at"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "organization_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "group_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -148,13 +171,16 @@
       false,
       false,
       false,
+      true,
       false,
       false,
       false,
       true,
       true,
-      true
+      true,
+      null,
+      null
     ]
   },
-  "hash": "4c67a328aaa67e76147d51c11f4a05e01442df7040a4cf5c02576774d3083226"
+  "hash": "7516c9e384f6e72dc4ee7354229151d9f6682262283a8c03cd3e9c90af0503e3"
 }

@@ -4,15 +4,20 @@
 
 //! Domain types, identifiers and validation. No I/O.
 
+mod access;
 mod avatar;
 mod error;
 mod id;
 mod organization;
 mod user;
 
+pub use access::{
+    Access, BuiltInRole, CustomRole, Group, GroupInput, MAX_DESCRIPTION_CHARS, MAX_LABEL_CHARS,
+    OrganizationAccess, Permission, PermissionSet, Role, RoleInput,
+};
 pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
 pub use error::ValidationError;
-pub use id::{AuditId, OrganizationId, SessionId, UserId};
+pub use id::{AuditId, GroupId, OrganizationId, RoleId, SessionId, UserId};
 pub use organization::{NewOrganization, Organization, OrganizationPatch};
 pub use time::OffsetDateTime;
-pub use user::{Email, MAX_NAME_CHARS, NewUser, PersonName, Role, User};
+pub use user::{Email, MAX_NAME_CHARS, NewUser, PersonName, User};

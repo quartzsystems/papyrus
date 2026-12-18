@@ -17,7 +17,7 @@ export interface MockResult {
 /** What the code under test passed: the body and the path parameters. */
 export interface MockRequest {
   body?: unknown;
-  params?: { path?: Record<string, string> };
+  params?: { path?: Record<string, string>; query?: Record<string, unknown> };
 }
 
 type Handler = (body: unknown, request: MockRequest) => MockResult | Promise<MockResult>;
@@ -62,6 +62,7 @@ function call(method: string) {
 export const api = {
   GET: vi.fn(call("GET")),
   POST: vi.fn(call("POST")),
+  PUT: vi.fn(call("PUT")),
   PATCH: vi.fn(call("PATCH")),
   DELETE: vi.fn(call("DELETE")),
 };

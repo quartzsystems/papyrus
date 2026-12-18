@@ -4,12 +4,11 @@
 
 import { Alert, Button, Center, Group, Loader, Stack, Title } from "@mantine/core";
 import { IconAlertCircle, IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { DeleteUserModal } from "../../../../admin/DeleteUserModal";
 import { UsersTable } from "../../../../admin/UsersTable";
-import { usersQueryOptions } from "../../../../admin/users";
+import { useUserData } from "../../../../admin/useUserData";
 import type { User } from "../../../../auth/session";
 import { usePageTitle } from "../../../../components/usePageTitle";
 
@@ -19,7 +18,7 @@ export const Route = createFileRoute("/_app/admin/users/")({
 
 function UsersPage() {
   usePageTitle("Users");
-  const users = useQuery(usersQueryOptions);
+  const data = useUserData();
   const [deleting, setDeleting] = useState<User | null>(null);
 
   return (
@@ -30,17 +29,25 @@ function UsersPage() {
           New
         </Button>
       </Group>
-      {users.isPending && (
+      {data.isPending && data.error === null && (
         <Center py="xl">
           <Loader size="sm" aria-label="Loading users" />
         </Center>
       )}
-      {users.isError && (
+      {data.error !== null && (
         <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
-          The users could not be loaded. {users.error.message}
+          The users could not be loaded. {data.error.message}
         </Alert>
       )}
-      {users.isSuccess && <UsersTable users={users.data} onDelete={setDeleting} />}
+      {data.data !== undefined && (
+        <UsersTable
+          users={data.data.users}
+          roles={data.data.roles}
+          groups={data.data.groups}
+          organizations={data.data.organizations}
+          onDelete={setDeleting}
+        />
+      )}
       <DeleteUserModal
         user={deleting}
         onClose={() => {

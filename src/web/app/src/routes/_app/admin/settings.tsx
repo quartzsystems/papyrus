@@ -6,6 +6,7 @@ import { Badge, Group, Loader, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { adminPingQueryOptions } from "../../../auth/adminPing";
+import { RequirePermission } from "../../../auth/guards";
 import { PagePlaceholder } from "../../../components/PagePlaceholder";
 
 export const Route = createFileRoute("/_app/admin/settings")({
@@ -15,9 +16,11 @@ export const Route = createFileRoute("/_app/admin/settings")({
 
 function SettingsPage() {
   return (
-    <PagePlaceholder title="Settings">
-      <ServerCheck />
-    </PagePlaceholder>
+    <RequirePermission permission="settings.manage">
+      <PagePlaceholder title="Settings">
+        <ServerCheck />
+      </PagePlaceholder>
+    </RequirePermission>
   );
 }
 

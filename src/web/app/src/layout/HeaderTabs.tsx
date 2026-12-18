@@ -3,7 +3,7 @@
 // root directory of this project.
 
 import { Link, useLocation } from "@tanstack/react-router";
-import { useCurrentUser } from "../auth/guards";
+import { usePermissions } from "../auth/guards";
 import { can, type Permission } from "../auth/permissions";
 import classes from "./Header.module.css";
 
@@ -27,9 +27,9 @@ export function isActiveTab(tab: Pick<Tab, "to">, pathname: string): boolean {
 }
 
 export function HeaderTabs() {
-  const user = useCurrentUser();
+  const permissions = usePermissions();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const tabs = TABS.filter((tab) => tab.requires === undefined || can(user, tab.requires));
+  const tabs = TABS.filter((tab) => tab.requires === undefined || can(permissions, tab.requires));
   return (
     <nav aria-label="Main" className={classes.tabs}>
       {tabs.map((tab) => {

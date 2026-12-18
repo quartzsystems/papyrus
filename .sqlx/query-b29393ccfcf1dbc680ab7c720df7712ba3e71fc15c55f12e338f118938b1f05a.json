@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into group_organizations (group_id, organization_id)\n         select id, $1 from groups where auto_add_organizations",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b29393ccfcf1dbc680ab7c720df7712ba3e71fc15c55f12e338f118938b1f05a"
+}

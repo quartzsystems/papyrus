@@ -25,6 +25,8 @@ export function App({ queryClient, router }: AppProps) {
       theme={theme}
       defaultColorScheme={COLOR_SCHEME}
       forceColorScheme={COLOR_SCHEME}
+      // Under Vitest: no transitions or portals, so tests see what users see.
+      env={import.meta.env.MODE === "test" ? "test" : "default"}
     >
       <QueryClientProvider client={queryClient}>
         <SessionGate router={router} />

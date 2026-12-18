@@ -4,10 +4,9 @@
 
 import { Alert, Center, Loader, Stack, Title } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { UserForm } from "../../../../admin/UserForm";
-import { usersQueryOptions } from "../../../../admin/users";
+import { useUserData } from "../../../../admin/useUserData";
 import { usePageTitle } from "../../../../components/usePageTitle";
 
 export const Route = createFileRoute("/_app/admin/users/$shortId/edit")({
@@ -17,36 +16,39 @@ export const Route = createFileRoute("/_app/admin/users/$shortId/edit")({
 
 function EditUserPage() {
   usePageTitle("Edit User");
-  const { shortId } = Route.useParams();
   const navigate = useNavigate();
-  // The list is usually cached already, from the page this was opened on.
-  const users = useQuery(usersQueryOptions);
-  const user = users.data?.find((u) => String(u.short_id) === shortId);
+  const data = useUserData();
+  const { shortId } = Route.useParams();
+  const user = data.data?.users.find((u) => String(u.short_id) === shortId);
+  const done = () => {
+    void navigate({ to: "/admin/users" });
+  };
 
   return (
     <Stack gap="md">
       <Title order={1}>Edit User</Title>
-      {users.isPending && (
+      {data.isPending && data.error === null && (
         <Center py="xl" maw="40rem">
-          <Loader size="sm" aria-label="Loading user" />
+          <Loader size="sm" aria-label="Loading" />
         </Center>
       )}
-      {users.isError && (
+      {data.error !== null && (
         <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
-          The user could not be loaded. {users.error.message}
+          The user could not be loaded. {data.error.message}
         </Alert>
       )}
-      {users.isSuccess && user === undefined && (
+      {data.data !== undefined && user === undefined && (
         <Alert color="yellow" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
           There is no such user. They may have been deleted.
         </Alert>
       )}
-      {user !== undefined && (
+      {data.data !== undefined && user !== undefined && (
         <UserForm
           user={user}
-          onDone={() => {
-            void navigate({ to: "/admin/users" });
-          }}
+          roles={data.data.roles}
+          groups={data.data.groups}
+          organizations={data.data.organizations}
+          onDone={done}
         />
       )}
     </Stack>

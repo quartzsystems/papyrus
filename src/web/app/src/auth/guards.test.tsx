@@ -2,7 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../api/queryKeys";
 import { respond, respondWith, resetApi, setUnauthorizedHandler } from "../test/apiMock";
@@ -71,9 +71,25 @@ describe("route guards", () => {
     signIn(GRACE);
     const { router } = renderApp("/admin");
     expect(await screen.findByRole("heading", { name: "Not authorized" })).toBeTruthy();
-    // /admin opens on its first page, which the guard covers too.
-    expect(router.state.location.pathname).toBe("/admin/settings");
+    // With no Admin page to open, /admin stays put.
+    expect(router.state.location.pathname).toBe("/admin");
     expect(document.title).toBe("Not authorized — Papyrus");
+  });
+
+  it("opens Admin on the first page a manager may see", async () => {
+    signIn({ ...GRACE, role: "manager" });
+    respond("GET", "/api/v1/users", 200, []);
+    respond("GET", "/api/v1/roles", 200, { built_in: [], custom: [] });
+    respond("GET", "/api/v1/groups", 200, []);
+    respond("GET", "/api/v1/organizations", 200, { items: [], next_cursor: null });
+    const { router } = renderApp("/admin");
+    expect(await screen.findByRole("heading", { level: 1, name: "Users" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/admin/users");
+    // Settings, Roles and Export are for administrators only.
+    const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+    expect(sidebar.queryByText("Settings")).toBeNull();
+    expect(sidebar.queryByText("Roles")).toBeNull();
+    expect(sidebar.getByText("Groups")).toBeTruthy();
   });
 
   it("lets an admin into /admin", async () => {

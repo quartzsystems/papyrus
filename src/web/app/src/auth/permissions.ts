@@ -4,19 +4,32 @@
 
 // The only place the UI decides what a user may do. Everything (header tabs,
 // route guards, later screens) asks `can`; nothing compares roles itself. The
-// server decides for real; this only keeps the UI from offering what it would
-// refuse.
+// server sends the signed-in user's permissions and decides for real; this
+// only keeps the UI from offering what it would refuse.
 
-import type { User } from "./session";
+import type { Schemas } from "../api/client";
 
-type Subject = Pick<User, "role">;
+/** A permission as the server names it. */
+export type ServerPermission = Schemas["PermissionView"];
 
-const RULES = {
-  "admin.access": (user: Subject) => user.role === "admin",
-} satisfies Record<string, (user: Subject) => boolean>;
+/** What `can` answers: a server permission, or "admin.access" (any part of Admin). */
+export type Permission = ServerPermission | "admin.access";
 
-export type Permission = keyof typeof RULES;
+/** The permissions that open part of Admin. */
+const ADMINISTRATION: readonly ServerPermission[] = [
+  "users.manage",
+  "groups.manage",
+  "activity_logs.view",
+  "data.import",
+  "data.export",
+  "roles.manage",
+  "settings.manage",
+  "administrators.manage",
+];
 
-export function can(user: Subject, permission: Permission): boolean {
-  return RULES[permission](user);
+export function can(permissions: readonly ServerPermission[], permission: Permission): boolean {
+  if (permission === "admin.access") {
+    return permissions.some((p) => ADMINISTRATION.includes(p));
+  }
+  return permissions.includes(permission);
 }

@@ -24,13 +24,19 @@ import { Route as AppOrganizationsRouteImport } from './routes/_app/organization
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
 import { Route as AppAdminActivityLogsRouteImport } from './routes/_app/admin/activity-logs'
 import { Route as AppAdminExportRouteImport } from './routes/_app/admin/export'
-import { Route as AppAdminGroupsRouteImport } from './routes/_app/admin/groups'
+import { Route as AppAdminGroupsRouteRouteImport } from './routes/_app/admin/groups/route'
 import { Route as AppAdminImportRouteImport } from './routes/_app/admin/import'
-import { Route as AppAdminRolesRouteImport } from './routes/_app/admin/roles'
+import { Route as AppAdminRolesRouteRouteImport } from './routes/_app/admin/roles/route'
 import { Route as AppAdminSettingsRouteImport } from './routes/_app/admin/settings'
 import { Route as AppAdminUsersRouteRouteImport } from './routes/_app/admin/users/route'
+import { Route as AppAdminGroupsIndexRouteImport } from './routes/_app/admin/groups/index'
+import { Route as AppAdminGroupsNewRouteImport } from './routes/_app/admin/groups/new'
+import { Route as AppAdminRolesIndexRouteImport } from './routes/_app/admin/roles/index'
+import { Route as AppAdminRolesNewRouteImport } from './routes/_app/admin/roles/new'
 import { Route as AppAdminUsersIndexRouteImport } from './routes/_app/admin/users/index'
 import { Route as AppAdminUsersNewRouteImport } from './routes/_app/admin/users/new'
+import { Route as AppAdminGroupsShortIdEditRouteImport } from './routes/_app/admin/groups/$shortId.edit'
+import { Route as AppAdminRolesShortIdEditRouteImport } from './routes/_app/admin/roles/$shortId.edit'
 import { Route as AppAdminUsersShortIdEditRouteImport } from './routes/_app/admin/users/$shortId.edit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -87,7 +93,7 @@ const AppAdminExportRoute = AppAdminExportRouteImport.update({
   path: '/export',
   getParentRoute: () => AppAdminRoute,
 } as any)
-const AppAdminGroupsRoute = AppAdminGroupsRouteImport.update({
+const AppAdminGroupsRouteRoute = AppAdminGroupsRouteRouteImport.update({
   id: '/groups',
   path: '/groups',
   getParentRoute: () => AppAdminRoute,
@@ -97,7 +103,7 @@ const AppAdminImportRoute = AppAdminImportRouteImport.update({
   path: '/import',
   getParentRoute: () => AppAdminRoute,
 } as any)
-const AppAdminRolesRoute = AppAdminRolesRouteImport.update({
+const AppAdminRolesRouteRoute = AppAdminRolesRouteRouteImport.update({
   id: '/roles',
   path: '/roles',
   getParentRoute: () => AppAdminRoute,
@@ -112,6 +118,26 @@ const AppAdminUsersRouteRoute = AppAdminUsersRouteRouteImport.update({
   path: '/users',
   getParentRoute: () => AppAdminRoute,
 } as any)
+const AppAdminGroupsIndexRoute = AppAdminGroupsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAdminGroupsRouteRoute,
+} as any)
+const AppAdminGroupsNewRoute = AppAdminGroupsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppAdminGroupsRouteRoute,
+} as any)
+const AppAdminRolesIndexRoute = AppAdminRolesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAdminRolesRouteRoute,
+} as any)
+const AppAdminRolesNewRoute = AppAdminRolesNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppAdminRolesRouteRoute,
+} as any)
 const AppAdminUsersIndexRoute = AppAdminUsersIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -122,6 +148,18 @@ const AppAdminUsersNewRoute = AppAdminUsersNewRouteImport.update({
   path: '/new',
   getParentRoute: () => AppAdminUsersRouteRoute,
 } as any)
+const AppAdminGroupsShortIdEditRoute =
+  AppAdminGroupsShortIdEditRouteImport.update({
+    id: '/$shortId/edit',
+    path: '/$shortId/edit',
+    getParentRoute: () => AppAdminGroupsRouteRoute,
+  } as any)
+const AppAdminRolesShortIdEditRoute =
+  AppAdminRolesShortIdEditRouteImport.update({
+    id: '/$shortId/edit',
+    path: '/$shortId/edit',
+    getParentRoute: () => AppAdminRolesRouteRoute,
+  } as any)
 const AppAdminUsersShortIdEditRoute =
   AppAdminUsersShortIdEditRouteImport.update({
     id: '/$shortId/edit',
@@ -137,16 +175,22 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AppAdminRouteWithChildren
   '/dashboard': typeof AppDashboardRoute
   '/organizations': typeof AppOrganizationsRoute
+  '/admin/groups': typeof AppAdminGroupsRouteRouteWithChildren
+  '/admin/roles': typeof AppAdminRolesRouteRouteWithChildren
   '/admin/users': typeof AppAdminUsersRouteRouteWithChildren
   '/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/admin/export': typeof AppAdminExportRoute
-  '/admin/groups': typeof AppAdminGroupsRoute
   '/admin/import': typeof AppAdminImportRoute
-  '/admin/roles': typeof AppAdminRolesRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/admin/': typeof AppAdminIndexRoute
+  '/admin/groups/new': typeof AppAdminGroupsNewRoute
+  '/admin/roles/new': typeof AppAdminRolesNewRoute
   '/admin/users/new': typeof AppAdminUsersNewRoute
+  '/admin/groups/': typeof AppAdminGroupsIndexRoute
+  '/admin/roles/': typeof AppAdminRolesIndexRoute
   '/admin/users/': typeof AppAdminUsersIndexRoute
+  '/admin/groups/$shortId/edit': typeof AppAdminGroupsShortIdEditRoute
+  '/admin/roles/$shortId/edit': typeof AppAdminRolesShortIdEditRoute
   '/admin/users/$shortId/edit': typeof AppAdminUsersShortIdEditRoute
 }
 export interface FileRoutesByTo {
@@ -158,13 +202,17 @@ export interface FileRoutesByTo {
   '/organizations': typeof AppOrganizationsRoute
   '/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/admin/export': typeof AppAdminExportRoute
-  '/admin/groups': typeof AppAdminGroupsRoute
   '/admin/import': typeof AppAdminImportRoute
-  '/admin/roles': typeof AppAdminRolesRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/admin': typeof AppAdminIndexRoute
+  '/admin/groups/new': typeof AppAdminGroupsNewRoute
+  '/admin/roles/new': typeof AppAdminRolesNewRoute
   '/admin/users/new': typeof AppAdminUsersNewRoute
+  '/admin/groups': typeof AppAdminGroupsIndexRoute
+  '/admin/roles': typeof AppAdminRolesIndexRoute
   '/admin/users': typeof AppAdminUsersIndexRoute
+  '/admin/groups/$shortId/edit': typeof AppAdminGroupsShortIdEditRoute
+  '/admin/roles/$shortId/edit': typeof AppAdminRolesShortIdEditRoute
   '/admin/users/$shortId/edit': typeof AppAdminUsersShortIdEditRoute
 }
 export interface FileRoutesById {
@@ -177,16 +225,22 @@ export interface FileRoutesById {
   '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/organizations': typeof AppOrganizationsRoute
+  '/_app/admin/groups': typeof AppAdminGroupsRouteRouteWithChildren
+  '/_app/admin/roles': typeof AppAdminRolesRouteRouteWithChildren
   '/_app/admin/users': typeof AppAdminUsersRouteRouteWithChildren
   '/_app/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/_app/admin/export': typeof AppAdminExportRoute
-  '/_app/admin/groups': typeof AppAdminGroupsRoute
   '/_app/admin/import': typeof AppAdminImportRoute
-  '/_app/admin/roles': typeof AppAdminRolesRoute
   '/_app/admin/settings': typeof AppAdminSettingsRoute
   '/_app/admin/': typeof AppAdminIndexRoute
+  '/_app/admin/groups/new': typeof AppAdminGroupsNewRoute
+  '/_app/admin/roles/new': typeof AppAdminRolesNewRoute
   '/_app/admin/users/new': typeof AppAdminUsersNewRoute
+  '/_app/admin/groups/': typeof AppAdminGroupsIndexRoute
+  '/_app/admin/roles/': typeof AppAdminRolesIndexRoute
   '/_app/admin/users/': typeof AppAdminUsersIndexRoute
+  '/_app/admin/groups/$shortId/edit': typeof AppAdminGroupsShortIdEditRoute
+  '/_app/admin/roles/$shortId/edit': typeof AppAdminRolesShortIdEditRoute
   '/_app/admin/users/$shortId/edit': typeof AppAdminUsersShortIdEditRoute
 }
 export interface FileRouteTypes {
@@ -199,16 +253,22 @@ export interface FileRouteTypes {
     | '/admin'
     | '/dashboard'
     | '/organizations'
+    | '/admin/groups'
+    | '/admin/roles'
     | '/admin/users'
     | '/admin/activity-logs'
     | '/admin/export'
-    | '/admin/groups'
     | '/admin/import'
-    | '/admin/roles'
     | '/admin/settings'
     | '/admin/'
+    | '/admin/groups/new'
+    | '/admin/roles/new'
     | '/admin/users/new'
+    | '/admin/groups/'
+    | '/admin/roles/'
     | '/admin/users/'
+    | '/admin/groups/$shortId/edit'
+    | '/admin/roles/$shortId/edit'
     | '/admin/users/$shortId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -220,13 +280,17 @@ export interface FileRouteTypes {
     | '/organizations'
     | '/admin/activity-logs'
     | '/admin/export'
-    | '/admin/groups'
     | '/admin/import'
-    | '/admin/roles'
     | '/admin/settings'
     | '/admin'
+    | '/admin/groups/new'
+    | '/admin/roles/new'
     | '/admin/users/new'
+    | '/admin/groups'
+    | '/admin/roles'
     | '/admin/users'
+    | '/admin/groups/$shortId/edit'
+    | '/admin/roles/$shortId/edit'
     | '/admin/users/$shortId/edit'
   id:
     | '__root__'
@@ -238,16 +302,22 @@ export interface FileRouteTypes {
     | '/_app/admin'
     | '/_app/dashboard'
     | '/_app/organizations'
+    | '/_app/admin/groups'
+    | '/_app/admin/roles'
     | '/_app/admin/users'
     | '/_app/admin/activity-logs'
     | '/_app/admin/export'
-    | '/_app/admin/groups'
     | '/_app/admin/import'
-    | '/_app/admin/roles'
     | '/_app/admin/settings'
     | '/_app/admin/'
+    | '/_app/admin/groups/new'
+    | '/_app/admin/roles/new'
     | '/_app/admin/users/new'
+    | '/_app/admin/groups/'
+    | '/_app/admin/roles/'
     | '/_app/admin/users/'
+    | '/_app/admin/groups/$shortId/edit'
+    | '/_app/admin/roles/$shortId/edit'
     | '/_app/admin/users/$shortId/edit'
   fileRoutesById: FileRoutesById
 }
@@ -341,7 +411,7 @@ declare module '@tanstack/react-router' {
       id: '/_app/admin/groups'
       path: '/groups'
       fullPath: '/admin/groups'
-      preLoaderRoute: typeof AppAdminGroupsRouteImport
+      preLoaderRoute: typeof AppAdminGroupsRouteRouteImport
       parentRoute: typeof AppAdminRoute
     }
     '/_app/admin/import': {
@@ -355,7 +425,7 @@ declare module '@tanstack/react-router' {
       id: '/_app/admin/roles'
       path: '/roles'
       fullPath: '/admin/roles'
-      preLoaderRoute: typeof AppAdminRolesRouteImport
+      preLoaderRoute: typeof AppAdminRolesRouteRouteImport
       parentRoute: typeof AppAdminRoute
     }
     '/_app/admin/settings': {
@@ -372,6 +442,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminUsersRouteRouteImport
       parentRoute: typeof AppAdminRoute
     }
+    '/_app/admin/groups/': {
+      id: '/_app/admin/groups/'
+      path: '/'
+      fullPath: '/admin/groups/'
+      preLoaderRoute: typeof AppAdminGroupsIndexRouteImport
+      parentRoute: typeof AppAdminGroupsRouteRoute
+    }
+    '/_app/admin/groups/new': {
+      id: '/_app/admin/groups/new'
+      path: '/new'
+      fullPath: '/admin/groups/new'
+      preLoaderRoute: typeof AppAdminGroupsNewRouteImport
+      parentRoute: typeof AppAdminGroupsRouteRoute
+    }
+    '/_app/admin/roles/': {
+      id: '/_app/admin/roles/'
+      path: '/'
+      fullPath: '/admin/roles/'
+      preLoaderRoute: typeof AppAdminRolesIndexRouteImport
+      parentRoute: typeof AppAdminRolesRouteRoute
+    }
+    '/_app/admin/roles/new': {
+      id: '/_app/admin/roles/new'
+      path: '/new'
+      fullPath: '/admin/roles/new'
+      preLoaderRoute: typeof AppAdminRolesNewRouteImport
+      parentRoute: typeof AppAdminRolesRouteRoute
+    }
     '/_app/admin/users/': {
       id: '/_app/admin/users/'
       path: '/'
@@ -386,6 +484,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminUsersNewRouteImport
       parentRoute: typeof AppAdminUsersRouteRoute
     }
+    '/_app/admin/groups/$shortId/edit': {
+      id: '/_app/admin/groups/$shortId/edit'
+      path: '/$shortId/edit'
+      fullPath: '/admin/groups/$shortId/edit'
+      preLoaderRoute: typeof AppAdminGroupsShortIdEditRouteImport
+      parentRoute: typeof AppAdminGroupsRouteRoute
+    }
+    '/_app/admin/roles/$shortId/edit': {
+      id: '/_app/admin/roles/$shortId/edit'
+      path: '/$shortId/edit'
+      fullPath: '/admin/roles/$shortId/edit'
+      preLoaderRoute: typeof AppAdminRolesShortIdEditRouteImport
+      parentRoute: typeof AppAdminRolesRouteRoute
+    }
     '/_app/admin/users/$shortId/edit': {
       id: '/_app/admin/users/$shortId/edit'
       path: '/$shortId/edit'
@@ -395,6 +507,36 @@ declare module '@tanstack/react-router' {
     }
   }
 }
+
+interface AppAdminGroupsRouteRouteChildren {
+  AppAdminGroupsNewRoute: typeof AppAdminGroupsNewRoute
+  AppAdminGroupsIndexRoute: typeof AppAdminGroupsIndexRoute
+  AppAdminGroupsShortIdEditRoute: typeof AppAdminGroupsShortIdEditRoute
+}
+
+const AppAdminGroupsRouteRouteChildren: AppAdminGroupsRouteRouteChildren = {
+  AppAdminGroupsNewRoute: AppAdminGroupsNewRoute,
+  AppAdminGroupsIndexRoute: AppAdminGroupsIndexRoute,
+  AppAdminGroupsShortIdEditRoute: AppAdminGroupsShortIdEditRoute,
+}
+
+const AppAdminGroupsRouteRouteWithChildren =
+  AppAdminGroupsRouteRoute._addFileChildren(AppAdminGroupsRouteRouteChildren)
+
+interface AppAdminRolesRouteRouteChildren {
+  AppAdminRolesNewRoute: typeof AppAdminRolesNewRoute
+  AppAdminRolesIndexRoute: typeof AppAdminRolesIndexRoute
+  AppAdminRolesShortIdEditRoute: typeof AppAdminRolesShortIdEditRoute
+}
+
+const AppAdminRolesRouteRouteChildren: AppAdminRolesRouteRouteChildren = {
+  AppAdminRolesNewRoute: AppAdminRolesNewRoute,
+  AppAdminRolesIndexRoute: AppAdminRolesIndexRoute,
+  AppAdminRolesShortIdEditRoute: AppAdminRolesShortIdEditRoute,
+}
+
+const AppAdminRolesRouteRouteWithChildren =
+  AppAdminRolesRouteRoute._addFileChildren(AppAdminRolesRouteRouteChildren)
 
 interface AppAdminUsersRouteRouteChildren {
   AppAdminUsersNewRoute: typeof AppAdminUsersNewRoute
@@ -412,23 +554,23 @@ const AppAdminUsersRouteRouteWithChildren =
   AppAdminUsersRouteRoute._addFileChildren(AppAdminUsersRouteRouteChildren)
 
 interface AppAdminRouteChildren {
+  AppAdminGroupsRouteRoute: typeof AppAdminGroupsRouteRouteWithChildren
+  AppAdminRolesRouteRoute: typeof AppAdminRolesRouteRouteWithChildren
   AppAdminUsersRouteRoute: typeof AppAdminUsersRouteRouteWithChildren
   AppAdminActivityLogsRoute: typeof AppAdminActivityLogsRoute
   AppAdminExportRoute: typeof AppAdminExportRoute
-  AppAdminGroupsRoute: typeof AppAdminGroupsRoute
   AppAdminImportRoute: typeof AppAdminImportRoute
-  AppAdminRolesRoute: typeof AppAdminRolesRoute
   AppAdminSettingsRoute: typeof AppAdminSettingsRoute
   AppAdminIndexRoute: typeof AppAdminIndexRoute
 }
 
 const AppAdminRouteChildren: AppAdminRouteChildren = {
+  AppAdminGroupsRouteRoute: AppAdminGroupsRouteRouteWithChildren,
+  AppAdminRolesRouteRoute: AppAdminRolesRouteRouteWithChildren,
   AppAdminUsersRouteRoute: AppAdminUsersRouteRouteWithChildren,
   AppAdminActivityLogsRoute: AppAdminActivityLogsRoute,
   AppAdminExportRoute: AppAdminExportRoute,
-  AppAdminGroupsRoute: AppAdminGroupsRoute,
   AppAdminImportRoute: AppAdminImportRoute,
-  AppAdminRolesRoute: AppAdminRolesRoute,
   AppAdminSettingsRoute: AppAdminSettingsRoute,
   AppAdminIndexRoute: AppAdminIndexRoute,
 }

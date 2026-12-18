@@ -5,6 +5,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { App } from "../App";
+import type { ServerPermission } from "../auth/permissions";
 import type { User } from "../auth/session";
 import { createAppRouter, createQueryClient } from "../router";
 import { respond } from "./apiMock";
@@ -16,6 +17,10 @@ export const ADA: User = {
   first_name: "Ada",
   last_name: "Lovelace",
   role: "admin",
+  custom_role_id: null,
+  all_organizations: true,
+  organization_ids: [],
+  group_ids: [],
   avatar_url: null,
   last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
@@ -27,22 +32,84 @@ export const GRACE: User = {
   email: "grace@example.com",
   first_name: "Grace",
   last_name: "Hopper",
-  role: "member",
+  role: "read_only",
+  custom_role_id: null,
+  all_organizations: true,
+  organization_ids: [],
+  group_ids: [],
   avatar_url: null,
   last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
 };
 
-export function sessionFor(user: User) {
-  return { user, csrf_token: "csrf", expires_at: "2099-01-01T00:00:00Z" };
+/** What each built-in role allows, as the server sends it. */
+export const ROLE_PERMISSIONS: Record<Exclude<User["role"], "custom">, ServerPermission[]> = {
+  admin: [
+    "documentation.create",
+    "documentation.edit",
+    "documentation.delete",
+    "documentation.permissions",
+    "organizations.create",
+    "organizations.edit",
+    "organizations.archive",
+    "users.manage",
+    "groups.manage",
+    "activity_logs.view",
+    "data.import",
+    "data.export",
+    "roles.manage",
+    "settings.manage",
+    "administrators.manage",
+  ],
+  manager: [
+    "documentation.create",
+    "documentation.edit",
+    "documentation.delete",
+    "documentation.permissions",
+    "organizations.create",
+    "organizations.edit",
+    "organizations.archive",
+    "users.manage",
+    "groups.manage",
+    "activity_logs.view",
+    "data.import",
+  ],
+  editor: [
+    "documentation.create",
+    "documentation.edit",
+    "documentation.delete",
+    "documentation.permissions",
+    "organizations.create",
+    "organizations.edit",
+    "organizations.archive",
+  ],
+  creator: [
+    "documentation.create",
+    "documentation.edit",
+    "documentation.permissions",
+    "organizations.create",
+    "organizations.edit",
+  ],
+  read_only: [],
+};
+
+export function sessionFor(user: User, permissions?: ServerPermission[]) {
+  return {
+    user,
+    permissions:
+      permissions ?? (user.role === "custom" ? [] : ROLE_PERMISSIONS[user.role]),
+    all_organizations: user.role === "admin" || user.all_organizations,
+    csrf_token: "csrf",
+    expires_at: "2099-01-01T00:00:00Z",
+  };
 }
 
-/** Makes GET /api/v1/me answer for `user`, or 401 for null. */
-export function signIn(user: User | null): void {
+/** Makes GET /api/v1/me answer for `user` (with its role's permissions, or the given ones), or 401 for null. */
+export function signIn(user: User | null, permissions?: ServerPermission[]): void {
   if (user === null) {
     respond("GET", "/api/v1/me", 401);
   } else {
-    respond("GET", "/api/v1/me", 200, sessionFor(user));
+    respond("GET", "/api/v1/me", 200, sessionFor(user, permissions));
   }
 }
 

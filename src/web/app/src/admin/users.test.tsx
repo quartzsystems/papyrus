@@ -11,7 +11,52 @@ import { ADA, GRACE, renderApp, signIn } from "../test/render";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
 
-const GRACE_SEEN: User = { ...GRACE, last_login_at: "2026-03-04T05:06:00Z" };
+const ACME = org("0192f0c4-0000-7000-8000-0000000000a1", "Acme");
+const GLOBEX = org("0192f0c4-0000-7000-8000-0000000000a2", "Globex");
+
+function org(id: string, name: string) {
+  return {
+    id,
+    name,
+    short_name: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    archived_at: null,
+  };
+}
+
+const HELP_DESK = {
+  id: "0192f0c4-0000-7000-8000-0000000000c1",
+  short_id: 300000001,
+  name: "Help desk",
+  description: "",
+  permissions: ["users.manage"],
+  user_count: 0,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+const ROLES = { built_in: [], custom: [HELP_DESK] };
+
+const TIER1 = {
+  id: "0192f0c4-0000-7000-8000-0000000000b1",
+  short_id: 200000001,
+  name: "Tier 1",
+  description: "",
+  auto_add_organizations: false,
+  member_ids: [GRACE.id],
+  organization_ids: [GLOBEX.id],
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+const GRACE_SEEN: User = {
+  ...GRACE,
+  last_login_at: "2026-03-04T05:06:00Z",
+  all_organizations: false,
+  organization_ids: [ACME.id],
+  group_ids: [TIER1.id],
+};
 
 let users: User[];
 
@@ -20,6 +65,9 @@ beforeEach(() => {
   signIn(ADA);
   users = [GRACE_SEEN, ADA];
   respondWith("GET", "/api/v1/users", () => result(200, users));
+  respond("GET", "/api/v1/roles", 200, ROLES);
+  respond("GET", "/api/v1/groups", 200, [TIER1]);
+  respond("GET", "/api/v1/organizations", 200, { items: [ACME, GLOBEX], next_cursor: null });
 });
 
 async function openUsers() {
@@ -52,8 +100,10 @@ describe("Admin / Users", () => {
     ]);
     const grace = row(table, "Grace Hopper");
     expect(grace.getByText("grace@example.com")).toBeTruthy();
-    expect(grace.getByText("Member")).toBeTruthy();
-    expect(grace.getByText("All Organizations")).toBeTruthy();
+    expect(grace.getByText("Read-only")).toBeTruthy();
+    expect(grace.getByText("Tier 1")).toBeTruthy();
+    // Acme directly, Globex through Tier 1.
+    expect(grace.getByText("Acme, Globex")).toBeTruthy();
     expect(grace.queryByText("Never")).toBeNull();
     const ada = row(table, "Ada Lovelace");
     expect(ada.getByText("Administrator")).toBeTruthy();
@@ -131,7 +181,11 @@ describe("Admin / Users", () => {
       first_name: "Alan",
       last_name: "Turing",
       email: "alan@example.com",
-      role: "member",
+      role: "read_only",
+      custom_role_id: null,
+      all_organizations: true,
+      organization_ids: [],
+      group_ids: [],
       password: "a long enough password",
     });
     expect(screen.getByRole("table", { name: "Users" })).toBeTruthy();
@@ -171,5 +225,33 @@ describe("Admin / Users", () => {
   it("says so when the user to edit does not exist", async () => {
     renderApp("/admin/users/999999999/edit");
     expect(await screen.findByText("There is no such user. They may have been deleted.")).toBeTruthy();
+  });
+
+  it("gives a custom role, selected organizations and groups", async () => {
+    const { user, table } = await openUsers();
+    let sent: unknown;
+    respondWith("PATCH", "/api/v1/users/{id}", (body) => {
+      sent = body;
+      return result(200, GRACE_SEEN);
+    });
+    await user.click(row(table, "Grace Hopper").getByRole("link", { name: "Edit Grace Hopper" }));
+    await screen.findByRole("heading", { name: "Edit User" });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Selected organizations" }).checked).toBe(true);
+
+    await user.click(screen.getByLabelText("Role", { selector: "input" }));
+    await user.click(await screen.findByRole("option", { name: "Help desk" }));
+    await user.click(screen.getByLabelText("Organizations", { selector: "input" }));
+    await user.click(await screen.findByRole("option", { name: "Globex" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent).toBeDefined();
+    });
+    expect(sent).toMatchObject({
+      role: "custom",
+      custom_role_id: HELP_DESK.id,
+      all_organizations: false,
+      organization_ids: [ACME.id, GLOBEX.id],
+      group_ids: [TIER1.id],
+    });
   });
 });

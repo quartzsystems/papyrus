@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into group_organizations (group_id, organization_id)\n         select $1, unnest($2::uuid[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df3875050f98ebc53c205a2ccfdd9dedb8e3d4da807183c38e3e3373358a9ab7"
+}

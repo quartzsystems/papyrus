@@ -118,7 +118,7 @@ fn audit<'a>(
     }
 }
 
-/// List organizations, oldest first.
+/// List the organizations you can access, oldest first.
 #[utoipa::path(
     get,
     path = "/organizations",
@@ -162,12 +162,18 @@ pub async fn list(
         })
         .transpose()?;
 
+    // Only the organizations the user can access.
+    let only: Option<Vec<OrganizationId>> = match &current.access().organizations {
+        model::OrganizationAccess::All => None,
+        model::OrganizationAccess::Only(orgs) => Some(orgs.iter().copied().collect()),
+    };
     // Fetch one extra row to learn whether another page exists.
     let mut rows = db::organizations::list(
         &state.pool,
         after,
         i64::from(limit) + 1,
         params.include_archived.unwrap_or(false),
+        only.as_deref(),
     )
     .await?;
     let more = rows.len() > limit as usize;
@@ -210,6 +216,7 @@ pub async fn create(
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = db::organizations::create(&mut *tx, &new).await?;
+    db::organizations::add_to_auto_groups(&mut *tx, org.id).await?;
     db::audit::record(
         &mut *tx,
         &audit(

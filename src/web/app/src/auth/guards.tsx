@@ -8,9 +8,17 @@ import type { QueryClient } from "@tanstack/react-query";
 import { getRouteApi, redirect, type ParsedLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { NotAuthorizedPage } from "../components/NotAuthorizedPage";
-import { can, type Permission } from "./permissions";
+import { can, type Permission, type ServerPermission } from "./permissions";
 import { HOME_PATH } from "./redirect";
 import { ensureSession, type User } from "./session";
+
+/** What every page inside the app frame gets from its route context. */
+export interface AppContext {
+  user: User;
+  permissions: readonly ServerPermission[];
+  /** Works in every organization (directly or as an administrator). */
+  allOrganizations: boolean;
+}
 
 interface GuardArgs {
   context: { queryClient: QueryClient };
@@ -25,7 +33,7 @@ interface GuardArgs {
 export async function requireUser(
   { context, location }: GuardArgs,
   remember = true,
-): Promise<{ user: User }> {
+): Promise<AppContext> {
   const session = await ensureSession(context.queryClient);
   if (session === null) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- the router's control flow
@@ -35,7 +43,11 @@ export async function requireUser(
       replace: true,
     });
   }
-  return { user: session.user };
+  return {
+    user: session.user,
+    permissions: session.permissions,
+    allOrganizations: session.all_organizations,
+  };
 }
 
 /** For pages only signed-out users see (the login page). */
@@ -54,6 +66,21 @@ export function useCurrentUser(): User {
   return appRoute.useRouteContext().user;
 }
 
+/** The signed-in user's permissions, inside the app frame. */
+export function usePermissions(): readonly ServerPermission[] {
+  return appRoute.useRouteContext().permissions;
+}
+
+/** Whether the signed-in user works in every organization. */
+export function useAllOrganizations(): boolean {
+  return appRoute.useRouteContext().allOrganizations;
+}
+
+/** Whether the signed-in user has `permission`. */
+export function useCan(permission: Permission): boolean {
+  return can(usePermissions(), permission);
+}
+
 /** Shows `children` only to users with `permission`, else the not-authorized page. */
 export function RequirePermission({
   permission,
@@ -62,6 +89,5 @@ export function RequirePermission({
   permission: Permission;
   children: ReactNode;
 }) {
-  const user = useCurrentUser();
-  return can(user, permission) ? children : <NotAuthorizedPage />;
+  return useCan(permission) ? children : <NotAuthorizedPage />;
 }

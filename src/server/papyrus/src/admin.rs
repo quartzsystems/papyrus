@@ -56,7 +56,7 @@ async fn create(config: &Config, email: &str, first_name: &str, last_name: &str)
     }
 
     let mut tx = pool.begin().await?;
-    let user = match db::users::create(&mut *tx, &new, &hash).await {
+    let user = match db::users::create(&mut tx, &new, &hash).await {
         Ok(user) => user,
         Err(db::Error::Conflict(msg)) => bail!("{msg}"),
         Err(e) => return Err(e.into()),

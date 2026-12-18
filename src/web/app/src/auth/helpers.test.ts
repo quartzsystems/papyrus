@@ -3,7 +3,7 @@
 // root directory of this project.
 
 import { describe, expect, it } from "vitest";
-import { ADA, GRACE } from "../test/render";
+import { ADA } from "../test/render";
 import { displayName } from "./displayName";
 import { can } from "./permissions";
 import { HOME_PATH, safeRedirect } from "./redirect";
@@ -41,9 +41,16 @@ describe("safeRedirect", () => {
 });
 
 describe("can", () => {
-  it("lets only admins access administration", () => {
-    expect(can(ADA, "admin.access")).toBe(true);
-    expect(can(GRACE, "admin.access")).toBe(false);
+  it("opens Admin to anyone with an administration permission", () => {
+    expect(can(["users.manage"], "admin.access")).toBe(true);
+    expect(can(["activity_logs.view"], "admin.access")).toBe(true);
+    expect(can(["documentation.create", "organizations.create"], "admin.access")).toBe(false);
+    expect(can([], "admin.access")).toBe(false);
+  });
+
+  it("checks server permissions as they are", () => {
+    expect(can(["users.manage"], "users.manage")).toBe(true);
+    expect(can(["users.manage"], "roles.manage")).toBe(false);
   });
 });
 

@@ -6,10 +6,10 @@
 
 use std::net::IpAddr;
 
-use model::{OffsetDateTime, SessionId, User, UserId};
+use model::{Access, OffsetDateTime, OrganizationId, PermissionSet, SessionId, User, UserId};
 use sqlx::PgExecutor;
 
-use crate::{Error, users::to_user};
+use crate::{Error, users::user_row};
 
 /// Input for a new session.
 #[derive(Debug)]
@@ -29,6 +29,8 @@ pub struct ActiveSession {
     pub csrf_token: String,
     pub expires_at: OffsetDateTime,
     pub user: User,
+    /// What the user may do, as of this request.
+    pub access: Access,
 }
 
 pub async fn create<'e>(ex: impl PgExecutor<'e>, s: &NewSession<'_>) -> Result<SessionId, Error> {
@@ -55,38 +57,45 @@ pub async fn find_active<'e>(
     token_hash: &[u8; 32],
 ) -> Result<Option<ActiveSession>, Error> {
     let row = sqlx::query!(
-        r#"select s.id, s.csrf_token, s.expires_at,
-                  u.id as user_id, u.short_id, u.email, u.first_name, u.last_name, u.role,
-                  u.created_at, u.updated_at, u.archived_at,
-                  a.updated_at as "avatar_updated_at?", u.last_login_at
+        r#"select s.id as session_id, s.csrf_token, s.expires_at,
+                  u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,
+                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,
+                  a.updated_at as "avatar_updated_at?", u.last_login_at,
+                  array(select uo.organization_id from user_organizations uo
+                        where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
+                  array(select gm.group_id from group_members gm
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!",
+                  r.permissions as "custom_permissions?",
+                  array(select go.organization_id
+                        from group_members gm join group_organizations go on go.group_id = gm.group_id
+                        where gm.user_id = u.id) as "group_organization_ids!"
            from sessions s join users u on u.id = s.user_id
            left join user_avatars a on a.user_id = u.id
+           left join roles r on r.id = u.custom_role_id
            where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null"#,
         token_hash.as_slice(),
     )
     .fetch_optional(ex)
     .await?;
-    row.map(|r| {
-        Ok(ActiveSession {
-            id: SessionId::from_uuid(r.id),
-            csrf_token: r.csrf_token,
-            expires_at: r.expires_at,
-            user: to_user(
-                r.user_id,
-                r.short_id,
-                r.email,
-                r.first_name,
-                r.last_name,
-                &r.role,
-                r.created_at,
-                r.updated_at,
-                r.archived_at,
-                r.avatar_updated_at,
-                r.last_login_at,
-            )?,
-        })
-    })
-    .transpose()
+    let Some(r) = row else { return Ok(None) };
+    let custom = PermissionSet::parse(r.custom_permissions.as_deref().unwrap_or_default())
+        .map_err(|e| Error::Corrupt(e.to_string()))?;
+    let group_organizations: Vec<OrganizationId> = r
+        .group_organization_ids
+        .iter()
+        .copied()
+        .map(OrganizationId::from_uuid)
+        .collect();
+    let (id, csrf_token, expires_at) = (r.session_id, r.csrf_token.clone(), r.expires_at);
+    let user = user_row!(r)?;
+    let access = Access::for_user(&user, custom, group_organizations);
+    Ok(Some(ActiveSession {
+        id: SessionId::from_uuid(id),
+        csrf_token,
+        expires_at,
+        user,
+        access,
+    }))
 }
 
 /// Ends a session (logout).
@@ -121,8 +130,10 @@ mod tests {
     use time::Duration;
 
     async fn user(pool: &PgPool) -> User {
-        let new = NewUser::new("s@example.com", "S", "", Role::Member).unwrap();
-        crate::users::create(pool, &new, "h").await.unwrap()
+        let new = NewUser::new("s@example.com", "S", "", Role::ReadOnly).unwrap();
+        crate::users::create(&mut pool.acquire().await.unwrap(), &new, "h")
+            .await
+            .unwrap()
     }
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]

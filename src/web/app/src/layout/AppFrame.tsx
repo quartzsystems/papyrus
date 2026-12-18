@@ -5,7 +5,7 @@
 import { AppShell, Container, rem } from "@mantine/core";
 import { useMatches } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useCurrentUser } from "../auth/guards";
+import { usePermissions } from "../auth/guards";
 import { can } from "../auth/permissions";
 import classes from "./AppFrame.module.css";
 import { Breadcrumbs } from "./Breadcrumbs";
@@ -22,13 +22,13 @@ export const SIDEBAR_WIDTH = 240;
  * under it.
  */
 export function AppFrame({ children }: { children: ReactNode }) {
-  const user = useCurrentUser();
+  const permissions = usePermissions();
   const name = useMatches({
     select: (matches) => matches.find((m) => m.staticData.sidebar)?.staticData.sidebar,
   });
   const sidebar = name === undefined ? undefined : SIDEBARS[name];
   const showSidebar =
-    sidebar !== undefined && (sidebar.requires === undefined || can(user, sidebar.requires));
+    sidebar !== undefined && (sidebar.requires === undefined || can(permissions, sidebar.requires));
   return (
     <AppShell
       header={{ height: HEADER_HEIGHT }}

@@ -38,6 +38,17 @@ All notable changes to Papyrus are recorded here. Add entries under
   change their own role. Users record when they last signed in
   (`last_login_at`, backfilled from the audit log) and have a random
   nine-digit `short_id` for short web addresses.
+- Roles and groups. Built-in roles Administrator, Manager, Editor, Creator
+  and Read-only replace `member` (existing members become Read-only), and
+  administrators can define custom roles from a list of permissions
+  (`GET`/`POST /api/v1/roles`, `PUT`/`DELETE /api/v1/roles/{id}`; deleting a
+  role moves its users to a chosen built-in role). Users work in all
+  organizations or in selected ones, plus those of their groups
+  (`GET`/`POST /api/v1/groups`, `PUT`/`DELETE /api/v1/groups/{id}`); a group
+  can take new organizations automatically. Organization lists and reads
+  follow that access. `GET /api/v1/me` carries the user's `permissions`.
+  Admin pages for Roles and Groups; the Users form sets the role, organization
+  access and groups.
 - Web UI: an Admin sidebar (Settings, Users, Roles, Groups, Activity Logs,
   Import Data, Export Data), a breadcrumb bar, a Users table with New User and
   Edit User pages and a delete confirmation, and 2px corners throughout.

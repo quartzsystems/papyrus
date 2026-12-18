@@ -3,9 +3,14 @@
 // root directory of this project.
 
 import { createFileRoute } from "@tanstack/react-router";
+import { RequirePermission } from "../../../auth/guards";
 import { PagePlaceholder } from "../../../components/PagePlaceholder";
 
 export const Route = createFileRoute("/_app/admin/export")({
   staticData: { crumb: "Export Data" },
-  component: () => <PagePlaceholder title="Export Data" />,
+  component: () => (
+    <RequirePermission permission="data.export">
+      <PagePlaceholder title="Export Data" />
+    </RequirePermission>
+  ),
 });

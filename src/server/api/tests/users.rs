@@ -31,7 +31,7 @@ fn grace() -> Value {
         "email": "Grace@Example.com",
         "first_name": "Grace",
         "last_name": "Hopper",
-        "role": "member",
+        "role": "read_only",
         "password": "a long enough password",
     })
 }
@@ -40,7 +40,7 @@ fn grace() -> Value {
 async fn only_admins_manage_users(pool: PgPool) {
     let app = TestApp::new(pool);
     let (ada, _) = admin(&app).await;
-    app.create_user("m@example.com", PW, model::Role::Member)
+    app.create_user("m@example.com", PW, model::Role::ReadOnly)
         .await;
     let m = app.login("m@example.com", PW).await;
 
@@ -76,7 +76,7 @@ async fn create_list_and_sign_in(pool: PgPool) {
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
     let created = res.json();
     assert_eq!(created["email"], "grace@example.com");
-    assert_eq!(created["role"], "member");
+    assert_eq!(created["role"], "read_only");
     assert!(created["last_login_at"].is_null());
     assert!((100_000_000..1_000_000_000).contains(&created["short_id"].as_i64().unwrap()));
     let id = created["id"].as_str().unwrap().to_owned();
@@ -176,7 +176,12 @@ async fn update_changes_and_protects_your_own_role(pool: PgPool) {
 
     let mine = format!("{USERS}/{}", ada.id);
     let res = app
-        .send(Method::PATCH, &mine, Some(json!({ "role": "member" })), &s)
+        .send(
+            Method::PATCH,
+            &mine,
+            Some(json!({ "role": "read_only" })),
+            &s,
+        )
         .await;
     assert_eq!(res.status, StatusCode::CONFLICT);
     assert_eq!(res.json()["code"], "own_role");
@@ -197,7 +202,7 @@ async fn update_changes_and_protects_your_own_role(pool: PgPool) {
     let update = audit.iter().find(|r| r.action == "user.update").unwrap();
     assert_eq!(
         update.detail["role"],
-        json!({ "from": "member", "to": "admin" })
+        json!({ "from": { "role": "read_only" }, "to": { "role": "admin" } })
     );
 }
 

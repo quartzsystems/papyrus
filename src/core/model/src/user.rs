@@ -2,51 +2,12 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-use std::{fmt, str::FromStr};
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::{UserId, ValidationError};
-
-/// Instance-wide role. Per-organization access groups arrive in a later milestone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-    /// Full access, including instance administration.
-    Admin,
-    /// Regular user.
-    Member,
-}
-
-impl Role {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Admin => "admin",
-            Self::Member => "member",
-        }
-    }
-}
-
-impl fmt::Display for Role {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for Role {
-    type Err = ValidationError;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "admin" => Ok(Self::Admin),
-            "member" => Ok(Self::Member),
-            other => Err(ValidationError::new(
-                "role",
-                format!("unknown role '{other}'"),
-            )),
-        }
-    }
-}
+use crate::{GroupId, OrganizationId, Role, UserId, ValidationError};
 
 /// A normalized e-mail address: trimmed and lower-cased.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -102,6 +63,13 @@ pub struct User {
     pub avatar_updated_at: Option<OffsetDateTime>,
     /// When the user last signed in; `None` if never.
     pub last_login_at: Option<OffsetDateTime>,
+    /// Works in every organization, present and future. Administrators always
+    /// do, whatever this says.
+    pub all_organizations: bool,
+    /// Organizations given to the user directly (not through groups).
+    pub organization_ids: Vec<OrganizationId>,
+    /// The groups the user belongs to.
+    pub group_ids: Vec<GroupId>,
 }
 
 impl User {
@@ -194,13 +162,6 @@ mod tests {
     }
 
     #[test]
-    fn roles_parse_and_print() {
-        assert_eq!("admin".parse::<Role>().unwrap(), Role::Admin);
-        assert_eq!(Role::Member.to_string(), "member");
-        assert!("root".parse::<Role>().is_err());
-    }
-
-    #[test]
     fn new_user_requires_a_first_name() {
         assert!(NewUser::new("a@b.c", "  ", "Smith", Role::Admin).is_err());
         let u = NewUser::new("A@B.C", " Alice ", " Smith ", Role::Admin).unwrap();
@@ -211,7 +172,7 @@ mod tests {
 
     #[test]
     fn last_name_may_be_empty_but_not_too_long() {
-        let u = NewUser::new("a@b.c", "Alice", "   ", Role::Member).unwrap();
+        let u = NewUser::new("a@b.c", "Alice", "   ", Role::ReadOnly).unwrap();
         assert_eq!(u.name.last, "");
         let long = "x".repeat(MAX_NAME_CHARS + 1);
         assert!(PersonName::new("Alice", &long).is_err());

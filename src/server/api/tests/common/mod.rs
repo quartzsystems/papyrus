@@ -136,7 +136,9 @@ impl TestApp {
     ) -> model::User {
         let new = model::NewUser::new(email, first_name, last_name, role).unwrap();
         let hash = authn::hash_password(password).unwrap();
-        db::users::create(&self.pool, &new, &hash).await.unwrap()
+        db::users::create(&mut self.pool.acquire().await.unwrap(), &new, &hash)
+            .await
+            .unwrap()
     }
 
     pub async fn try_login(&self, email: &str, password: &str) -> TestResponse {

@@ -62,6 +62,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All groups, by name. */
+        get: operations["listGroups"];
+        put?: never;
+        /**
+         * Create a group. Someone who is not an administrator becomes a member, so
+         *     they can change it later.
+         */
+        post: operations["createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a group's fields, members and organizations. */
+        put: operations["updateGroup"];
+        post?: never;
+        /** Delete a group. Its members lose the organizations it gave them. */
+        delete: operations["deleteGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -128,7 +167,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List organizations, oldest first. */
+        /** List the organizations you can access, oldest first. */
         get: operations["listOrganizations"];
         put?: never;
         /** Create an organization. */
@@ -194,6 +233,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in roles and the custom roles, with how many users have each. */
+        get: operations["listRoles"];
+        put?: never;
+        /** Create a custom role. */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a custom role's name, description and permissions. Its users have
+         *     the new permissions on their next request.
+         */
+        put: operations["updateRole"];
+        post?: never;
+        /** Delete a custom role. Its users get the `replacement` role. */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -230,7 +308,7 @@ export interface paths {
         delete: operations["deleteUser"];
         options?: never;
         head?: never;
-        /** Change a user's e-mail address, name or role. */
+        /** Change a user's e-mail address, name, role, organizations or groups. */
         patch: operations["updateUser"];
         trace?: never;
     };
@@ -258,22 +336,105 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A built-in role. Names and descriptions belong to the client. */
+        BuiltInRoleView: {
+            permissions: components["schemas"]["PermissionView"][];
+            role: components["schemas"]["RoleView"];
+            /**
+             * Format: int64
+             * @description Active users with the role.
+             */
+            user_count: number;
+        };
         CreateOrganization: {
             name: string;
             short_name?: string | null;
         };
         CreateUser: {
+            /**
+             * @description Work in every organization (default true). Only someone who does can
+             *     give it.
+             */
+            all_organizations?: boolean;
+            /**
+             * Format: uuid
+             * @description Required when `role` is `custom`, absent otherwise.
+             */
+            custom_role_id?: string | null;
             email: string;
             /** @description Not empty. */
             first_name: string;
+            /** @description Groups to put the user in; only ones you may change. */
+            group_ids?: string[];
             /** @description May be empty. */
             last_name?: string;
+            /** @description Organizations given directly; only ones you can access yourself. */
+            organization_ids?: string[];
             /**
              * @description The first password, at least 12 characters. The user can sign in with
              *     it right away.
              */
             password: string;
+            /** @description Only administrators can make administrators. */
             role: components["schemas"]["RoleView"];
+        };
+        /** @description A custom role. */
+        CustomRoleView: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description May be empty. */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            permissions: components["schemas"]["PermissionView"][];
+            /**
+             * Format: int64
+             * @description A random nine-digit number for short web addresses.
+             */
+            short_id: number;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: int64
+             * @description Active users with the role.
+             */
+            user_count: number;
+        };
+        /** @description A group's fields; members and organizations replace the old ones. */
+        GroupBody: {
+            /** @description Only someone with access to every organization can turn it on. */
+            auto_add_organizations?: boolean;
+            /** @description At most 500 characters. */
+            description?: string;
+            member_ids?: string[];
+            /** @description 1 to 100 characters, unique ignoring case. */
+            name: string;
+            /** @description Only organizations you can access yourself can be added. */
+            organization_ids?: string[];
+        };
+        /** @description A group of users. */
+        GroupView: {
+            /** @description New organizations are added to the group as they are created. */
+            auto_add_organizations: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** @description May be empty. */
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Active members. */
+            member_ids: string[];
+            name: string;
+            /** @description Organizations the members can access through the group. */
+            organization_ids: string[];
+            /**
+             * Format: int64
+             * @description A random nine-digit number for short web addresses.
+             */
+            short_id: number;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @description Liveness response. */
         Health: {
@@ -311,6 +472,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description One permission a role may have.
+         * @enum {string}
+         */
+        PermissionView: "documentation.create" | "documentation.edit" | "documentation.delete" | "documentation.permissions" | "organizations.create" | "organizations.edit" | "organizations.archive" | "users.manage" | "groups.manage" | "activity_logs.view" | "data.import" | "data.export" | "roles.manage" | "settings.manage" | "administrators.manage";
         /** @description An RFC 9457 problem document. */
         Problem: {
             /** @description Stable, machine-readable problem code, for example `unauthorized`. */
@@ -337,19 +503,39 @@ export interface components {
             /** @description Always `ready` on success. */
             status: string;
         };
+        /** @description A custom role's fields. */
+        RoleBody: {
+            /** @description At most 500 characters. */
+            description?: string;
+            /** @description 1 to 100 characters, unique ignoring case. */
+            name: string;
+            /** @description Administrator-only permissions are refused. */
+            permissions: components["schemas"]["PermissionView"][];
+        };
         /**
-         * @description Instance-wide role.
+         * @description A user's role: a built-in one, or `custom` with `custom_role_id`.
          * @enum {string}
          */
-        RoleView: "admin" | "member";
+        RoleView: "admin" | "manager" | "editor" | "creator" | "read_only" | "custom";
+        /** @description Every role. */
+        RolesView: {
+            /** @description From most to least powerful. */
+            built_in: components["schemas"]["BuiltInRoleView"][];
+            /** @description By name. */
+            custom: components["schemas"]["CustomRoleView"][];
+        };
         /**
          * @description The signed-in user and the CSRF token to send as `X-CSRF-Token` on every
          *     mutating request.
          */
         SessionInfo: {
+            /** @description Works in every organization, directly or as an administrator. */
+            all_organizations: boolean;
             csrf_token: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description What the user may do: their role's permissions. */
+            permissions: components["schemas"]["PermissionView"][];
             user: components["schemas"]["UserView"];
         };
         /** @description Partial update: omitted fields are unchanged; `short_name: null` clears it. */
@@ -359,9 +545,19 @@ export interface components {
         };
         /** @description Partial update: omitted fields are unchanged. */
         UpdateUser: {
+            all_organizations?: boolean | null;
+            /**
+             * Format: uuid
+             * @description With `role`: required when it is `custom`, absent otherwise.
+             */
+            custom_role_id?: string | null;
             email?: string | null;
             first_name?: string | null;
+            /** @description Replaces the user's groups. */
+            group_ids?: string[] | null;
             last_name?: string | null;
+            /** @description Replaces the organizations given directly. */
+            organization_ids?: string[] | null;
             role?: components["schemas"]["RoleView"] | null;
         };
         /**
@@ -369,6 +565,8 @@ export interface components {
          *     space; it is derived by clients, never stored.
          */
         UserView: {
+            /** @description Works in every organization. Administrators always do. */
+            all_organizations: boolean;
             /**
              * @description Where to load the profile picture from, or null for the default
              *     picture. The URL changes whenever the picture does, so it can be cached.
@@ -376,9 +574,16 @@ export interface components {
             avatar_url: string | null;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: uuid
+             * @description The custom role, when `role` is `custom`.
+             */
+            custom_role_id: string | null;
             email: string;
             /** @description Never empty. */
             first_name: string;
+            /** @description The groups the user belongs to. */
+            group_ids: string[];
             /** Format: uuid */
             id: string;
             /**
@@ -388,6 +593,8 @@ export interface components {
             last_login_at: string | null;
             /** @description May be empty. */
             last_name: string;
+            /** @description Organizations given to the user directly; groups may give more. */
+            organization_ids: string[];
             role: components["schemas"]["RoleView"];
             /**
              * Format: int64
@@ -503,6 +710,190 @@ export interface operations {
             };
             /** @description No valid session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupView"][];
+                };
+            };
+            /** @description Cannot manage groups or users */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description URL of the new group */
+                    location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupBody"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such group */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such group */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -887,6 +1278,205 @@ export interface operations {
             };
         };
     };
+    listRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolesView"];
+                };
+            };
+            /** @description Cannot manage roles or users */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    /** @description URL of the new role */
+                    location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomRoleView"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleBody"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomRoleView"];
+                };
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The built-in role the role's users get instead: manager, editor,
+                 *     creator or read_only (default).
+                 */
+                replacement?: components["schemas"]["RoleView"];
+            };
+            header?: never;
+            path: {
+                /** @description Role id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The replacement is not manager, editor, creator or read_only */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listUsers: {
         parameters: {
             query?: never;
@@ -914,7 +1504,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Not an administrator */
+            /** @description Cannot manage users or groups */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -949,7 +1539,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserView"];
                 };
             };
-            /** @description Not an administrator */
+            /** @description Not allowed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -997,7 +1587,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an administrator */
+            /** @description Not allowed */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1051,7 +1641,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserView"];
                 };
             };
-            /** @description Not an administrator */
+            /** @description Not allowed */
             403: {
                 headers: {
                     [name: string]: unknown;

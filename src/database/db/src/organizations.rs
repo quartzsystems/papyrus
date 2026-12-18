@@ -6,6 +6,7 @@
 
 use model::{NewOrganization, Organization, OrganizationId};
 use sqlx::PgExecutor;
+use uuid::Uuid;
 
 use crate::Error;
 
@@ -67,27 +68,48 @@ pub async fn get_for_update<'e>(
 }
 
 /// One page of organizations in creation order (ids are UUIDv7), starting
-/// after `after`. Fetches up to `limit` rows.
+/// after `after`. Fetches up to `limit` rows; `only` limits them to the given
+/// organizations.
 pub async fn list<'e>(
     ex: impl PgExecutor<'e>,
     after: Option<OrganizationId>,
     limit: i64,
     include_archived: bool,
+    only: Option<&[OrganizationId]>,
 ) -> Result<Vec<Organization>, Error> {
+    let only: Option<Vec<Uuid>> = only.map(|o| o.iter().map(|id| id.as_uuid()).collect());
     let rows = sqlx::query!(
         r#"select id, name, short_name, created_at, updated_at, archived_at
            from organizations
            where ($1::uuid is null or id > $1)
              and ($2 or archived_at is null)
+             and ($4::uuid[] is null or id = any($4))
            order by id
            limit $3"#,
         after.map(|a| a.as_uuid()),
         include_archived,
         limit,
+        only.as_deref(),
     )
     .fetch_all(ex)
     .await?;
     Ok(rows.into_iter().map(|r| to_org!(r)).collect())
+}
+
+/// Adds a new organization to every group that takes new organizations
+/// automatically.
+pub async fn add_to_auto_groups<'e>(
+    ex: impl PgExecutor<'e>,
+    id: OrganizationId,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "insert into group_organizations (group_id, organization_id)
+         select id, $1 from groups where auto_add_organizations",
+        id.as_uuid(),
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
 }
 
 /// Stores the editable fields of `org`.
@@ -168,11 +190,11 @@ mod tests {
         }
         archive(&pool, ids[4]).await.unwrap();
 
-        let first = list(&pool, None, 2, false).await.unwrap();
+        let first = list(&pool, None, 2, false, None).await.unwrap();
         assert_eq!(first.iter().map(|o| o.id).collect::<Vec<_>>(), ids[0..2]);
-        let second = list(&pool, Some(ids[1]), 10, false).await.unwrap();
+        let second = list(&pool, Some(ids[1]), 10, false, None).await.unwrap();
         assert_eq!(second.iter().map(|o| o.id).collect::<Vec<_>>(), ids[2..4]);
-        let all = list(&pool, None, 10, true).await.unwrap();
+        let all = list(&pool, None, 10, true, None).await.unwrap();
         assert_eq!(all.len(), 5);
     }
 }

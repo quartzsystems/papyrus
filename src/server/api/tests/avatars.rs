@@ -38,9 +38,9 @@ async fn me(app: &TestApp, s: &Session) -> serde_json::Value {
 async fn set_show_replace_and_remove(pool: PgPool) {
     let app = TestApp::new(pool);
     let ada = app
-        .create_user("ada@example.com", PW, model::Role::Member)
+        .create_user("ada@example.com", PW, model::Role::ReadOnly)
         .await;
-    app.create_user("grace@example.com", PW, model::Role::Member)
+    app.create_user("grace@example.com", PW, model::Role::ReadOnly)
         .await;
     let s = app.login("ada@example.com", PW).await;
 
@@ -114,7 +114,7 @@ async fn set_show_replace_and_remove(pool: PgPool) {
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn refuses_other_files_and_large_ones(pool: PgPool) {
     let app = TestApp::new(pool);
-    app.create_user("ada@example.com", PW, model::Role::Member)
+    app.create_user("ada@example.com", PW, model::Role::ReadOnly)
         .await;
     let s = app.login("ada@example.com", PW).await;
 
@@ -143,7 +143,7 @@ async fn refuses_other_files_and_large_ones(pool: PgPool) {
 async fn needs_a_session_and_the_csrf_token(pool: PgPool) {
     let app = TestApp::new(pool);
     let ada = app
-        .create_user("ada@example.com", PW, model::Role::Member)
+        .create_user("ada@example.com", PW, model::Role::ReadOnly)
         .await;
     let s = app.login("ada@example.com", PW).await;
 

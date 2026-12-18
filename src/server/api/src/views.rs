@@ -10,20 +10,48 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// Instance-wide role.
+/// A user's role: a built-in one, or `custom` with `custom_role_id`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum RoleView {
     Admin,
-    Member,
+    Manager,
+    Editor,
+    Creator,
+    ReadOnly,
+    Custom,
 }
 
-impl From<RoleView> for model::Role {
-    fn from(r: RoleView) -> Self {
-        match r {
-            RoleView::Admin => Self::Admin,
-            RoleView::Member => Self::Member,
+impl RoleView {
+    /// The role with its custom role id; the id must be given exactly for
+    /// `custom`.
+    pub fn with_custom(self, custom: Option<Uuid>) -> Result<model::Role, model::ValidationError> {
+        let built_in = match self {
+            Self::Admin => model::BuiltInRole::Admin,
+            Self::Manager => model::BuiltInRole::Manager,
+            Self::Editor => model::BuiltInRole::Editor,
+            Self::Creator => model::BuiltInRole::Creator,
+            Self::ReadOnly => model::BuiltInRole::ReadOnly,
+            Self::Custom => {
+                return custom
+                    .map(|id| model::Role::Custom(model::RoleId::from_uuid(id)))
+                    .ok_or_else(|| {
+                        model::ValidationError::new("custom_role_id", "required for a custom role")
+                    });
+            }
+        };
+        match custom {
+            None => Ok(built_in.into()),
+            Some(_) => Err(model::ValidationError::new(
+                "custom_role_id",
+                "only for a custom role",
+            )),
         }
+    }
+
+    /// The built-in role, or `None` for `custom`.
+    pub fn built_in(self) -> Option<model::BuiltInRole> {
+        self.with_custom(None).ok().and_then(model::Role::built_in)
     }
 }
 
@@ -31,9 +59,92 @@ impl From<model::Role> for RoleView {
     fn from(r: model::Role) -> Self {
         match r {
             model::Role::Admin => Self::Admin,
-            model::Role::Member => Self::Member,
+            model::Role::Manager => Self::Manager,
+            model::Role::Editor => Self::Editor,
+            model::Role::Creator => Self::Creator,
+            model::Role::ReadOnly => Self::ReadOnly,
+            model::Role::Custom(_) => Self::Custom,
         }
     }
+}
+
+impl From<model::BuiltInRole> for RoleView {
+    fn from(r: model::BuiltInRole) -> Self {
+        model::Role::from(r).into()
+    }
+}
+
+/// One permission a role may have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub enum PermissionView {
+    #[serde(rename = "documentation.create")]
+    DocumentationCreate,
+    #[serde(rename = "documentation.edit")]
+    DocumentationEdit,
+    #[serde(rename = "documentation.delete")]
+    DocumentationDelete,
+    #[serde(rename = "documentation.permissions")]
+    DocumentationPermissions,
+    #[serde(rename = "organizations.create")]
+    OrganizationsCreate,
+    #[serde(rename = "organizations.edit")]
+    OrganizationsEdit,
+    #[serde(rename = "organizations.archive")]
+    OrganizationsArchive,
+    #[serde(rename = "users.manage")]
+    UsersManage,
+    #[serde(rename = "groups.manage")]
+    GroupsManage,
+    #[serde(rename = "activity_logs.view")]
+    ActivityLogsView,
+    #[serde(rename = "data.import")]
+    DataImport,
+    #[serde(rename = "data.export")]
+    DataExport,
+    #[serde(rename = "roles.manage")]
+    RolesManage,
+    #[serde(rename = "settings.manage")]
+    SettingsManage,
+    #[serde(rename = "administrators.manage")]
+    AdministratorsManage,
+}
+
+impl From<model::Permission> for PermissionView {
+    fn from(p: model::Permission) -> Self {
+        use model::Permission as P;
+        match p {
+            P::DocumentationCreate => Self::DocumentationCreate,
+            P::DocumentationEdit => Self::DocumentationEdit,
+            P::DocumentationDelete => Self::DocumentationDelete,
+            P::DocumentationPermissions => Self::DocumentationPermissions,
+            P::OrganizationsCreate => Self::OrganizationsCreate,
+            P::OrganizationsEdit => Self::OrganizationsEdit,
+            P::OrganizationsArchive => Self::OrganizationsArchive,
+            P::UsersManage => Self::UsersManage,
+            P::GroupsManage => Self::GroupsManage,
+            P::ActivityLogsView => Self::ActivityLogsView,
+            P::DataImport => Self::DataImport,
+            P::DataExport => Self::DataExport,
+            P::RolesManage => Self::RolesManage,
+            P::SettingsManage => Self::SettingsManage,
+            P::AdministratorsManage => Self::AdministratorsManage,
+        }
+    }
+}
+
+impl PermissionView {
+    /// The name, as stored and sent.
+    pub fn name(self) -> &'static str {
+        model::Permission::ALL
+            .into_iter()
+            .find(|p| Self::from(*p) == self)
+            .map_or("", model::Permission::as_str)
+    }
+}
+
+/// The permissions of a set, in a fixed order.
+pub fn permission_views(set: model::PermissionSet) -> Vec<PermissionView> {
+    set.iter().map(PermissionView::from).collect()
 }
 
 /// A user account. The full name is `first_name` and `last_name` joined by a
@@ -50,6 +161,15 @@ pub struct UserView {
     /// May be empty.
     pub last_name: String,
     pub role: RoleView,
+    /// The custom role, when `role` is `custom`.
+    #[schema(required = true)]
+    pub custom_role_id: Option<Uuid>,
+    /// Works in every organization. Administrators always do.
+    pub all_organizations: bool,
+    /// Organizations given to the user directly; groups may give more.
+    pub organization_ids: Vec<Uuid>,
+    /// The groups the user belongs to.
+    pub group_ids: Vec<Uuid>,
     /// Where to load the profile picture from, or null for the default
     /// picture. The URL changes whenever the picture does, so it can be cached.
     #[schema(required = true)]
@@ -79,6 +199,10 @@ impl From<&model::User> for UserView {
             first_name: u.first_name.clone(),
             last_name: u.last_name.clone(),
             role: u.role.into(),
+            custom_role_id: u.role.custom_id().map(|r| r.as_uuid()),
+            all_organizations: u.all_organizations,
+            organization_ids: u.organization_ids.iter().map(|o| o.as_uuid()).collect(),
+            group_ids: u.group_ids.iter().map(|g| g.as_uuid()).collect(),
             avatar_url: u.avatar_updated_at.map(|at| avatar_url(u.id, at)),
             last_login_at: u.last_login_at,
             created_at: u.created_at,

@@ -68,7 +68,7 @@ async fn me_returns_names_and_role(pool: PgPool) {
             "Lovelace",
         )
         .await;
-    app.create_named_user("m@example.com", PW, model::Role::Member, "Grace", "")
+    app.create_named_user("m@example.com", PW, model::Role::ReadOnly, "Grace", "")
         .await;
 
     let s = app.login("ada@example.com", PW).await;
@@ -86,7 +86,7 @@ async fn me_returns_names_and_role(pool: PgPool) {
     let user = app.send(Method::GET, "/api/v1/me", None, &s).await.json()["user"].clone();
     assert_eq!(user["first_name"], "Grace");
     assert_eq!(user["last_name"], "");
-    assert_eq!(user["role"], "member");
+    assert_eq!(user["role"], "read_only");
 
     // All five are required in the OpenAPI schema, so generated clients see them
     // as non-optional.
@@ -102,7 +102,7 @@ async fn me_returns_names_and_role(pool: PgPool) {
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn wrong_password_is_rejected_and_audited(pool: PgPool) {
     let app = TestApp::new(pool);
-    app.create_user("a@example.com", PW, model::Role::Member)
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
         .await;
 
     for (email, pw) in [
@@ -127,7 +127,7 @@ async fn wrong_password_is_rejected_and_audited(pool: PgPool) {
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn mutating_requests_need_csrf(pool: PgPool) {
     let app = TestApp::new(pool);
-    app.create_user("a@example.com", PW, model::Role::Member)
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
         .await;
     let session = app.login("a@example.com", PW).await;
 
@@ -167,7 +167,7 @@ async fn mutating_requests_need_csrf(pool: PgPool) {
 #[sqlx::test(migrator = "db::MIGRATOR")]
 async fn login_is_rate_limited(pool: PgPool) {
     let app = TestApp::new(pool);
-    app.create_user("a@example.com", PW, model::Role::Member)
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
         .await;
     for _ in 0..5 {
         let res = app.try_login("a@example.com", "wrong password!!").await;

@@ -5,40 +5,72 @@
 //! Authorization: the single decision point.
 //!
 //! Every handler calls [`authorize`] before acting; handlers never inspect roles
-//! themselves. M0 knows two instance-wide roles. Per-organization access groups
-//! will be decided here too, by looking at the organization in the
-//! [`Resource`], without touching any call site.
+//! or permissions themselves. The decision uses the actor's [`Access`]: the
+//! permissions of their role and the organizations they can access, directly
+//! or through their groups. Administrators may do everything.
 
-use model::{OrganizationId, Role, UserId};
+use model::{Access, GroupId, OrganizationId, Permission, Role, RoleId, UserId};
 
 /// Who is acting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Actor {
+#[derive(Debug, Clone, Copy)]
+pub struct Actor<'a> {
     pub user_id: UserId,
     pub role: Role,
+    pub access: &'a Access,
+}
+
+impl Actor<'_> {
+    fn can(&self, p: Permission) -> bool {
+        self.access.can(p)
+    }
+
+    fn in_organization(&self, org: OrganizationId) -> bool {
+        self.access.organizations.allows(org)
+    }
 }
 
 /// What the actor wants to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Use instance administration.
+    /// Use some part of Admin.
     AdminAccess,
     /// Read one's own session and profile.
     SessionRead,
     /// End one's own session.
     SessionEnd,
-    /// List user accounts (Admin / Users).
+    /// List user accounts: to manage users or groups.
     UserList,
     /// Create a user account.
     UserCreate,
-    /// Change a user's e-mail address, name or role.
+    /// Change a user's e-mail address, name, role, organizations or groups.
     UserUpdate,
     /// Delete (archive) a user account.
     UserDelete,
+    /// Make someone an administrator, or change or delete an administrator.
+    /// Checked in addition to the user action.
+    AdministratorManage,
     /// See a user's profile picture. Everyone signed in sees everyone's.
     UserAvatarRead,
     /// Set or remove a user's profile picture: one's own only.
     UserAvatarUpdate,
+    /// List roles: to manage roles or to give users one.
+    RoleList,
+    RoleCreate,
+    RoleUpdate,
+    RoleDelete,
+    /// List groups: to manage groups or to put users in them.
+    GroupList,
+    GroupCreate,
+    /// Change a group, its members or its organizations.
+    GroupUpdate,
+    GroupDelete,
+    /// Give a user or group access to an organization (on top of the user or
+    /// group action): only to one the actor can access.
+    OrganizationGrant,
+    /// Give a user access to all organizations, or let a group take new ones
+    /// automatically: only an actor who has all.
+    OrganizationGrantAll,
+    /// List the organizations one can access.
     OrganizationList,
     OrganizationCreate,
     OrganizationRead,
@@ -57,6 +89,10 @@ pub enum Resource {
     Organization(OrganizationId),
     /// One user account.
     User(UserId),
+    /// One custom role.
+    Role(RoleId),
+    /// One group.
+    Group(GroupId),
 }
 
 /// The action is not allowed.
@@ -65,20 +101,46 @@ pub enum Resource {
 pub struct Denied;
 
 /// Decides whether `actor` may perform `action` on `resource`.
-pub fn authorize(actor: &Actor, action: Action, resource: Resource) -> Result<(), Denied> {
+pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Result<(), Denied> {
     use Action::*;
-    let is_admin = actor.role == Role::Admin;
+    use Permission as P;
     let allowed = match (action, resource) {
-        (AdminAccess, Resource::Instance) => is_admin,
+        (AdminAccess, Resource::Instance) => actor
+            .access
+            .permissions
+            .iter()
+            .any(Permission::is_administration),
         (SessionRead | SessionEnd, Resource::Session { owner }) => owner == actor.user_id,
-        (UserList | UserCreate, Resource::Instance) => is_admin,
-        (UserUpdate | UserDelete, Resource::User(_)) => is_admin,
+        (UserList, Resource::Instance) => actor.can(P::UsersManage) || actor.can(P::GroupsManage),
+        (UserCreate, Resource::Instance) => actor.can(P::UsersManage),
+        (UserUpdate | UserDelete, Resource::User(_)) => actor.can(P::UsersManage),
+        (AdministratorManage, Resource::Instance) => actor.can(P::AdministratorsManage),
         (UserAvatarRead, Resource::User(_)) => true,
         (UserAvatarUpdate, Resource::User(user)) => user == actor.user_id,
+        (RoleList, Resource::Instance) => actor.can(P::RolesManage) || actor.can(P::UsersManage),
+        (RoleCreate, Resource::Instance) => actor.can(P::RolesManage),
+        (RoleUpdate | RoleDelete, Resource::Role(_)) => actor.can(P::RolesManage),
+        (GroupList, Resource::Instance) => actor.can(P::GroupsManage) || actor.can(P::UsersManage),
+        (GroupCreate, Resource::Instance) => actor.can(P::GroupsManage),
+        // Administrators change every group; others only the ones they are in.
+        (GroupUpdate | GroupDelete, Resource::Group(group)) => {
+            actor.role.is_admin()
+                || (actor.can(P::GroupsManage) && actor.access.groups.contains(&group))
+        }
+        (OrganizationGrant, Resource::Organization(org)) => actor.in_organization(org),
+        (OrganizationGrantAll, Resource::Instance) => actor.access.organizations.is_all(),
         (OrganizationList, Resource::Instance) => true,
-        (OrganizationCreate, Resource::Instance) => is_admin,
-        (OrganizationRead, Resource::Organization(_)) => true,
-        (OrganizationUpdate | OrganizationArchive, Resource::Organization(_)) => is_admin,
+        // Creating needs access to every organization, the new one included.
+        (OrganizationCreate, Resource::Instance) => {
+            actor.can(P::OrganizationsCreate) && actor.access.organizations.is_all()
+        }
+        (OrganizationRead, Resource::Organization(org)) => actor.in_organization(org),
+        (OrganizationUpdate, Resource::Organization(org)) => {
+            actor.can(P::OrganizationsEdit) && actor.in_organization(org)
+        }
+        (OrganizationArchive, Resource::Organization(org)) => {
+            actor.can(P::OrganizationsArchive) && actor.in_organization(org)
+        }
         // Any other pairing is a programming error; deny it.
         _ => false,
     };
@@ -87,118 +149,262 @@ pub fn authorize(actor: &Actor, action: Action, resource: Resource) -> Result<()
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use model::{OrganizationAccess, PermissionSet};
+
     use super::*;
 
-    fn actor(role: Role) -> Actor {
-        Actor {
-            user_id: UserId::new(),
-            role,
+    fn access(role: Role, organizations: OrganizationAccess) -> Access {
+        Access {
+            permissions: role.permissions(PermissionSet::EMPTY),
+            organizations,
+            groups: BTreeSet::new(),
         }
     }
 
+    fn all(role: Role) -> Access {
+        access(role, OrganizationAccess::All)
+    }
+
+    fn actor(role: Role, access: &Access) -> Actor<'_> {
+        Actor {
+            user_id: UserId::new(),
+            role,
+            access,
+        }
+    }
+
+    fn ok(a: &Actor<'_>, action: Action, resource: Resource) -> bool {
+        authorize(a, action, resource).is_ok()
+    }
+
     #[test]
-    fn admins_manage_organizations() {
-        let a = actor(Role::Admin);
-        let org = Resource::Organization(OrganizationId::new());
-        assert!(authorize(&a, Action::OrganizationCreate, Resource::Instance).is_ok());
-        assert!(authorize(&a, Action::OrganizationList, Resource::Instance).is_ok());
+    fn organizations_follow_permissions_and_access() {
+        let acme = OrganizationId::new();
+        let other = OrganizationId::new();
+        let only_acme = OrganizationAccess::Only([acme].into());
+
+        let admin_access = all(Role::Admin);
+        let admin = actor(Role::Admin, &admin_access);
         for action in [
             Action::OrganizationRead,
             Action::OrganizationUpdate,
             Action::OrganizationArchive,
         ] {
-            assert!(authorize(&a, action, org).is_ok(), "{action:?}");
+            assert!(
+                ok(&admin, action, Resource::Organization(other)),
+                "{action:?}"
+            );
         }
+        assert!(ok(&admin, Action::OrganizationCreate, Resource::Instance));
+
+        // Editors work in their organizations only, and create none when limited.
+        let limited = access(Role::Editor, only_acme.clone());
+        let editor = actor(Role::Editor, &limited);
+        assert!(ok(
+            &editor,
+            Action::OrganizationRead,
+            Resource::Organization(acme)
+        ));
+        assert!(ok(
+            &editor,
+            Action::OrganizationArchive,
+            Resource::Organization(acme)
+        ));
+        assert!(!ok(
+            &editor,
+            Action::OrganizationRead,
+            Resource::Organization(other)
+        ));
+        assert!(!ok(
+            &editor,
+            Action::OrganizationUpdate,
+            Resource::Organization(other)
+        ));
+        assert!(!ok(&editor, Action::OrganizationCreate, Resource::Instance));
+        let unlimited = all(Role::Editor);
+        assert!(ok(
+            &actor(Role::Editor, &unlimited),
+            Action::OrganizationCreate,
+            Resource::Instance
+        ));
+
+        // Creators edit but do not archive; read-only users only read.
+        let creator_access = access(Role::Creator, only_acme.clone());
+        let creator = actor(Role::Creator, &creator_access);
+        assert!(ok(
+            &creator,
+            Action::OrganizationUpdate,
+            Resource::Organization(acme)
+        ));
+        assert!(!ok(
+            &creator,
+            Action::OrganizationArchive,
+            Resource::Organization(acme)
+        ));
+        let reader_access = access(Role::ReadOnly, only_acme);
+        let reader = actor(Role::ReadOnly, &reader_access);
+        assert!(ok(
+            &reader,
+            Action::OrganizationRead,
+            Resource::Organization(acme)
+        ));
+        assert!(!ok(
+            &reader,
+            Action::OrganizationUpdate,
+            Resource::Organization(acme)
+        ));
+        assert!(ok(&reader, Action::OrganizationList, Resource::Instance));
     }
 
     #[test]
-    fn members_read_but_do_not_change_organizations() {
-        let m = actor(Role::Member);
-        let org = Resource::Organization(OrganizationId::new());
-        assert!(authorize(&m, Action::OrganizationList, Resource::Instance).is_ok());
-        assert!(authorize(&m, Action::OrganizationRead, org).is_ok());
-        assert_eq!(
-            authorize(&m, Action::OrganizationCreate, Resource::Instance),
-            Err(Denied)
-        );
-        assert_eq!(authorize(&m, Action::OrganizationUpdate, org), Err(Denied));
-        assert_eq!(authorize(&m, Action::OrganizationArchive, org), Err(Denied));
+    fn access_is_granted_only_from_what_one_has() {
+        let acme = OrganizationId::new();
+        let other = OrganizationId::new();
+        let m = access(Role::Manager, OrganizationAccess::Only([acme].into()));
+        let manager = actor(Role::Manager, &m);
+        assert!(ok(
+            &manager,
+            Action::OrganizationGrant,
+            Resource::Organization(acme)
+        ));
+        assert!(!ok(
+            &manager,
+            Action::OrganizationGrant,
+            Resource::Organization(other)
+        ));
+        assert!(!ok(
+            &manager,
+            Action::OrganizationGrantAll,
+            Resource::Instance
+        ));
+        let a = all(Role::Manager);
+        assert!(ok(
+            &actor(Role::Manager, &a),
+            Action::OrganizationGrantAll,
+            Resource::Instance
+        ));
     }
 
     #[test]
-    fn sessions_belong_to_their_owner() {
-        let m = actor(Role::Member);
-        let admin = actor(Role::Admin);
-        let own = Resource::Session { owner: m.user_id };
-        assert!(authorize(&m, Action::SessionRead, own).is_ok());
-        assert!(authorize(&m, Action::SessionEnd, own).is_ok());
-        // Not even an admin acts on someone else's session through these actions.
-        assert_eq!(authorize(&admin, Action::SessionEnd, own), Err(Denied));
-    }
-
-    #[test]
-    fn everyone_sees_pictures_but_changes_only_their_own() {
-        let m = actor(Role::Member);
-        let admin = actor(Role::Admin);
-        for a in [&m, &admin] {
-            assert!(authorize(a, Action::UserAvatarRead, Resource::User(UserId::new())).is_ok());
-        }
-        assert!(authorize(&m, Action::UserAvatarUpdate, Resource::User(m.user_id)).is_ok());
-        assert_eq!(
-            authorize(&admin, Action::UserAvatarUpdate, Resource::User(m.user_id)),
-            Err(Denied)
-        );
-        assert_eq!(
-            authorize(&m, Action::UserAvatarUpdate, Resource::Instance),
-            Err(Denied)
-        );
-    }
-
-    #[test]
-    fn only_admins_manage_users() {
-        let admin = actor(Role::Admin);
-        let m = actor(Role::Member);
-        for action in [Action::UserList, Action::UserCreate] {
-            assert!(authorize(&admin, action, Resource::Instance).is_ok());
-            assert_eq!(authorize(&m, action, Resource::Instance), Err(Denied));
-        }
-        for action in [Action::UserUpdate, Action::UserDelete] {
-            assert!(authorize(&admin, action, Resource::User(m.user_id)).is_ok());
-            // Not even their own account: members have no user management.
+    fn administration_by_role() {
+        let user = Resource::User(UserId::new());
+        let cases = [
+            (Role::Admin, true, true, true),
+            (Role::Manager, true, true, false),
+            (Role::Editor, false, false, false),
+            (Role::Creator, false, false, false),
+            (Role::ReadOnly, false, false, false),
+        ];
+        for (role, admin_area, users, roles_and_admins) in cases {
+            let a = all(role);
+            let a = actor(role, &a);
             assert_eq!(
-                authorize(&m, action, Resource::User(m.user_id)),
-                Err(Denied)
+                ok(&a, Action::AdminAccess, Resource::Instance),
+                admin_area,
+                "{role:?}"
+            );
+            assert_eq!(
+                ok(&a, Action::UserCreate, Resource::Instance),
+                users,
+                "{role:?}"
+            );
+            assert_eq!(ok(&a, Action::UserUpdate, user), users, "{role:?}");
+            assert_eq!(ok(&a, Action::UserDelete, user), users, "{role:?}");
+            assert_eq!(
+                ok(&a, Action::RoleList, Resource::Instance),
+                users,
+                "{role:?}"
+            );
+            assert_eq!(
+                ok(&a, Action::RoleCreate, Resource::Instance),
+                roles_and_admins,
+                "{role:?}"
+            );
+            assert_eq!(
+                ok(&a, Action::AdministratorManage, Resource::Instance),
+                roles_and_admins,
+                "{role:?}"
             );
         }
     }
 
     #[test]
-    fn only_admins_access_administration() {
-        assert!(authorize(&actor(Role::Admin), Action::AdminAccess, Resource::Instance).is_ok());
-        assert_eq!(
-            authorize(
-                &actor(Role::Member),
-                Action::AdminAccess,
-                Resource::Instance
-            ),
-            Err(Denied)
-        );
+    fn custom_roles_get_exactly_their_permissions() {
+        let role = Role::Custom(RoleId::new());
+        let a = Access {
+            permissions: PermissionSet::of(&[Permission::ActivityLogsView]),
+            organizations: OrganizationAccess::All,
+            groups: BTreeSet::new(),
+        };
+        let a = actor(role, &a);
+        assert!(ok(&a, Action::AdminAccess, Resource::Instance));
+        assert!(!ok(&a, Action::UserList, Resource::Instance));
+        assert!(!ok(&a, Action::OrganizationCreate, Resource::Instance));
+    }
+
+    #[test]
+    fn managers_change_only_their_own_groups() {
+        let mine = GroupId::new();
+        let theirs = GroupId::new();
+        let mut m = all(Role::Manager);
+        m.groups.insert(mine);
+        let manager = actor(Role::Manager, &m);
+        assert!(ok(&manager, Action::GroupCreate, Resource::Instance));
+        assert!(ok(&manager, Action::GroupUpdate, Resource::Group(mine)));
+        assert!(!ok(&manager, Action::GroupUpdate, Resource::Group(theirs)));
+        assert!(!ok(&manager, Action::GroupDelete, Resource::Group(theirs)));
+        let a = all(Role::Admin);
+        assert!(ok(
+            &actor(Role::Admin, &a),
+            Action::GroupDelete,
+            Resource::Group(theirs)
+        ));
+        // A member of the group without the permission cannot change it.
+        let mut e = all(Role::Editor);
+        e.groups.insert(mine);
+        assert!(!ok(
+            &actor(Role::Editor, &e),
+            Action::GroupUpdate,
+            Resource::Group(mine)
+        ));
+    }
+
+    #[test]
+    fn sessions_and_pictures_belong_to_their_owner() {
+        let r = all(Role::ReadOnly);
+        let m = actor(Role::ReadOnly, &r);
+        let a = all(Role::Admin);
+        let admin = actor(Role::Admin, &a);
+        let own = Resource::Session { owner: m.user_id };
+        assert!(ok(&m, Action::SessionRead, own));
+        assert!(ok(&m, Action::SessionEnd, own));
+        // Not even an admin acts on someone else's session through these actions.
+        assert!(!ok(&admin, Action::SessionEnd, own));
+        assert!(ok(
+            &m,
+            Action::UserAvatarRead,
+            Resource::User(UserId::new())
+        ));
+        assert!(ok(&m, Action::UserAvatarUpdate, Resource::User(m.user_id)));
+        assert!(!ok(
+            &admin,
+            Action::UserAvatarUpdate,
+            Resource::User(m.user_id)
+        ));
     }
 
     #[test]
     fn mismatched_pairs_are_denied() {
-        let a = actor(Role::Admin);
-        assert_eq!(
-            authorize(
-                &a,
-                Action::OrganizationCreate,
-                Resource::Organization(OrganizationId::new())
-            ),
-            Err(Denied)
-        );
-        assert_eq!(
-            authorize(&a, Action::SessionRead, Resource::Instance),
-            Err(Denied)
-        );
+        let a = all(Role::Admin);
+        let a = actor(Role::Admin, &a);
+        assert!(!ok(
+            &a,
+            Action::OrganizationCreate,
+            Resource::Organization(OrganizationId::new())
+        ));
+        assert!(!ok(&a, Action::SessionRead, Resource::Instance));
+        assert!(!ok(&a, Action::GroupUpdate, Resource::Instance));
     }
 }

@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.id, s.csrf_token, s.expires_at,\n                  u.id as user_id, u.short_id, u.email, u.first_name, u.last_name, u.role,\n                  u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at\n           from sessions s join users u on u.id = s.user_id\n           left join user_avatars a on a.user_id = u.id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null",
+  "query": "select s.id as session_id, s.csrf_token, s.expires_at,\n                  u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  r.permissions as \"custom_permissions?\",\n                  array(select go.organization_id\n                        from group_members gm join group_organizations go on go.group_id = gm.group_id\n                        where gm.user_id = u.id) as \"group_organization_ids!\"\n           from sessions s join users u on u.id = s.user_id\n           left join user_avatars a on a.user_id = u.id\n           left join roles r on r.id = u.custom_role_id\n           where s.token_hash = $1 and s.expires_at > now() and u.archived_at is null",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "session_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "user_id",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -104,6 +104,28 @@
       },
       {
         "ordinal": 9,
+        "name": "custom_role_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "custom_role_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "all_organizations",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "all_organizations"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +136,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "last_login_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -156,6 +178,35 @@
             "name": "last_login_at"
           }
         }
+      },
+      {
+        "ordinal": 16,
+        "name": "organization_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "group_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "custom_permissions?",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "roles",
+            "name": "permissions"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "group_organization_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -173,12 +224,18 @@
       false,
       false,
       false,
+      true,
+      false,
       false,
       false,
       true,
       true,
-      true
+      true,
+      null,
+      null,
+      true,
+      null
     ]
   },
-  "hash": "b99345dc916c0e612a1fe0680e503d42b266e2d9b336708f2cecb264dd09a665"
+  "hash": "b1a1ea3fc0e9ab4b3a883033d06116a0c5f1916a5d677c0bf62e068aed6e5bc6"
 }

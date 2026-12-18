@@ -97,3 +97,11 @@ mod tests {
         assert_eq!(serde_json::from_str::<UserId>(&json).unwrap(), id);
     }
 }
+id_type!(
+    /// Identifies a custom role.
+    RoleId
+);
+id_type!(
+    /// Identifies a group of users.
+    GroupId
+);

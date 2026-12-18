@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set role = $2, custom_role_id = null where custom_role_id = $1\n           returning id, archived_at is null as \"active!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "active!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "b63a93b4c5377863f4446d1386914c0f088d24335bb5480b25ff9000eef0d7ef"
+}

@@ -12,9 +12,11 @@
 pub mod audit;
 pub mod avatars;
 mod error;
+pub mod groups;
 pub mod maintenance;
 pub mod migrate;
 pub mod organizations;
+pub mod roles;
 pub mod sessions;
 pub mod users;
 

@@ -10,7 +10,12 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use model::{Avatar, Email, MAX_AVATAR_BYTES, NewUser, PersonName, Role, UserId, ValidationError};
+use std::collections::BTreeSet;
+
+use model::{
+    Avatar, Email, GroupId, MAX_AVATAR_BYTES, NewUser, OrganizationId, PersonName, Role, UserId,
+    ValidationError,
+};
 use serde::Deserialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -34,10 +39,28 @@ pub struct CreateUser {
     /// May be empty.
     #[serde(default)]
     pub last_name: String,
+    /// Only administrators can make administrators.
     pub role: RoleView,
+    /// Required when `role` is `custom`, absent otherwise.
+    #[serde(default)]
+    pub custom_role_id: Option<Uuid>,
+    /// Work in every organization (default true). Only someone who does can
+    /// give it.
+    #[serde(default = "yes")]
+    pub all_organizations: bool,
+    /// Organizations given directly; only ones you can access yourself.
+    #[serde(default)]
+    pub organization_ids: Vec<Uuid>,
+    /// Groups to put the user in; only ones you may change.
+    #[serde(default)]
+    pub group_ids: Vec<Uuid>,
     /// The first password, at least 12 characters. The user can sign in with
     /// it right away.
     pub password: String,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Partial update: omitted fields are unchanged.
@@ -47,8 +70,16 @@ pub struct UpdateUser {
     pub email: Option<String>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
-    /// You cannot change your own role.
+    /// You cannot change your own role; only administrators can give or take
+    /// away the administrator role.
     pub role: Option<RoleView>,
+    /// With `role`: required when it is `custom`, absent otherwise.
+    pub custom_role_id: Option<Uuid>,
+    pub all_organizations: Option<bool>,
+    /// Replaces the organizations given directly.
+    pub organization_ids: Option<Vec<Uuid>>,
+    /// Replaces the user's groups.
+    pub group_ids: Option<Vec<Uuid>>,
 }
 
 fn audit<'a>(
@@ -69,6 +100,51 @@ fn audit<'a>(
     }
 }
 
+/// A role as the audit log names it.
+fn role_detail(role: Role) -> serde_json::Value {
+    match role.custom_id() {
+        Some(id) => serde_json::json!({ "role": "custom", "custom_role_id": id }),
+        None => serde_json::json!({ "role": role.as_str() }),
+    }
+}
+
+/// Checks that the actor may give the organizations `after` adds to `before`,
+/// and all organizations if `all_after` newly gives them.
+pub(crate) fn authorize_grants(
+    current: &CurrentSession,
+    all_before: bool,
+    all_after: bool,
+    before: &[OrganizationId],
+    after: &BTreeSet<OrganizationId>,
+) -> Result<(), ApiError> {
+    if all_after && !all_before {
+        current.authorize(Action::OrganizationGrantAll, Resource::Instance)?;
+    }
+    for org in after.iter().filter(|o| !before.contains(o)) {
+        current.authorize(Action::OrganizationGrant, Resource::Organization(*org))?;
+    }
+    Ok(())
+}
+
+/// Changing someone's groups changes those groups.
+fn authorize_group_changes(
+    current: &CurrentSession,
+    before: &[GroupId],
+    after: &BTreeSet<GroupId>,
+) -> Result<(), ApiError> {
+    let added = after.iter().filter(|g| !before.contains(g));
+    let removed = before.iter().filter(|g| !after.contains(g));
+    for group in added.chain(removed) {
+        current.authorize(Action::GroupUpdate, Resource::Group(*group))?;
+    }
+    Ok(())
+}
+
+/// Ids as a set of typed ids.
+pub(crate) fn id_set<T: Ord>(ids: &[Uuid], f: fn(Uuid) -> T) -> BTreeSet<T> {
+    ids.iter().copied().map(f).collect()
+}
+
 /// All active users, by last name.
 #[utoipa::path(
     get,
@@ -80,7 +156,7 @@ fn audit<'a>(
         (status = OK, description = "The users", body = [UserView]),
         (status = UNAUTHORIZED, description = "No valid session",
             body = Problem, content_type = "application/problem+json"),
-        (status = FORBIDDEN, description = "Not an administrator",
+        (status = FORBIDDEN, description = "Cannot manage users or groups",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -104,7 +180,7 @@ pub async fn list(
     responses(
         (status = CREATED, description = "Created", body = UserView,
             headers(("location" = String, description = "URL of the new user"))),
-        (status = FORBIDDEN, description = "Not an administrator",
+        (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
         (status = CONFLICT, description = "The e-mail address is taken",
             body = Problem, content_type = "application/problem+json"),
@@ -119,12 +195,15 @@ pub async fn create(
     Json(body): Json<CreateUser>,
 ) -> ApiResult<impl IntoResponse> {
     current.authorize(Action::UserCreate, Resource::Instance)?;
-    let new = NewUser::new(
-        &body.email,
-        &body.first_name,
-        &body.last_name,
-        body.role.into(),
-    )?;
+    let role = body.role.with_custom(body.custom_role_id)?;
+    if role.is_admin() {
+        current.authorize(Action::AdministratorManage, Resource::Instance)?;
+    }
+    let organizations = id_set(&body.organization_ids, OrganizationId::from_uuid);
+    let groups = id_set(&body.group_ids, GroupId::from_uuid);
+    authorize_grants(&current, false, body.all_organizations, &[], &organizations)?;
+    authorize_group_changes(&current, &[], &groups)?;
+    let new = NewUser::new(&body.email, &body.first_name, &body.last_name, role)?;
     authn::check_password_policy(&body.password)
         .map_err(|e| ValidationError::new("password", e.to_string()))?;
     let password = body.password;
@@ -134,18 +213,21 @@ pub async fn create(
         .map_err(ApiError::internal)?;
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let user = db::users::create(&mut *tx, &new, &hash)
+    let created = db::users::create(&mut tx, &new, &hash)
         .await
         .map_err(email_conflict)?;
+    db::users::set_organizations(&mut tx, created.id, body.all_organizations, &organizations)
+        .await?;
+    db::users::set_groups(&mut tx, created.id, &groups).await?;
+    let user = db::users::get(&mut *tx, created.id).await?;
+    let mut detail = role_detail(user.role);
+    detail["email"] = user.email.as_str().into();
+    detail["all_organizations"] = user.all_organizations.into();
+    detail["organization_ids"] = serde_json::json!(user.organization_ids);
+    detail["group_ids"] = serde_json::json!(user.group_ids);
     db::audit::record(
         &mut *tx,
-        &audit(
-            &current,
-            ip,
-            "user.create",
-            user.id,
-            serde_json::json!({ "email": user.email.as_str(), "role": user.role.as_str() }),
-        ),
+        &audit(&current, ip, "user.create", user.id, detail),
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
@@ -156,7 +238,7 @@ pub async fn create(
     ))
 }
 
-/// Change a user's e-mail address, name or role.
+/// Change a user's e-mail address, name, role, organizations or groups.
 #[utoipa::path(
     patch,
     path = "/users/{id}",
@@ -167,7 +249,7 @@ pub async fn create(
     security(("session" = [], "csrf" = [])),
     responses(
         (status = OK, description = "Updated", body = UserView),
-        (status = FORBIDDEN, description = "Not an administrator",
+        (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
         (status = NOT_FOUND, description = "No such user",
             body = Problem, content_type = "application/problem+json"),
@@ -197,7 +279,10 @@ pub async fn update(
         body.first_name.as_deref().unwrap_or(&before.first_name),
         body.last_name.as_deref().unwrap_or(&before.last_name),
     )?;
-    let role = body.role.map_or(before.role, Role::from);
+    let role = match body.role {
+        Some(r) => r.with_custom(body.custom_role_id)?,
+        None => before.role,
+    };
     // So there is always an administrator: nobody can demote themselves.
     if id == current.user().id && role != before.role {
         return Err(ApiError::conflict(
@@ -205,6 +290,26 @@ pub async fn update(
             "You cannot change your own role.",
         ));
     }
+    if before.role.is_admin() || role.is_admin() {
+        current.authorize(Action::AdministratorManage, Resource::Instance)?;
+    }
+    let all = body.all_organizations.unwrap_or(before.all_organizations);
+    let organizations = match &body.organization_ids {
+        Some(ids) => id_set(ids, OrganizationId::from_uuid),
+        None => before.organization_ids.iter().copied().collect(),
+    };
+    let groups = match &body.group_ids {
+        Some(ids) => id_set(ids, GroupId::from_uuid),
+        None => before.group_ids.iter().copied().collect(),
+    };
+    authorize_grants(
+        &current,
+        before.all_organizations,
+        all,
+        &before.organization_ids,
+        &organizations,
+    )?;
+    authorize_group_changes(&current, &before.group_ids, &groups)?;
 
     let mut changes = serde_json::Map::new();
     if email != before.email {
@@ -225,15 +330,37 @@ pub async fn update(
     if role != before.role {
         changes.insert(
             "role".into(),
-            serde_json::json!({ "from": before.role.as_str(), "to": role.as_str() }),
+            serde_json::json!({ "from": role_detail(before.role), "to": role_detail(role) }),
+        );
+    }
+    if all != before.all_organizations {
+        changes.insert(
+            "all_organizations".into(),
+            serde_json::json!({ "from": before.all_organizations, "to": all }),
+        );
+    }
+    let old_orgs: BTreeSet<_> = before.organization_ids.iter().copied().collect();
+    if organizations != old_orgs {
+        changes.insert(
+            "organization_ids".into(),
+            serde_json::json!({ "from": old_orgs, "to": organizations }),
+        );
+    }
+    let old_groups: BTreeSet<_> = before.group_ids.iter().copied().collect();
+    if groups != old_groups {
+        changes.insert(
+            "group_ids".into(),
+            serde_json::json!({ "from": old_groups, "to": groups }),
         );
     }
     if changes.is_empty() {
         return Ok(axum::Json(UserView::from(&before)));
     }
-    let after = db::users::update(&mut *tx, id, &email, &name, role)
+    db::users::update(&mut *tx, id, &email, &name, role)
         .await
         .map_err(email_conflict)?;
+    db::users::set_organizations(&mut tx, id, all, &organizations).await?;
+    db::users::set_groups(&mut tx, id, &groups).await?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -245,6 +372,7 @@ pub async fn update(
         ),
     )
     .await?;
+    let after = db::users::get(&mut *tx, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(axum::Json(UserView::from(&after)))
 }
@@ -261,7 +389,7 @@ pub async fn update(
     security(("session" = [], "csrf" = [])),
     responses(
         (status = NO_CONTENT, description = "Deleted"),
-        (status = FORBIDDEN, description = "Not an administrator",
+        (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
         (status = NOT_FOUND, description = "No such user",
             body = Problem, content_type = "application/problem+json"),
@@ -286,6 +414,9 @@ pub async fn delete(
 
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let user = db::users::get_active_for_update(&mut *tx, id).await?;
+    if user.role.is_admin() {
+        current.authorize(Action::AdministratorManage, Resource::Instance)?;
+    }
     db::users::archive(&mut *tx, id).await?;
     let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
     db::audit::record(

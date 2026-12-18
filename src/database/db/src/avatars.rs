@@ -84,8 +84,10 @@ mod tests {
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn set_replace_and_remove(pool: PgPool) {
-        let new = NewUser::new("ada@example.com", "Ada", "Lovelace", Role::Member).unwrap();
-        let user = crate::users::create(&pool, &new, "hash").await.unwrap();
+        let new = NewUser::new("ada@example.com", "Ada", "Lovelace", Role::ReadOnly).unwrap();
+        let user = crate::users::create(&mut pool.acquire().await.unwrap(), &new, "hash")
+            .await
+            .unwrap();
         assert!(get(&pool, user.id).await.unwrap().is_none());
         assert_eq!(
             crate::users::get(&pool, user.id)
@@ -122,8 +124,10 @@ mod tests {
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]
     async fn the_database_refuses_other_types(pool: PgPool) {
-        let new = NewUser::new("ada@example.com", "Ada", "Lovelace", Role::Member).unwrap();
-        let user = crate::users::create(&pool, &new, "hash").await.unwrap();
+        let new = NewUser::new("ada@example.com", "Ada", "Lovelace", Role::ReadOnly).unwrap();
+        let user = crate::users::create(&mut pool.acquire().await.unwrap(), &new, "hash")
+            .await
+            .unwrap();
         let res = sqlx::query("insert into user_avatars (user_id, content_type, data) values ($1, 'image/svg+xml', '\\x3c')")
             .bind(user.id.as_uuid())
             .execute(&pool)

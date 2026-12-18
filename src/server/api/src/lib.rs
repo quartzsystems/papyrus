@@ -55,6 +55,8 @@ impl AppState {
         (name = "system", description = "Liveness, readiness and version"),
         (name = "auth", description = "Sessions"),
         (name = "users", description = "User accounts and profile pictures"),
+        (name = "roles", description = "Built-in and custom roles"),
+        (name = "groups", description = "Groups of users and their organizations"),
         (name = "organizations", description = "Client organizations"),
         (name = "admin", description = "Instance administration"),
     )
@@ -100,6 +102,10 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::users::list, routes::users::create))
         .routes(routes!(routes::users::update, routes::users::delete))
         .routes(routes!(routes::users::avatar))
+        .routes(routes!(routes::roles::list, routes::roles::create))
+        .routes(routes!(routes::roles::update, routes::roles::delete))
+        .routes(routes!(routes::groups::list, routes::groups::create))
+        .routes(routes!(routes::groups::update, routes::groups::delete))
         .routes(routes!(
             routes::users::set_my_avatar,
             routes::users::remove_my_avatar
