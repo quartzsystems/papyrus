@@ -18,6 +18,7 @@ anyhow = "1.0.105"
 api = { path = "../api" }
 axum = "0.8.9"
 clap = { version = "4.6.10", features = ["derive", "env"] }
+db = { path = "../../database/db" }
 release = { path = "../../core/release" }
 serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "signal"] }

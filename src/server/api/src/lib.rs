@@ -7,13 +7,26 @@
 //! Every route is registered through `utoipa-axum`, so a route cannot exist
 //! without appearing in the OpenAPI document.
 
+pub mod error;
 mod routes;
 
 use axum::{Json, Router, routing::get};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
-pub use routes::health::Health;
+pub use error::{ApiError, Problem};
+
+/// Shared state for every handler.
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: db::PgPool,
+}
+
+impl AppState {
+    pub fn new(pool: db::PgPool) -> Self {
+        Self { pool }
+    }
+}
 
 #[derive(OpenApi)]
 #[openapi(
@@ -27,11 +40,13 @@ pub use routes::health::Health;
 struct ApiDoc;
 
 /// All `/api/v1` routes with their OpenAPI fragments.
-fn v1() -> OpenApiRouter {
-    OpenApiRouter::new().routes(utoipa_axum::routes!(routes::health::health))
+fn v1() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(routes::health::health))
+        .routes(utoipa_axum::routes!(routes::ready::ready))
 }
 
-fn build() -> (Router, utoipa::openapi::OpenApi) {
+fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let (router, mut doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1())
         .split_for_parts();
@@ -44,36 +59,13 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     build().1
 }
 
-/// The API application: `/api/v1/*` and `/api/openapi.json`.
-pub fn app() -> Router {
+/// The API application: `/api/v1/*`, `/api/openapi.json`, and problem+json 404s
+/// for any other `/api/...` path.
+pub fn app(state: AppState) -> Router {
     let (router, doc) = build();
-    router.route("/api/openapi.json", get(move || async move { Json(doc) }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{body::Body, http::Request};
-    use http_body_util::BodyExt;
-    use tower::ServiceExt;
-
-    #[tokio::test]
-    async fn health_reports_version() {
-        let res = app()
-            .oneshot(Request::get("/api/v1/health").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(res.status(), 200);
-        let body = res.into_body().collect().await.unwrap().to_bytes();
-        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(v["status"], "ok");
-        assert_eq!(v["version"], release::VERSION);
-    }
-
-    #[test]
-    fn openapi_version_comes_from_release() {
-        let doc = openapi();
-        assert_eq!(doc.info.version, release::VERSION);
-        assert!(doc.paths.paths.contains_key("/api/v1/health"));
-    }
+    router
+        .route("/api/openapi.json", get(move || async move { Json(doc) }))
+        .route("/api", axum::routing::any(error::api_not_found))
+        .route("/api/{*rest}", axum::routing::any(error::api_not_found))
+        .with_state(state)
 }

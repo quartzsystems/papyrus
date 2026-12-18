@@ -32,8 +32,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Serve the API and web UI
+    /// Serve the API and web UI (refuses to start if the schema is not current)
     Serve,
+    /// Apply pending database migrations
+    Migrate,
 }
 
 fn main() -> Result<()> {
@@ -47,6 +49,19 @@ fn main() -> Result<()> {
     runtime.block_on(async {
         match cli.command {
             Command::Serve => serve::run(config).await,
+            Command::Migrate => migrate(&config).await,
         }
     })
+}
+
+async fn migrate(config: &Config) -> Result<()> {
+    let pool = db::connect(config.database_url()?).await?;
+    let before = db::migrate::status(&pool).await?;
+    if let db::SchemaStatus::Mismatch { reason } = &before {
+        anyhow::bail!("refusing to migrate: {reason}");
+    }
+    db::migrate::run(&pool).await?;
+    let after = db::migrate::status(&pool).await?;
+    tracing::info!(before = %before, after = %after, "migrations applied");
+    Ok(())
 }

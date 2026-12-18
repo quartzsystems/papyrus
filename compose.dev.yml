@@ -13,7 +13,7 @@ services:
       POSTGRES_PASSWORD: papyrus
       POSTGRES_DB: papyrus
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${PAPYRUS_DEV_DB_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

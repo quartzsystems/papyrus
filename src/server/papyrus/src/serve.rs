@@ -12,7 +12,15 @@ use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 use crate::config::Config;
 
 pub async fn run(config: Config) -> Result<()> {
-    let app = api::app()
+    let pool = db::connect(config.database_url()?)
+        .await
+        .context("connecting to the database")?;
+    let schema = db::migrate::status(&pool).await?;
+    if !schema.is_up_to_date() {
+        anyhow::bail!("{schema}; refusing to serve");
+    }
+
+    let app = api::app(api::AppState::new(pool))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http());
 
@@ -23,7 +31,6 @@ pub async fn run(config: Config) -> Result<()> {
         version = release::VERSION,
         build_id = release::BUILD_ID,
         listen = %config.listen,
-        database_configured = config.database_url().is_ok(),
         "papyrus is serving"
     );
 

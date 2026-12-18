@@ -3,3 +3,4 @@
 // root directory of this project.
 
 pub mod health;
+pub mod ready;

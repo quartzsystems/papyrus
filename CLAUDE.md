@@ -72,6 +72,8 @@ just package        .deb, .rpm and SHA256SUMS into dist/ (Linux)
 just install-test IMAGE   install/update test in a container
 ```
 
-`DATABASE_URL` defaults to the dev database
-(`postgres://papyrus:papyrus@localhost:5432/papyrus`). Query macros compile offline
-from `.sqlx/` (`SQLX_OFFLINE=true` in `.cargo/config.toml`).
+`DATABASE_URL` defaults to the dev database,
+`postgres://papyrus:papyrus@localhost:15432/papyrus`. The dev port is 15432
+(`PAPYRUS_DEV_DB_PORT`) so it does not clash with a local PostgreSQL on 5432.
+Query macros compile offline from `.sqlx/` (`SQLX_OFFLINE=true` in
+`.cargo/config.toml`); `just check-sqlx` fails if that cache is stale.
