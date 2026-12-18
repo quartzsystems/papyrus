@@ -63,6 +63,18 @@ function detail(p: ReturnType<typeof password>, extra: Record<string, unknown> =
   };
 }
 
+/** A saved version, as GET /passwords/{id}/revisions lists it. */
+function revision(version: number, createdAt: string, live = false) {
+  return {
+    id: `0192f0c4-0000-7000-8000-${String(version).padStart(12, "0")}`,
+    version_id: version,
+    created_at: createdAt,
+    created_by: ADA.id,
+    created_by_name: "Ada Lovelace",
+    live,
+  };
+}
+
 const OLD = password("0192f0c4-0000-7000-8000-0000000000b3", "Old VPN", {
   archived_at: "2026-03-01T00:00:00Z",
 });
@@ -87,6 +99,12 @@ beforeEach(() => {
     categories: ["Network", "Wireless"],
     standard_categories: ["Email", "network"],
   });
+  // The sidebar's sections, empty unless a test says otherwise.
+  respond("GET", "/api/v1/passwords/{id}/attachments", 200, []);
+  respond("GET", "/api/v1/passwords/{id}/related-items", 200, []);
+  respond("GET", "/api/v1/passwords/{id}/revisions", 200, [
+    revision(300000001, "2026-02-01T12:00:00Z", true),
+  ]);
 });
 
 describe("Passwords", () => {
@@ -274,8 +292,169 @@ describe("Passwords", () => {
     expect(screen.getByText("Rack 2, top unit.")).toBeTruthy();
     expect(screen.getByText("Password Changed")).toBeTruthy();
     expect(screen.getByText(/ago$/)).toBeTruthy();
-    expect(screen.getByText("Everyone with access to Acme Corp")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
+    const sidebar = within(screen.getByRole("complementary", { name: "Password sidebar" }));
+    expect(sidebar.getByRole("link", { name: "Edit" })).toBeTruthy();
+    expect(sidebar.getByRole("button", { name: "Archive" })).toBeTruthy();
+  });
+
+  it("shows the one-time password only when there is one", async () => {
+    signIn(ADA);
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
+    renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+    expect(await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ })).toBeTruthy();
+    expect(screen.getByText("Password Strength")).toBeTruthy();
+    expect(screen.queryByText("One-Time Password")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show OTP" })).toBeNull();
+  });
+
+  it("lists attachments, related items and revisions beside the password, and uploads files", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(ROUTER));
+    respond("GET", "/api/v1/passwords/{id}/attachments", 200, [
+      {
+        id: "0192f0c4-0000-7000-8000-0000000000c1",
+        name: "rack diagram.pdf",
+        size: 2_500_000,
+        content_type: "application/pdf",
+        created_at: "2026-02-01T12:00:00Z",
+        created_by: ADA.id,
+        created_by_name: "Ada Lovelace",
+        download_url: "/api/v1/attachments/0192f0c4-0000-7000-8000-0000000000c1/download",
+      },
+    ]);
+    respond("GET", "/api/v1/passwords/{id}/related-items", 200, [
+      {
+        id: "0192f0c4-0000-7000-8000-0000000000d1",
+        item_type: "password",
+        item_id: WIFI.id,
+        short_id: WIFI.short_id,
+        name: "Guest Wi-Fi",
+        detail: "Wireless",
+        archived: false,
+      },
+    ]);
+    respond("GET", "/api/v1/passwords/{id}/revisions", 200, [
+      revision(300000002, "2026-08-20T11:58:00Z", true),
+      revision(300000001, "2026-08-20T11:57:00Z"),
+    ]);
+    const uploads: unknown[] = [];
+    respondWith("POST", "/api/v1/passwords/{id}/attachments", (_body, request) => {
+      uploads.push(request.params?.query);
+      return result(201, {});
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}`);
+    const sidebar = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+
+    const file = await sidebar.findByRole("link", { name: "rack diagram.pdf" });
+    expect(file.getAttribute("href")).toBe(
+      "/api/v1/attachments/0192f0c4-0000-7000-8000-0000000000c1/download",
+    );
+    expect(sidebar.getByText("2.4 MB")).toBeTruthy();
+    expect(sidebar.getByText(/Maximum file size of 512 MB each/)).toBeTruthy();
+    await user.upload(
+      sidebar.getByLabelText("Files to attach"),
+      new File(["hello"], "notes.txt", { type: "text/plain" }),
+    );
+    await waitFor(() => {
+      expect(uploads).toEqual([{ name: "notes.txt" }]);
+    });
+
+    const wifi = await sidebar.findByRole("link", { name: "Guest Wi-Fi" });
+    expect(wifi.getAttribute("href")).toBe(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+
+    // The live version is current; an older one is addressed by its version id.
+    const versions = await sidebar.findAllByRole("link", { name: /2026/ });
+    expect(versions).toHaveLength(2);
+    expect(versions[0]?.getAttribute("aria-current")).toBe("page");
+    expect(versions[1]?.getAttribute("href")).toBe(
+      `/organizations/${ORG}/passwords/${String(ROUTER.short_id)}?version_id=300000001`,
+    );
+
+    // Security starts closed.
+    const security = sidebar.getByRole("button", { name: "Security" });
+    expect(security.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows a saved version and replaces the live one with it", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(ROUTER));
+    respond("GET", "/api/v1/passwords/{id}/revisions", 200, [
+      revision(300000002, "2026-08-20T11:58:00Z", true),
+      revision(300000001, "2026-08-20T11:57:00Z"),
+    ]);
+    respond("GET", "/api/v1/passwords/{id}/revisions/{version_id}", 200, {
+      revision: revision(300000001, "2026-08-20T11:57:00Z"),
+      password: detail(ROUTER, { name: "Old Router", has_otp: false }),
+    });
+    const revealed: unknown[] = [];
+    respondWith("POST", "/api/v1/passwords/{id}/reveal", (_body, request) => {
+      revealed.push(request.params?.query);
+      return result(200, { password: "older!" });
+    });
+    let restored: unknown;
+    respondWith("POST", "/api/v1/passwords/{id}/revisions/{version_id}/restore", (_body, request) => {
+      restored = request.params?.path;
+      return result(200, detail(ROUTER));
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}?version_id=300000001`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Old Router Network" })).toBeTruthy();
+    expect(screen.getByText(/You are viewing the Password version from/)).toBeTruthy();
+    expect(screen.queryByText("One-Time Password")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Show Password" }));
+    expect(await screen.findByText("older!")).toBeTruthy();
+    expect(revealed).toEqual([{ version_id: 300000001 }]);
+
+    await user.click(screen.getByRole("button", { name: "Replace live version with this version now." }));
+    await waitFor(() => {
+      expect(restored).toEqual({ id: ROUTER.id, version_id: 300000001 });
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Core Router Network" })).toBeTruthy();
+    expect(screen.queryByText(/You are viewing the Password version/)).toBeNull();
+  });
+
+  it("changes who can access a password from the sidebar's Security", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
+    const sent: unknown[] = [];
+    respondWith("PATCH", "/api/v1/passwords/{id}", (body) => {
+      sent.push(body);
+      return result(200, detail(WIFI, { access: "private" }));
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+    const sidebar = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+    await user.click(sidebar.getByRole("button", { name: "Security" }));
+    expect(
+      await sidebar.findByRole("radio", { name: /All Papyrus users with access to Acme Corp/ }),
+    ).toBeTruthy();
+    await user.click(sidebar.getByRole("radio", { name: /Only me/ }));
+    await waitFor(() => {
+      expect(sent).toEqual([{ access: "private", access_user_ids: [], access_group_ids: [] }]);
+    });
+  });
+
+  it("edits a password without its access, which the sidebar keeps", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI, { access: "specific" }));
+    let sent: Record<string, unknown> | undefined;
+    respondWith("PATCH", "/api/v1/passwords/{id}", (body) => {
+      sent = body as Record<string, unknown>;
+      return result(200, detail(WIFI));
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}/edit`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Edit Password" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Security" })).toBeNull();
+    const sidebar = within(screen.getByRole("complementary", { name: "Password sidebar" }));
+    expect(sidebar.getByRole("link", { name: "Edit" }).getAttribute("aria-current")).toBe("page");
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent).toBeDefined();
+    });
+    expect(sent).not.toHaveProperty("access");
+    expect(sent).not.toHaveProperty("access_user_ids");
   });
 
   it("hides the notes without any, and editing from read-only accounts", async () => {

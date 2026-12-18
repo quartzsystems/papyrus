@@ -11,6 +11,7 @@
 //! | `database_url`    | `PAPYRUS_DATABASE_URL`     | none (required)            |
 //! | `public_url`      | `PAPYRUS_PUBLIC_URL`       | `http://localhost:8080`    |
 //! | `master_key_file` | `PAPYRUS_MASTER_KEY_FILE`  | `/etc/papyrus/master.key`  |
+//! | `data_dir`        | `PAPYRUS_DATA_DIR`         | `/var/lib/papyrus`         |
 //! | `log.format`      | `PAPYRUS_LOG_FORMAT`       | `text` (`text` or `json`)  |
 //! | `trusted_proxies` | `PAPYRUS_TRUSTED_PROXIES`  | `["127.0.0.1", "::1"]`     |
 //!
@@ -39,6 +40,9 @@ pub struct Config {
     database_url: Option<String>,
     pub public_url: String,
     pub master_key_file: PathBuf,
+    /// Files Papyrus keeps outside the database: attachments, in
+    /// `attachments/` under it.
+    pub data_dir: PathBuf,
     pub log_format: LogFormat,
     /// Reverse proxies whose `X-Forwarded-For` names the client.
     pub trusted_proxies: api::client_ip::TrustedProxies,
@@ -54,6 +58,7 @@ impl fmt::Debug for Config {
             )
             .field("public_url", &self.public_url)
             .field("master_key_file", &self.master_key_file)
+            .field("data_dir", &self.data_dir)
             .field("log_format", &self.log_format)
             .field("trusted_proxies", &self.trusted_proxies)
             .finish()
@@ -67,6 +72,7 @@ struct RawConfig {
     database_url: Option<String>,
     public_url: Option<String>,
     master_key_file: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
     trusted_proxies: Option<Vec<String>>,
     #[serde(default)]
     log: RawLog,
@@ -113,6 +119,9 @@ impl Config {
         }
         if let Some(v) = env("PAPYRUS_MASTER_KEY_FILE") {
             raw.master_key_file = Some(PathBuf::from(v));
+        }
+        if let Some(v) = env("PAPYRUS_DATA_DIR") {
+            raw.data_dir = Some(PathBuf::from(v));
         }
         if let Some(v) = env("PAPYRUS_LOG_FORMAT") {
             raw.log.format = Some(v);
@@ -161,8 +170,16 @@ impl Config {
             master_key_file: raw
                 .master_key_file
                 .unwrap_or_else(|| PathBuf::from("/etc/papyrus/master.key")),
+            data_dir: raw
+                .data_dir
+                .unwrap_or_else(|| PathBuf::from("/var/lib/papyrus")),
             log_format,
         })
+    }
+
+    /// Where attachments' contents are kept.
+    pub fn attachments_dir(&self) -> PathBuf {
+        self.data_dir.join("attachments")
     }
 
     /// The database URL, required by every command that talks to PostgreSQL.
@@ -192,6 +209,11 @@ mod tests {
         assert_eq!(c.listen.to_string(), "127.0.0.1:8080");
         assert_eq!(c.public_url, "http://localhost:8080");
         assert_eq!(c.master_key_file, PathBuf::from("/etc/papyrus/master.key"));
+        assert_eq!(c.data_dir, PathBuf::from("/var/lib/papyrus"));
+        assert_eq!(
+            c.attachments_dir(),
+            PathBuf::from("/var/lib/papyrus").join("attachments")
+        );
         assert_eq!(c.log_format, LogFormat::Text);
         assert!(c.database_url().is_err());
         assert_eq!(c.trusted_proxies, api::client_ip::TrustedProxies::default());
@@ -251,9 +273,11 @@ mod tests {
                 ("PAPYRUS_LOG_FORMAT", "json"),
                 ("PAPYRUS_MASTER_KEY_FILE", "/run/key"),
                 ("PAPYRUS_PUBLIC_URL", "https://x.example"),
+                ("PAPYRUS_DATA_DIR", "/srv/papyrus"),
             ],
         )
         .unwrap();
+        assert_eq!(c.data_dir, PathBuf::from("/srv/papyrus"));
         assert_eq!(c.listen.to_string(), "127.0.0.1:7000");
         assert_eq!(c.database_url().unwrap(), "postgres://env");
         assert_eq!(c.log_format, LogFormat::Json);

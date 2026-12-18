@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select short_id from password_revisions where password_id = $1\n         order by created_at desc, id desc limit 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "password_revisions",
+            "name": "short_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "71c6155e676bbf8a3923217fdb7a9f0b4926d183a59394014992b7f17dfb9329"
+}

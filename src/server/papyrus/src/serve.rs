@@ -62,10 +62,24 @@ pub async fn run(config: Config) -> Result<()> {
 
     tokio::spawn(purge_expired(pool.clone()));
 
-    let app = router(
-        api::AppState::new(pool, auth_key, organizations_key)
-            .with_trusted_proxies(config.trusted_proxies.clone()),
-    );
+    let state = api::AppState::new(pool.clone(), auth_key, organizations_key)
+        .with_trusted_proxies(config.trusted_proxies.clone())
+        .with_attachments_dir(config.attachments_dir());
+    state.attachments.ensure().await.with_context(|| {
+        format!(
+            "creating the attachments directory {}",
+            config.attachments_dir().display()
+        )
+    })?;
+    // Files no attachment names any more: their organization was deleted, or
+    // the server stopped between storing one and recording it.
+    match state.attachments.sweep(&pool).await {
+        Ok(0) => {}
+        Ok(removed) => tracing::info!(removed, "removed attachment files nothing refers to"),
+        Err(e) => tracing::warn!(error = %e, "the attachments directory could not be tidied"),
+    }
+
+    let app = router(state);
 
     let listener = tokio::net::TcpListener::bind(config.listen)
         .await

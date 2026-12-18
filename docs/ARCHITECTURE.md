@@ -206,6 +206,31 @@ data key, with the owning row id as associated data.
   `password_access_groups`) or `private` (only `created_by`). Administrators and
   the creator always see it. `db::passwords::{list, visible, count_visible}`
   apply the rule; a password someone may not see answers 404 to them.
+- Every create, change and restore of a password records a row in
+  `password_revisions` (`db::password_revisions::record`), the newest being the
+  live version. A revision copies the sealed value, TOTP secret and notes byte
+  for byte, still sealed for the password's id, so restoring one
+  (`POST /passwords/{id}/revisions/{version_id}/restore`) puts them back
+  unopened; reveal and otp take `?version_id=` to read a revision's. The web app
+  addresses a version by its nine-digit `version_id` in the same query
+  parameter. Rotating an organization's key reseals revisions too.
+- Attachments (`attachments`, any file up to 512 MiB) are stored outside the
+  database, in `<data_dir>/attachments/<id>`, by `api::attachment_store`. Each
+  file has its own random key, wrapped by the organization's key with
+  `attachment:` and the attachment id as associated data; the file is a list of
+  length-prefixed chunks of up to 1 MiB, each sealed with
+  `DataKey::seal_chunk`, whose associated data binds the file, the chunk's
+  position and whether it is the last, so chunks cannot be reordered, swapped
+  between files or cut off the end. Uploads stream to `<id>.part` without
+  holding a database connection and are renamed into place in the transaction
+  that records them; rotation only rewraps the per-file keys. Downloads stream,
+  always as `application/octet-stream` with `Content-Disposition: attachment`,
+  and are audited. At start `serve` removes files no row names.
+- `related_items` links two items of one organization, stored once per pair
+  (a unique index on the ordered pair) and shown on both. Items are named by
+  type and id (`model::ItemType`; only `password` so far), so the other kinds
+  join it as they are built. Both are listed only to someone who may see the
+  other end.
 - Secrets that belong to no organization use **instance keys**, one per purpose, in
   `instance_keys`, wrapped with `papyrus:instance-key:<purpose>` as associated data.
   `serve` loads (or on first start creates) the `auth` and `organizations` keys with

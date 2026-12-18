@@ -5,9 +5,11 @@
 import { Alert, Center, Loader } from "@mantine/core";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { createFileRoute, Outlet, useParams } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useParams, useSearch } from "@tanstack/react-router";
 import { ApiProblem } from "../../../../../../api/problem";
 import { useCurrentOrganization } from "../../../../../../organizations/OrganizationPage";
+import { PasswordSidebar } from "../../../../../../passwords/PasswordSidebar";
+import classes from "../../../../../../passwords/PasswordSidebar.module.css";
 import { passwordQueryOptions, type PasswordDetail } from "../../../../../../passwords/queries";
 
 /** The password of the page being shown, from the address. */
@@ -20,7 +22,8 @@ function PasswordCrumb(): string {
   return useCurrentPassword().data?.name ?? "Password";
 }
 
-// One password, by its nine-digit id: its page and its edit page.
+// One password, by its nine-digit id: its page and its edit page, each with
+// the sidebar beside it.
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords/$passwordId")({
   staticData: { crumb: PasswordCrumb },
   component: PasswordLayout,
@@ -29,6 +32,8 @@ export const Route = createFileRoute("/_app/organizations/$shortId/passwords/$pa
 function PasswordLayout() {
   const password = useCurrentPassword();
   const org = useCurrentOrganization().data;
+  const { shortId } = Route.useParams();
+  const search: { version_id?: number } = useSearch({ strict: false });
   const error = password.error;
   // A password of another organization is not found here either.
   const elsewhere =
@@ -55,5 +60,17 @@ function PasswordLayout() {
       </Alert>
     );
   }
-  return <Outlet />;
+  return (
+    <div className={classes.layout}>
+      <div className={classes.main}>
+        <Outlet />
+      </div>
+      <PasswordSidebar
+        organization={shortId}
+        organizationName={org?.name ?? "this organization"}
+        password={password.data}
+        version={search.version_id}
+      />
+    </div>
+  );
 }

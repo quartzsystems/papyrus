@@ -162,6 +162,14 @@ impl TestApp {
         let res = self.request(Method::GET, uri, None, &[]).await;
         (res.status, res.json())
     }
+
+    /// A GET as a signed-in client.
+    pub async fn get_as(&self, uri: &str, session: &Session) -> (StatusCode, Value) {
+        let res = self
+            .request(Method::GET, uri, None, &[("cookie", &session.cookie)])
+            .await;
+        (res.status, res.json())
+    }
 }
 
 /// The password [`TestApp::first_login`] chooses.

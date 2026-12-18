@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update passwords\n         set folder_id = (select f.id from password_folders f\n                          where f.id = $2 and f.organization_id = passwords.organization_id),\n             name = $3, username = $4, url = $5, category = $6,\n             password_sealed = $7, strength = $8, otp_sealed = $9, notes_sealed = $10,\n             password_changed_at = $11\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int2",
+        "Bytea",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f51ee498141bfd08fdab8b9700796676d9557c80cfee9cf865ad1e159a7c0fea"
+}

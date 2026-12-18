@@ -28,6 +28,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attachments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an attachment, and its file. */
+        delete: operations["deleteAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attachments/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download an attachment. Always as a file to save, never shown in the page. */
+        get: operations["downloadAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -766,6 +800,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passwords/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A password's attachments, oldest first. */
+        get: operations["listPasswordAttachments"];
+        put?: never;
+        /**
+         * Attach a file to a password. The body is the file itself, any type, at
+         *     most 512 MiB; its name is the `name` parameter.
+         */
+        post: operations["attachToPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/passwords/{id}/otp": {
         parameters: {
             query?: never;
@@ -780,6 +835,27 @@ export interface paths {
          *     minute with reveals.
          */
         post: operations["passwordOneTimeCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/related-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A password's related items that the user may see, oldest link first. */
+        get: operations["listPasswordRelatedItems"];
+        put?: never;
+        /**
+         * Relate another item of the same organization to a password. The link shows
+         *     on both.
+         */
+        post: operations["addPasswordRelatedItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -823,6 +899,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passwords/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A password's saved versions, newest (the live one) first. */
+        get: operations["listPasswordRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/revisions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One saved version of a password, by its nine-digit version id. */
+        get: operations["getPasswordRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passwords/{id}/revisions/{version_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a saved version the live one: the password takes its fields, value,
+         *     one-time password, notes and access, and that is saved as a new version.
+         */
+        post: operations["restorePasswordRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ready": {
         parameters: {
             query?: never;
@@ -835,6 +965,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/related-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a link between two items. Both stay; it shows on neither. */
+        delete: operations["removeRelatedItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1032,6 +1179,32 @@ export interface components {
             /** @description Active users who can access the organization. */
             users: components["schemas"]["AccessCandidate"][];
         };
+        /** @description An item to relate to. */
+        AddRelatedItem: {
+            /** Format: uuid */
+            item_id: string;
+            item_type: components["schemas"]["ItemKind"];
+        };
+        /** @description A file attached to an item. */
+        AttachmentView: {
+            /** @description What the uploading browser said the file was; may be empty. */
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: string | null;
+            created_by_name: string | null;
+            /** @description Where to download it. */
+            download_url: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+        };
         /** @description A built-in role. Names and descriptions belong to the client. */
         BuiltInRoleView: {
             permissions: components["schemas"]["PermissionView"][];
@@ -1211,6 +1384,11 @@ export interface components {
             /** @description Always `ok` when the process is serving requests. */
             status: string;
         };
+        /**
+         * @description A kind of documented item.
+         * @enum {string}
+         */
+        ItemKind: "password";
         /** @description The name of a new organization type or status, or a new name for one. */
         LabelName: {
             name: string;
@@ -1415,6 +1593,15 @@ export interface components {
             /** @description At least one letter from A to Z. */
             require_uppercase: boolean;
         };
+        /** @description A saved version of a password: the password as it was then. */
+        PasswordRevision: {
+            /**
+             * @description The password with this version's fields, values and access; its ids,
+             *     creation and archiving are the live password's.
+             */
+            password: components["schemas"]["PasswordDetail"];
+            revision: components["schemas"]["RevisionView"];
+        };
         /**
          * @description What a password is for.
          * @enum {string}
@@ -1507,6 +1694,26 @@ export interface components {
         RecoveryCodes: {
             recovery_codes: string[];
         };
+        /** @description An item related to the one asked about. */
+        RelatedItemView: {
+            archived: boolean;
+            /** @description A word about it, such as a password's category; may be empty. */
+            detail: string;
+            /**
+             * Format: uuid
+             * @description The link's id, to remove it.
+             */
+            id: string;
+            /** Format: uuid */
+            item_id: string;
+            item_type: components["schemas"]["ItemKind"];
+            name: string;
+            /**
+             * Format: int64
+             * @description The item's nine-digit id, for its address.
+             */
+            short_id: number;
+        };
         /** @description A temporary password for someone else. */
         ResetPassword: {
             /**
@@ -1518,6 +1725,26 @@ export interface components {
         /** @description A stored password's value. */
         RevealedPassword: {
             password: string;
+        };
+        /** @description One saved version of a password. */
+        RevisionView: {
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description Who saved it; absent once that account is gone.
+             */
+            created_by: string | null;
+            created_by_name: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description It is the live version: the newest. */
+            live: boolean;
+            /**
+             * Format: int64
+             * @description The nine-digit id a page addresses it by: `?version_id=123456789`.
+             */
+            version_id: number;
         };
         /** @description A custom role's fields. */
         RoleBody: {
@@ -1783,6 +2010,86 @@ export interface operations {
             };
             /** @description The user may not use administration */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Attachment id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such attachment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The item or its organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    downloadAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Attachment id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description No such attachment */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4008,9 +4315,120 @@ export interface operations {
             };
         };
     };
-    passwordOneTimeCode: {
+    listPasswordAttachments: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description Password id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attachments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentView"][];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    attachToPassword: {
+        parameters: {
+            query: {
+                /** @description The file's name; any folders in it are dropped. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The file */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Attached */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The password or its organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is larger than 512 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No usable file name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    passwordOneTimeCode: {
+        parameters: {
+            query?: {
+                /** @description A revision's nine-digit id, from the password's revisions. */
+                version_id?: number;
+            };
             header?: never;
             path: {
                 /** @description Password id */
@@ -4040,6 +4458,101 @@ export interface operations {
             };
             /** @description Over 60 reveals and codes in a minute */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPasswordRelatedItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The related items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedItemView"][];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addPasswordRelatedItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRelatedItem"];
+            };
+        };
+        responses: {
+            /** @description Related */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedItemView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such password or item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already related, or archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The item is this password itself */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4101,7 +4614,10 @@ export interface operations {
     };
     revealPassword: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A revision's nine-digit id, from the password's revisions. */
+                version_id?: number;
+            };
             header?: never;
             path: {
                 /** @description Password id */
@@ -4140,6 +4656,124 @@ export interface operations {
             };
         };
     };
+    listPasswordRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionView"][];
+                };
+            };
+            /** @description No such password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getPasswordRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id or short id */
+                id: string;
+                /** @description The version's nine-digit id */
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The password as that version saved it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordRevision"];
+                };
+            };
+            /** @description No such password or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restorePasswordRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Password id */
+                id: string;
+                /** @description The version's nine-digit id */
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The password, now as that version saved it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordDetail"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such password or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It is the live version, or the password or its organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     ready: {
         parameters: {
             query?: never;
@@ -4160,6 +4794,54 @@ export interface operations {
             };
             /** @description Database unreachable or schema mismatch */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeRelatedItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The link's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The item or its organization is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

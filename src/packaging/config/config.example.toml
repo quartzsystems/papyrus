@@ -9,6 +9,7 @@
 #   database_url    PAPYRUS_DATABASE_URL
 #   public_url      PAPYRUS_PUBLIC_URL
 #   master_key_file PAPYRUS_MASTER_KEY_FILE
+#   data_dir        PAPYRUS_DATA_DIR
 #   log.format      PAPYRUS_LOG_FORMAT
 #   trusted_proxies PAPYRUS_TRUSTED_PROXIES (comma-separated)
 
@@ -30,6 +31,13 @@ public_url = "https://papyrus.example.com"
 # Created on install (mode 0600, owner papyrus). Back it up: without it, stored
 # secrets cannot be decrypted. Never replace it on a running installation.
 master_key_file = "/etc/papyrus/master.key"
+
+# Files kept outside the database: attachments, in attachments/ under it,
+# sealed with keys stored in the database. Back it up with the database: a
+# backup of one without the other loses attachments. The systemd unit lets
+# Papyrus write only here (its StateDirectory); somewhere else needs a
+# ReadWritePaths= drop-in.
+data_dir = "/var/lib/papyrus"
 
 # Reverse proxies whose X-Forwarded-For header names the client: addresses or
 # CIDR ranges. Requests from anywhere else are taken to come from the client

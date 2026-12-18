@@ -102,6 +102,9 @@ client sent:
 proxy_set_header X-Forwarded-For $remote_addr;
 proxy_set_header Host $host;
 proxy_pass http://127.0.0.1:8080;
+# Attachments are up to 512 MB; nginx refuses anything over 1 MB by default.
+client_max_body_size 520m;
+proxy_request_buffering off;
 ```
 
 ```caddyfile
@@ -125,6 +128,12 @@ behaves like `--external-database`.
 
 Back up `/etc/papyrus/master.key`. Without it, stored secrets cannot be decrypted,
 and Papyrus refuses to start against a database set up with a different key.
+
+Back up `/var/lib/papyrus/attachments` (under `data_dir`) together with the
+database. Attachments' contents are kept there, encrypted with keys stored in the
+database: neither backup is any use for attachments without the other. At start,
+Papyrus removes files there that no attachment in the database refers to, so
+restore the database first.
 
 Keep the host's clock synchronized (NTP, for example `systemd-timesyncd` or
 `chrony`). Two-factor codes are valid for 30 seconds, with one step of drift either
@@ -159,8 +168,9 @@ again right away. It needs the database but not the master key.
 
 ### Rotating keys
 
-Stored passwords, their one-time-code secrets and notes, and users' authenticator
-secrets are encrypted with keys kept in the database, wrapped in turn by the master
+Stored passwords, their one-time-code secrets and notes (and those their saved
+versions keep), the keys of attachments, and users' authenticator secrets are
+encrypted with keys kept in the database, wrapped in turn by the master
 key in `/etc/papyrus/master.key`. `papyrus keys` replaces one of them. Each command
 stops if Papyrus is running, does everything in one transaction, checks that what it
 wrote opens with the new key before committing, and writes an audit entry (counts

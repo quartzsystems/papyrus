@@ -481,11 +481,13 @@ mod tests {
         )
         .await
         .unwrap();
+        // The value, code secret and notes, and the copies its one saved
+        // version keeps.
         assert_eq!(
             rotate_organization(&pool, &orgs_key().await, org)
                 .await
                 .unwrap(),
-            3
+            6
         );
         everything_opens(&pool, &master, &password).await;
         let sealed = db::passwords::sealed_password(&pool, password_id)

@@ -13,7 +13,7 @@ use uuid::Uuid;
 use model::OrganizationId;
 
 use crate::{
-    Error, instance_keys,
+    Error, attachments, instance_keys,
     passwords::{self, ORGANIZATIONS_KEY},
 };
 
@@ -240,7 +240,8 @@ const COLUMNS: [(&str, Aad); 3] = [
 ];
 
 /// Gives `organization` a new data key and reseals its passwords' values, TOTP
-/// secrets and notes with it. Returns how many values were resealed; an
+/// secrets and notes with it, those their revisions keep too, and rewraps its
+/// attachments' keys. Returns how many values were resealed; an
 /// organization with no data key yet has nothing to rotate.
 pub async fn rotate_organization_key(
     tx: &mut PgConnection,
@@ -303,6 +304,8 @@ pub async fn rotate_organization_key(
         .execute(&mut *tx)
         .await?;
     }
+    count += reseal_revisions(&mut *tx, &old, &new, organization).await?;
+    count += rewrap_attachment_keys(&mut *tx, &old, &new, organization).await?;
     let wrapped = wrapping.wrap(&new, owner.as_bytes()).map_err(corrupt)?;
     sqlx::query!(
         "update organization_keys set wrapped_key = $2 where organization_id = $1",
@@ -336,5 +339,128 @@ pub async fn rotate_organization_key(
             })?;
         }
     }
+    let revisions = sqlx::query!(
+        "select r.id, r.password_id, r.password_sealed, r.otp_sealed, r.notes_sealed
+         from password_revisions r join passwords p on p.id = r.password_id
+         where p.organization_id = $1",
+        owner
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for r in &revisions {
+        for (i, sealed) in [&r.password_sealed, &r.otp_sealed, &r.notes_sealed]
+            .into_iter()
+            .enumerate()
+        {
+            let Some(sealed) = sealed else { continue };
+            let (what, aad) = COLUMNS[i];
+            key.open(sealed, &aad(r.password_id)).map_err(|_| {
+                corrupt(format_args!(
+                    "the resealed {what} of password revision {} does not open",
+                    r.id
+                ))
+            })?;
+        }
+    }
+    let files = sqlx::query!(
+        "select id, wrapped_key from attachments where organization_id = $1",
+        owner
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for r in &files {
+        key.unwrap_key(&r.wrapped_key, &attachments::key_aad(r.id))
+            .map_err(|_| {
+                corrupt(format_args!(
+                    "the rewrapped key of attachment {} does not unwrap",
+                    r.id
+                ))
+            })?;
+    }
     Ok(count)
+}
+
+/// Reseals the value, TOTP secret and notes every revision of
+/// `organization`'s passwords keeps, sealed for the password's id.
+async fn reseal_revisions(
+    tx: &mut PgConnection,
+    old: &vault::DataKey,
+    new: &vault::DataKey,
+    organization: OrganizationId,
+) -> Result<u64, Error> {
+    let rows = sqlx::query!(
+        "select r.id, r.password_id, r.password_sealed, r.otp_sealed, r.notes_sealed
+         from password_revisions r join passwords p on p.id = r.password_id
+         where p.organization_id = $1 order by r.id for update of r",
+        organization.as_uuid()
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut count = 0;
+    for r in &rows {
+        let mut resealed: [Option<Vec<u8>>; 3] = [None, None, None];
+        for (i, sealed) in [&r.password_sealed, &r.otp_sealed, &r.notes_sealed]
+            .into_iter()
+            .enumerate()
+        {
+            let Some(sealed) = sealed else { continue };
+            let (what, aad) = COLUMNS[i];
+            let plain = old.open(sealed, &aad(r.password_id)).map_err(|_| {
+                corrupt(format_args!(
+                    "the {what} of password revision {} does not open",
+                    r.id
+                ))
+            })?;
+            resealed[i] = Some(new.seal(&plain, &aad(r.password_id)).map_err(corrupt)?);
+            count += 1;
+        }
+        let [password, otp, notes] = resealed;
+        sqlx::query!(
+            "update password_revisions
+             set password_sealed = $2, otp_sealed = $3, notes_sealed = $4
+             where id = $1",
+            r.id,
+            password,
+            otp,
+            notes
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(count)
+}
+
+/// Rewraps the keys of `organization`'s attachments. The files on disk are
+/// sealed with those keys, which do not change, so the files stay as they are.
+async fn rewrap_attachment_keys(
+    tx: &mut PgConnection,
+    old: &vault::DataKey,
+    new: &vault::DataKey,
+    organization: OrganizationId,
+) -> Result<u64, Error> {
+    let rows = sqlx::query!(
+        "select id, wrapped_key from attachments where organization_id = $1
+         order by id for update",
+        organization.as_uuid()
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for r in &rows {
+        let aad = attachments::key_aad(r.id);
+        let key = old.unwrap_key(&r.wrapped_key, &aad).map_err(|_| {
+            corrupt(format_args!(
+                "the key of attachment {} does not unwrap",
+                r.id
+            ))
+        })?;
+        let wrapped = new.wrap(&key, &aad).map_err(corrupt)?;
+        sqlx::query!(
+            "update attachments set wrapped_key = $2 where id = $1",
+            r.id,
+            wrapped
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(rows.len() as u64)
 }

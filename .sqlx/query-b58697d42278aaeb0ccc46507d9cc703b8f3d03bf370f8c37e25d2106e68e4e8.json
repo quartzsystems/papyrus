@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into password_revisions (id, password_id, created_by, folder_id, name, username,\n                                         url, category, access, access_user_ids,\n                                         access_group_ids, password_sealed, strength,\n                                         otp_sealed, notes_sealed, password_changed_at)\n         select $2, p.id, $3, p.folder_id, p.name, p.username, p.url, p.category, p.access,\n                coalesce((select array_agg(user_id order by user_id) from password_access_users\n                          where password_id = p.id), '{}'),\n                coalesce((select array_agg(group_id order by group_id) from password_access_groups\n                          where password_id = p.id), '{}'),\n                p.password_sealed, p.strength, p.otp_sealed, p.notes_sealed, p.password_changed_at\n         from passwords p where p.id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b58697d42278aaeb0ccc46507d9cc703b8f3d03bf370f8c37e25d2106e68e4e8"
+}

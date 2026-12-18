@@ -111,7 +111,7 @@ dev: db-up web-install
     mkdir -p .dev
     test -f .dev/master.key || (head -c 32 /dev/urandom | base64 > .dev/master.key && chmod 600 .dev/master.key)
     cargo run -q -p papyrus -- migrate
-    trap 'kill 0' EXIT INT TERM; PAPYRUS_MASTER_KEY_FILE=.dev/master.key cargo run -p papyrus -- serve & (cd src/web/app && bun run dev) & wait
+    trap 'kill 0' EXIT INT TERM; PAPYRUS_MASTER_KEY_FILE=.dev/master.key PAPYRUS_DATA_DIR=.dev cargo run -p papyrus -- serve & (cd src/web/app && bun run dev) & wait
 
 # Print the generated TypeScript API schema, with license header.
 _api-schema:

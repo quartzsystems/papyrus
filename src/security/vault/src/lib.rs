@@ -190,6 +190,44 @@ impl DataKey {
         let key: [u8; KEY_LEN] = bytes.as_slice().try_into().map_err(|_| Error::Open)?;
         Ok(DataKey(Zeroizing::new(key)))
     }
+
+    /// Seals chunk `index` of a stream that belongs to `owner` (such as a
+    /// file's id). The associated data binds the chunk to its owner, its
+    /// position and whether it is the last, so chunks cannot be reordered,
+    /// moved to another stream, or dropped from the end unnoticed. A stream
+    /// always ends with a chunk sealed `last`, empty if need be.
+    pub fn seal_chunk(
+        &self,
+        plaintext: &[u8],
+        owner: &[u8],
+        index: u64,
+        last: bool,
+    ) -> Result<Vec<u8>, Error> {
+        seal(&self.0, plaintext, &chunk_aad(owner, index, last))
+    }
+
+    /// Opens a chunk sealed by [`DataKey::seal_chunk`] with the same owner,
+    /// position and `last`.
+    pub fn open_chunk(
+        &self,
+        sealed: &[u8],
+        owner: &[u8],
+        index: u64,
+        last: bool,
+    ) -> Result<Zeroizing<Vec<u8>>, Error> {
+        open(&self.0, sealed, &chunk_aad(owner, index, last))
+    }
+}
+
+/// Bytes a sealed chunk adds to its plaintext.
+pub const CHUNK_OVERHEAD: usize = 1 + NONCE_LEN + TAG_LEN;
+
+fn chunk_aad(owner: &[u8], index: u64, last: bool) -> Vec<u8> {
+    let mut aad = b"papyrus:chunk:".to_vec();
+    aad.extend_from_slice(owner);
+    aad.extend_from_slice(&index.to_be_bytes());
+    aad.push(u8::from(last));
+    aad
 }
 
 #[cfg(test)]
@@ -220,6 +258,23 @@ mod tests {
                 .unwrap_key(&wrapped, b"org-1")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn chunks_open_only_in_place() {
+        let dk = DataKey::generate().unwrap();
+        let sealed = dk.seal_chunk(b"part", b"file-1", 3, false).unwrap();
+        assert_eq!(sealed.len(), 4 + CHUNK_OVERHEAD);
+        assert_eq!(
+            dk.open_chunk(&sealed, b"file-1", 3, false)
+                .unwrap()
+                .as_slice(),
+            b"part"
+        );
+        assert!(dk.open_chunk(&sealed, b"file-1", 2, false).is_err());
+        assert!(dk.open_chunk(&sealed, b"file-1", 3, true).is_err());
+        assert!(dk.open_chunk(&sealed, b"file-2", 3, false).is_err());
+        assert!(dk.open(&sealed, b"file-1").is_err());
     }
 
     #[test]

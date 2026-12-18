@@ -9,6 +9,7 @@
 //! (`&mut PgConnection`) so callers can group a change and its audit row in one
 //! transaction.
 
+pub mod attachments;
 pub mod audit;
 pub mod avatars;
 mod error;
@@ -19,7 +20,9 @@ pub mod mfa;
 pub mod migrate;
 pub mod organizations;
 pub mod password_categories;
+pub mod password_revisions;
 pub mod passwords;
+pub mod related_items;
 pub mod roles;
 pub mod rotation;
 pub mod sessions;

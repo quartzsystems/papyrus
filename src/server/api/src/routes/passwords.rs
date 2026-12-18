@@ -31,7 +31,7 @@ use authz::{Action, Resource};
 use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
-    extract::{Json, Path},
+    extract::{Json, Path, Query},
     routes::organizations::resolve as resolve_organization,
     session::{ClientIp, CurrentSession},
 };
@@ -309,7 +309,7 @@ pub struct OneTimeCode {
     pub period: u64,
 }
 
-fn audit<'a>(
+pub(crate) fn audit<'a>(
     current: &CurrentSession,
     ip: Option<std::net::IpAddr>,
     action: &'a str,
@@ -330,7 +330,7 @@ fn audit<'a>(
 }
 
 /// Reads a password id from the path: its id or its short id.
-async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Uuid> {
+pub(crate) async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Uuid> {
     if let Ok(uuid) = id.parse::<Uuid>() {
         return Ok(uuid);
     }
@@ -342,7 +342,7 @@ async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Uuid> {
         .map_err(|e| missing(e, "No such password."))
 }
 
-fn missing(e: db::Error, detail: &str) -> ApiError {
+pub(crate) fn missing(e: db::Error, detail: &str) -> ApiError {
     match e {
         db::Error::NotFound => ApiError::not_found(detail),
         other => other.into(),
@@ -351,7 +351,7 @@ fn missing(e: db::Error, detail: &str) -> ApiError {
 
 /// The password's organization, if the actor may read it; otherwise it does
 /// not exist for them.
-async fn readable(
+pub(crate) async fn readable(
     conn: &mut PgConnection,
     current: &CurrentSession,
     id: Uuid,
@@ -376,7 +376,7 @@ pub(crate) fn viewer(current: &CurrentSession) -> db::passwords::Viewer {
 }
 
 /// Passwords of archived organizations are read-only.
-async fn writable(conn: &mut PgConnection, org: OrganizationId) -> ApiResult<()> {
+pub(crate) async fn writable(conn: &mut PgConnection, org: OrganizationId) -> ApiResult<()> {
     if db::organizations::get(&mut *conn, org).await?.is_archived() {
         return Err(ApiError::conflict(
             "archived",
@@ -436,7 +436,7 @@ fn seal_notes(key: &vault::DataKey, id: Uuid, notes: &str) -> ApiResult<Option<V
 }
 
 /// The notes of password `id` of `org`, opened; empty if there are none.
-async fn open_notes(
+pub(crate) async fn open_notes(
     conn: &mut PgConnection,
     wrapping: &vault::DataKey,
     org: OrganizationId,
@@ -452,7 +452,7 @@ async fn open_notes(
     String::from_utf8(notes.to_vec()).map_err(ApiError::internal)
 }
 
-async fn detail(
+pub(crate) async fn detail(
     conn: &mut PgConnection,
     wrapping: &vault::DataKey,
     id: Uuid,
@@ -641,6 +641,7 @@ pub async fn create(
         ),
     )
     .await?;
+    db::password_revisions::record(&mut tx, id, current.user().id).await?;
     let view = detail(&mut tx, &state.organizations_key, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok((
@@ -861,6 +862,7 @@ pub async fn update(
             ),
         )
         .await?;
+        db::password_revisions::record(&mut tx, id, current.user().id).await?;
     }
     let view = detail(&mut tx, &state.organizations_key, id).await?;
     tx.commit().await.map_err(ApiError::internal)?;
@@ -1008,7 +1010,7 @@ async fn count_reveal(
     path = "/passwords/{id}/reveal",
     tag = "passwords",
     operation_id = "revealPassword",
-    params(("id" = Uuid, Path, description = "Password id")),
+    params(("id" = Uuid, Path, description = "Password id"), VersionQuery),
     security(("session" = [], "csrf" = [])),
     responses(
         (status = OK, description = "The value", body = RevealedPassword),
@@ -1023,14 +1025,17 @@ pub async fn reveal(
     ClientIp(ip): ClientIp,
     current: CurrentSession,
     Path(id): Path<Uuid>,
+    Query(version): Query<VersionQuery>,
 ) -> ApiResult<axum::response::Response> {
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = readable(&mut tx, &current, id).await?;
     current.authorize(Action::PasswordReveal, Resource::Organization(org))?;
     let mut tx = count_reveal(&state, tx, &current, ip, org, id).await?;
-    let sealed = db::passwords::sealed_password(&mut *tx, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("The password has no value stored."))?;
+    let sealed = match version.version_id {
+        None => db::passwords::sealed_password(&mut *tx, id).await?,
+        Some(v) => revision(&mut tx, id, v).await?.password_sealed,
+    }
+    .ok_or_else(|| ApiError::not_found("The password has no value stored."))?;
     let key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
     let value = key
         .open(&sealed, &db::passwords::password_aad(id))
@@ -1045,7 +1050,7 @@ pub async fn reveal(
             org,
             "password",
             id,
-            serde_json::json!({}),
+            version.detail(),
         ),
     )
     .await?;
@@ -1062,7 +1067,7 @@ pub async fn reveal(
     path = "/passwords/{id}/otp",
     tag = "passwords",
     operation_id = "passwordOneTimeCode",
-    params(("id" = Uuid, Path, description = "Password id")),
+    params(("id" = Uuid, Path, description = "Password id"), VersionQuery),
     security(("session" = [], "csrf" = [])),
     responses(
         (status = OK, description = "The current code", body = OneTimeCode),
@@ -1077,14 +1082,17 @@ pub async fn one_time_code(
     ClientIp(ip): ClientIp,
     current: CurrentSession,
     Path(id): Path<Uuid>,
+    Query(version): Query<VersionQuery>,
 ) -> ApiResult<axum::response::Response> {
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = readable(&mut tx, &current, id).await?;
     current.authorize(Action::PasswordReveal, Resource::Organization(org))?;
     let mut tx = count_reveal(&state, tx, &current, ip, org, id).await?;
-    let sealed = db::passwords::sealed_otp(&mut *tx, id)
-        .await?
-        .ok_or_else(|| ApiError::not_found("The password has no one-time password."))?;
+    let sealed = match version.version_id {
+        None => db::passwords::sealed_otp(&mut *tx, id).await?,
+        Some(v) => revision(&mut tx, id, v).await?.otp_sealed,
+    }
+    .ok_or_else(|| ApiError::not_found("The password has no one-time password."))?;
     let key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
     let secret = authn::totp::Secret::from_bytes(
         &key.open(&sealed, &db::passwords::otp_aad(id))
@@ -1101,7 +1109,7 @@ pub async fn one_time_code(
             org,
             "password",
             id,
-            serde_json::json!({}),
+            version.detail(),
         ),
     )
     .await?;
@@ -1111,6 +1119,35 @@ pub async fn one_time_code(
         seconds_remaining: authn::totp::seconds_remaining(now),
         period: authn::totp::PERIOD,
     })))
+}
+
+/// Which saved version of a password to read; absent for the live one.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct VersionQuery {
+    /// A revision's nine-digit id, from the password's revisions.
+    pub version_id: Option<i64>,
+}
+
+impl VersionQuery {
+    /// What an audit row of a read says about the version read.
+    fn detail(&self) -> serde_json::Value {
+        match self.version_id {
+            Some(v) => serde_json::json!({ "version_id": v }),
+            None => serde_json::json!({}),
+        }
+    }
+}
+
+/// Revision `version` of password `id`.
+pub(crate) async fn revision(
+    conn: &mut PgConnection,
+    id: Uuid,
+    version: i64,
+) -> ApiResult<db::password_revisions::Revision> {
+    db::password_revisions::get(&mut *conn, id, version)
+        .await
+        .map_err(|e| missing(e, "No such version of this password."))
 }
 
 /// Secrets are never cached.

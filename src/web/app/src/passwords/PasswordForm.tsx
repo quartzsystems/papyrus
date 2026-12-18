@@ -58,7 +58,7 @@ export function generatePassword(length = GENERATED_LENGTH): string {
 interface Props {
   /** The organization's short id. */
   organization: string;
-  /** The organization's name, for the Security choices. */
+  /** The organization's name, for the Security choices of a new password. */
   organizationName: string;
   /** The password to edit, or `null` for a new one. */
   password: PasswordDetail | null;
@@ -85,7 +85,7 @@ export function PasswordForm({
 }: Props) {
   const isNew = password === null;
   const me = useCurrentUser();
-  const options = useQuery(accessOptionsQueryOptions(organization));
+  const options = useQuery({ ...accessOptionsQueryOptions(organization), enabled: isNew });
   const mine = isNew || password.created_by === me.id;
   const create = useCreatePassword(organization);
   const update = useUpdatePassword();
@@ -132,14 +132,14 @@ export function PasswordForm({
       username: values.username,
       url: values.url.trim(),
       notes: values.notes,
-      access: values.access,
-      access_user_ids: values.access === "specific" ? values.access_user_ids : [],
-      access_group_ids: values.access === "specific" ? values.access_group_ids : [],
     };
     if (isNew) {
       create.mutate(
         {
           ...fields,
+          access: values.access,
+          access_user_ids: values.access === "specific" ? values.access_user_ids : [],
+          access_group_ids: values.access === "specific" ? values.access_group_ids : [],
           password: values.password === "" ? null : values.password,
           otp_secret: values.otp_secret.trim() === "" ? null : values.otp_secret.trim(),
         },
@@ -147,6 +147,7 @@ export function PasswordForm({
       );
       return;
     }
+    // Access is changed in the sidebar's Security, not here.
     const body: Parameters<typeof update.mutate>[0]["body"] = { ...fields };
     if (values.remove_password) body.password = "";
     else if (values.password !== "") body.password = values.password;
@@ -289,6 +290,7 @@ export function PasswordForm({
           </Group>
         </Stack>
 
+        {isNew && (
         <Paper withBorder p="md" style={{ flex: "0 1 24rem" }} miw="18rem" component="aside" aria-label="Security">
           <Stack gap="md">
             <Group gap="xs">
@@ -372,6 +374,7 @@ export function PasswordForm({
             )}
           </Stack>
         </Paper>
+        )}
       </Group>
     </form>
   );

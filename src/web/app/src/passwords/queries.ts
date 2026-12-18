@@ -14,6 +14,10 @@ export type Folder = Schemas["FolderView"];
 export type CreatePassword = Schemas["CreatePassword"];
 export type UpdatePassword = Schemas["UpdatePassword"];
 export type OneTimeCode = Schemas["OneTimeCode"];
+export type Revision = Schemas["RevisionView"];
+export type PasswordRevision = Schemas["PasswordRevision"];
+export type Attachment = Schemas["AttachmentView"];
+export type RelatedItem = Schemas["RelatedItemView"];
 
 /** Every password and folder of the organization with this short id. */
 export const passwordListQueryOptions = (organization: string) =>
@@ -119,19 +123,25 @@ export function useSaveFolder(organization: string) {
   });
 }
 
-/** A password's value. Each call is audited; nothing is cached. */
-export async function revealPassword(id: string): Promise<string> {
+/**
+ * A password's value, or with `version` the one a saved version kept. Each
+ * call is audited; nothing is cached.
+ */
+export async function revealPassword(id: string, version?: number): Promise<string> {
   const { data, error, response } = await api.POST("/api/v1/passwords/{id}/reveal", {
-    params: { path: { id } },
+    params: { path: { id }, query: version === undefined ? {} : { version_id: version } },
   });
   if (data === undefined) throw new ApiProblem(response.status, error);
   return data.password;
 }
 
-/** A password's current one-time code. Each call is audited; nothing is cached. */
-export async function oneTimeCode(id: string): Promise<OneTimeCode> {
+/**
+ * A password's current one-time code, or with `version` the code of the secret
+ * a saved version kept. Each call is audited; nothing is cached.
+ */
+export async function oneTimeCode(id: string, version?: number): Promise<OneTimeCode> {
   const { data, error, response } = await api.POST("/api/v1/passwords/{id}/otp", {
-    params: { path: { id } },
+    params: { path: { id }, query: version === undefined ? {} : { version_id: version } },
   });
   if (data === undefined) throw new ApiProblem(response.status, error);
   return data;
@@ -190,5 +200,141 @@ export function useDeleteFolders() {
       }
     },
     onSettled: refresh,
+  });
+}
+
+/** A password's saved versions, newest (the live one) first. */
+export const revisionsQueryOptions = (password: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.passwordRevisions, password],
+    queryFn: async (): Promise<Revision[]> => {
+      const { data, error, response } = await api.GET("/api/v1/passwords/{id}/revisions", {
+        params: { path: { id: password } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** A password as one saved version, by its nine-digit id, saved it. */
+export const revisionQueryOptions = (password: string, version: number) =>
+  queryOptions({
+    queryKey: [...queryKeys.passwordRevision, password, version],
+    queryFn: async (): Promise<PasswordRevision> => {
+      const { data, error, response } = await api.GET(
+        "/api/v1/passwords/{id}/revisions/{version_id}",
+        { params: { path: { id: password, version_id: version } } },
+      );
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Makes a saved version the live one again. */
+export function useRestoreRevision() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ id, version }: { id: string; version: number }): Promise<PasswordDetail> => {
+      const { data, error, response } = await api.POST(
+        "/api/v1/passwords/{id}/revisions/{version_id}/restore",
+        { params: { path: { id, version_id: version } } },
+      );
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: refresh,
+  });
+}
+
+/** The largest attachment, as the server takes it: 512 MiB. */
+export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
+
+/** A password's attachments, oldest first. */
+export const attachmentsQueryOptions = (password: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.passwordAttachments, password],
+    queryFn: async (): Promise<Attachment[]> => {
+      const { data, error, response } = await api.GET("/api/v1/passwords/{id}/attachments", {
+        params: { path: { id: password } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Attaches files to a password, one after another. */
+export function useUploadAttachments(password: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (files: readonly File[]) => {
+      for (const file of files) {
+        const { error, response } = await api.POST("/api/v1/passwords/{id}/attachments", {
+          params: { path: { id: password }, query: { name: file.name } },
+          // The file goes as it is, not as JSON.
+          body: file as unknown as number[],
+          bodySerializer: (body: unknown) => body as Blob,
+          headers: { "Content-Type": file.type === "" ? "application/octet-stream" : file.type },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.passwordAttachments, password] }),
+  });
+}
+
+export function useDeleteAttachment(password: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error, response } = await api.DELETE("/api/v1/attachments/{id}", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ApiProblem(response.status, error);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.passwordAttachments, password] }),
+  });
+}
+
+/** A password's related items, oldest link first. */
+export const relatedQueryOptions = (password: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.passwordRelated, password],
+    queryFn: async (): Promise<RelatedItem[]> => {
+      const { data, error, response } = await api.GET("/api/v1/passwords/{id}/related-items", {
+        params: { path: { id: password } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Relates another password to this one; the link shows on both. */
+export function useAddRelated(password: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (other: string) => {
+      const { data, error, response } = await api.POST("/api/v1/passwords/{id}/related-items", {
+        params: { path: { id: password } },
+        body: { item_type: "password", item_id: other },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.passwordRelated }),
+  });
+}
+
+export function useRemoveRelated() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (link: string) => {
+      const { error, response } = await api.DELETE("/api/v1/related-items/{id}", {
+        params: { path: { id: link } },
+      });
+      if (!response.ok) throw new ApiProblem(response.status, error);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.passwordRelated }),
   });
 }

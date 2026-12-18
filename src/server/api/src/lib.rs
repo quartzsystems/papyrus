@@ -9,6 +9,7 @@
 //! (health, readiness, login and its second step) or protected; every protected route sits behind
 //! [`session::require_session`].
 
+pub mod attachment_store;
 pub mod client_ip;
 pub mod error;
 mod extract;
@@ -45,6 +46,8 @@ pub struct AppState {
     /// The `organizations` instance key: wraps each organization's data key,
     /// which seals its stored passwords.
     pub organizations_key: Arc<vault::DataKey>,
+    /// Where attachments' contents are kept.
+    pub attachments: Arc<attachment_store::AttachmentStore>,
 }
 
 impl AppState {
@@ -61,7 +64,19 @@ impl AppState {
             trusted_proxies: Arc::new(client_ip::TrustedProxies::default()),
             auth_key: Arc::new(auth_key),
             organizations_key: Arc::new(organizations_key),
+            // A directory of its own until `with_attachments_dir` names one,
+            // so tests never share files.
+            attachments: Arc::new(attachment_store::AttachmentStore::new(
+                std::env::temp_dir().join(format!("papyrus-attachments-{}", uuid::Uuid::now_v7())),
+            )),
         }
+    }
+
+    /// Keeps attachments' contents in `dir`.
+    #[must_use]
+    pub fn with_attachments_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.attachments = Arc::new(attachment_store::AttachmentStore::new(dir));
+        self
     }
 
     /// Believes `X-Forwarded-For` from these proxies (the default: loopback).
@@ -90,6 +105,7 @@ impl AppState {
         (name = "groups", description = "Groups of users and their organizations"),
         (name = "organizations", description = "Client organizations"),
         (name = "passwords", description = "Passwords stored for organizations"),
+        (name = "items", description = "Attachments and related items of documented items"),
         (name = "admin", description = "Instance administration"),
     )
 )]
@@ -201,6 +217,20 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::passwords::delete_folder
         ))
         .routes(routes!(routes::passwords::access_options))
+        .routes(routes!(routes::password_revisions::list))
+        .routes(routes!(routes::password_revisions::get))
+        .routes(routes!(routes::password_revisions::restore))
+        .routes(routes!(
+            routes::items::list_password_attachments,
+            routes::items::attach_to_password
+        ))
+        .routes(routes!(routes::items::download))
+        .routes(routes!(routes::items::delete_attachment))
+        .routes(routes!(
+            routes::items::list_password_related,
+            routes::items::add_password_related
+        ))
+        .routes(routes!(routes::items::remove_related))
         .routes(routes!(
             routes::password_categories::list,
             routes::password_categories::create

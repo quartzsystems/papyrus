@@ -23,6 +23,11 @@ export const queryKeys = {
   passwords: ["passwords"],
   passwordLists: ["passwords", "list"],
   passwordDetails: ["passwords", "detail"],
+  /** A password's saved versions, one version, its attachments and its related items. */
+  passwordRevisions: ["passwords", "revisions"],
+  passwordRevision: ["passwords", "revision"],
+  passwordAttachments: ["passwords", "attachments"],
+  passwordRelated: ["passwords", "related"],
   /** The Admin list of password categories, with counts. */
   passwordCategories: ["password-categories"],
 } as const;

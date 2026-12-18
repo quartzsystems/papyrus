@@ -4,7 +4,6 @@
 
 import {
   ActionIcon,
-  Alert,
   Anchor,
   Badge,
   Button,
@@ -16,18 +15,9 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import {
-  IconAlertCircle,
-  IconArchive,
-  IconArchiveOff,
-  IconExternalLink,
-  IconEye,
-  IconEyeOff,
-  IconPencil,
-} from "@tabler/icons-react";
+import { IconExternalLink, IconEye, IconEyeOff } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useCan } from "../auth/guards";
 import { CopyButton } from "./CopyButton";
 import { useAutoHide } from "./reveal";
 import type { StrengthScore } from "./passwordStrength";
@@ -35,7 +25,6 @@ import {
   oneTimeCode,
   openableUrl,
   revealPassword,
-  useSetArchived,
   type OneTimeCode,
   type PasswordDetail,
 } from "./queries";
@@ -85,84 +74,39 @@ function None() {
 interface Props {
   /** The organization's short id. */
   organization: string;
-  /** The organization's name, for who can access it. */
-  organizationName: string;
   password: PasswordDetail;
-  onArchived: () => void;
+  /**
+   * The saved version `password` is, if not the live one: showing and copying
+   * its value and code read that version's.
+   */
+  version?: number;
 }
 
-/** A stored password: its fields, its value and one-time code on request, and its notes. */
-export function PasswordPage({ organization, organizationName, password: p, onArchived }: Props) {
-  const canEdit = useCan("documentation.edit");
-  const canArchive = useCan("documentation.delete");
-  const archive = useSetArchived();
+/**
+ * A stored password: its fields, its value and one-time code on request, and
+ * its notes. Editing, archiving and access are in the sidebar beside it.
+ */
+export function PasswordPage({ organization, password: p, version }: Props) {
   const archived = p.archived_at !== null;
   const url = openableUrl(p.url);
 
   return (
     <Stack gap="lg">
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Group gap="sm" wrap="nowrap" miw={0} align="baseline">
-          <Title order={1} style={{ overflowWrap: "anywhere" }}>
-            {p.name}
-            {p.category !== "" && (
-              <Text span inherit c="dimmed" fw={300} ml="sm">
-                {p.category}
-              </Text>
-            )}
-          </Title>
-          {archived && (
-            <Badge color="gray" variant="light">
-              Archived
-            </Badge>
+      <Group gap="sm" wrap="nowrap" miw={0} align="baseline">
+        <Title order={1} style={{ overflowWrap: "anywhere" }}>
+          {p.name}
+          {p.category !== "" && (
+            <Text span inherit c="dimmed" fw={300} ml="sm">
+              {p.category}
+            </Text>
           )}
-        </Group>
-        <Group gap="xs" wrap="nowrap">
-          {canEdit && !archived && (
-            <Button
-              variant="default"
-              leftSection={<IconPencil aria-hidden size="1rem" />}
-              renderRoot={(props) => (
-                <Link
-                  to="/organizations/$shortId/passwords/$passwordId/edit"
-                  params={{ shortId: organization, passwordId: String(p.short_id) }}
-                  {...props}
-                />
-              )}
-            >
-              Edit
-            </Button>
-          )}
-          {canArchive && (
-            <Button
-              variant={archived ? "default" : "outline"}
-              color={archived ? undefined : "red.8"}
-              loading={archive.isPending}
-              leftSection={
-                archived ? (
-                  <IconArchiveOff aria-hidden size="1rem" />
-                ) : (
-                  <IconArchive aria-hidden size="1rem" />
-                )
-              }
-              onClick={() => {
-                archive.mutate(
-                  { ids: [p.id], restore: archived },
-                  { onSuccess: archived ? undefined : onArchived },
-                );
-              }}
-            >
-              {archived ? "Restore" : "Archive"}
-            </Button>
-          )}
-        </Group>
+        </Title>
+        {archived && (
+          <Badge color="gray" variant="light">
+            Archived
+          </Badge>
+        )}
       </Group>
-
-      {archive.isError && (
-        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="56rem">
-          {archive.error.message}
-        </Alert>
-      )}
 
       <Box maw="56rem">
         <Field label="Password Strength">
@@ -181,11 +125,13 @@ export function PasswordPage({ organization, organizationName, password: p, onAr
           )}
         </Field>
         <Field label="Password">
-          {p.has_password ? <PasswordValue id={p.id} /> : <None />}
+          {p.has_password ? <PasswordValue id={p.id} version={version} /> : <None />}
         </Field>
-        <Field label="One-Time Password">
-          {p.has_otp ? <OneTimeValue id={p.id} /> : <None />}
-        </Field>
+        {p.has_otp && (
+          <Field label="One-Time Password">
+            <OneTimeValue id={p.id} version={version} />
+          </Field>
+        )}
         <Field label="URL">
           {url === null ? (
             <None />
@@ -227,15 +173,6 @@ export function PasswordPage({ organization, organizationName, password: p, onAr
             </Anchor>
           </Field>
         )}
-        <Field label="Access">
-          <Text size="sm">
-            {p.access === "organization"
-              ? `Everyone with access to ${organizationName}`
-              : p.access === "specific"
-                ? "Specific groups and users"
-                : "Only the user who created it"}
-          </Text>
-        </Field>
       </Box>
 
       {p.notes.trim() !== "" && (
@@ -270,14 +207,14 @@ export function PasswordPage({ organization, organizationName, password: p, onAr
  * The value, masked until shown. Showing and copying each fetch it, and are
  * audited. Shown, it hides again after 30 seconds or when the tab is hidden.
  */
-function PasswordValue({ id }: { id: string }) {
+function PasswordValue({ id, version }: { id: string; version?: number }) {
   const [shown, setShown] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useAutoHide(shown !== null, () => {
     setShown(null);
   });
   const show = () => {
-    revealPassword(id).then(
+    revealPassword(id, version).then(
       (v) => {
         setFailed(null);
         setShown(v);
@@ -317,7 +254,7 @@ function PasswordValue({ id }: { id: string }) {
           </Tooltip>
         </>
       )}
-      <CopyButton label="Copy Password" value={() => shown ?? revealPassword(id)} secret />
+      <CopyButton label="Copy Password" value={() => shown ?? revealPassword(id, version)} secret />
       {failed !== null && (
         <Text size="xs" c="red">
           {failed}
@@ -331,7 +268,7 @@ function PasswordValue({ id }: { id: string }) {
  * The current code, masked until shown; while shown it follows the clock, and
  * hides again after 30 seconds or when the tab is hidden.
  */
-function OneTimeValue({ id }: { id: string }) {
+function OneTimeValue({ id, version }: { id: string; version?: number }) {
   const [code, setCode] = useState<OneTimeCode | null>(null);
   const [shown, setShown] = useState(false);
   const [left, setLeft] = useState(0);
@@ -343,7 +280,7 @@ function OneTimeValue({ id }: { id: string }) {
 
   const load = useCallback(
     () =>
-      oneTimeCode(id).then(
+      oneTimeCode(id, version).then(
       (c) => {
         setFailed(null);
         setCode(c);
@@ -355,7 +292,7 @@ function OneTimeValue({ id }: { id: string }) {
         throw e;
       },
     ),
-    [id],
+    [id, version],
   );
 
   // While shown: count down, and fetch the next code when this one runs out.

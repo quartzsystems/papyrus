@@ -765,6 +765,36 @@ pub async fn convert_sealing(
             .execute(&mut *tx)
             .await?;
         }
+        // Revisions keep copies of the same values (migration 0024 copied
+        // them as they were), sealed for the password's id.
+        let revisions = sqlx::query!(
+            "select r.id, r.password_id, r.password_sealed, r.otp_sealed
+             from password_revisions r join passwords p on p.id = r.password_id
+             where p.organization_id = $1 order by r.id for update of r",
+            organization.as_uuid()
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for r in revisions {
+            let id = r.password_id;
+            let password = reseal(&key, r.password_sealed, &password_aad(id), id, "value")?;
+            let otp = reseal(&key, r.otp_sealed, &otp_aad(id), id, "TOTP secret")?;
+            if password.is_none() && otp.is_none() {
+                continue;
+            }
+            done.resealed += u64::from(password.is_some()) + u64::from(otp.is_some());
+            sqlx::query!(
+                "update password_revisions
+                 set password_sealed = coalesce($2, password_sealed),
+                     otp_sealed = coalesce($3, otp_sealed)
+                 where id = $1",
+                r.id,
+                password,
+                otp,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
     }
     Ok(done)

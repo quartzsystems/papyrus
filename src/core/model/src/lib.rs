@@ -8,6 +8,7 @@ mod access;
 mod avatar;
 mod error;
 mod id;
+mod item;
 mod organization;
 mod password;
 mod settings;
@@ -23,6 +24,7 @@ pub use id::{
     AuditId, GroupId, LocationId, OrganizationId, OrganizationStatusId, OrganizationTypeId, RoleId,
     SessionId, UserId,
 };
+pub use item::{ItemType, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_NAME_CHARS, attachment_name};
 pub use organization::{
     Address, AddressInput, Location, MAX_ORGANIZATION_DESCRIPTION_CHARS,
     MAX_ORGANIZATION_LABEL_CHARS, NewOrganization, Organization, OrganizationLabel,

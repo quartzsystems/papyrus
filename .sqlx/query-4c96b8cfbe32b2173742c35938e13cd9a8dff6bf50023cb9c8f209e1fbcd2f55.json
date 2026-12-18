@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update attachments set wrapped_key = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c96b8cfbe32b2173742c35938e13cd9a8dff6bf50023cb9c8f209e1fbcd2f55"
+}
