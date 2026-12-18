@@ -5,12 +5,13 @@
 import { Link } from "@tanstack/react-router";
 import { HOME_PATH } from "../auth/redirect";
 import { Logo } from "../components/Logo";
+import { PRODUCT_NAME } from "../components/usePageTitle";
 import classes from "./Header.module.css";
 
 /** The logo at the left of the header; the mark alone on narrow screens. */
 export function Brand() {
   return (
-    <Link to={HOME_PATH} className={classes.brand}>
+    <Link to={HOME_PATH} className={classes.brand} aria-label={`${PRODUCT_NAME} dashboard`}>
       <Logo h="1.75rem" visibleFrom="sm" />
       <Logo variant="mark" h="1.75rem" hiddenFrom="sm" />
     </Link>
