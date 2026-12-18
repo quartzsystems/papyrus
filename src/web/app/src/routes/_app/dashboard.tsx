@@ -2,13 +2,9 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Title } from "@mantine/core";
 import { createFileRoute } from "@tanstack/react-router";
+import { PagePlaceholder } from "../../components/PagePlaceholder";
 
 export const Route = createFileRoute("/_app/dashboard")({
-  component: Page,
+  component: () => <PagePlaceholder title="Dashboard" />,
 });
-
-function Page() {
-  return <Title order={1}>Dashboard</Title>;
-}
