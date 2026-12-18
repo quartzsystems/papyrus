@@ -268,6 +268,13 @@ describe("Admin / Users", () => {
       sent = { id: request.params?.path?.id, body };
       return result(204);
     });
+    // The modal's form sits inside the user form in React's tree: submitting
+    // it must not also save, or leave, the user form.
+    let saved = false;
+    respondWith("PATCH", "/api/v1/users/{id}", () => {
+      saved = true;
+      return result(200, GRACE_SEEN);
+    });
     await user.click(
       row(await screen.findByRole("table", { name: "Users" }), "Grace Hopper").getByRole("link", {
         name: "Edit Grace Hopper",
@@ -291,6 +298,8 @@ describe("Admin / Users", () => {
     });
     expect(sent).toEqual({ id: GRACE.id, body: { password: "a temporary password 7" } });
     expect(screen.getByText(/A temporary password is set/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Edit User" })).toBeTruthy();
+    expect(saved).toBe(false);
   });
 
   it("says a new user's password is temporary", async () => {

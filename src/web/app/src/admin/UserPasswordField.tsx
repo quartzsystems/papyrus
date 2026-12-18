@@ -84,6 +84,9 @@ function ResetPasswordModal({
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            // The modal is portalled out of the user form in the DOM but not in
+            // React's tree: without this, the submit also saves that form.
+            e.stopPropagation();
             const problem =
               password === ""
                 ? "Enter a password."
