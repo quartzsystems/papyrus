@@ -196,7 +196,14 @@ async fn non_json_login_is_problem_json(pool: PgPool) {
 async fn every_protected_route_requires_a_session(pool: PgPool) {
     let app = TestApp::new(pool);
     let doc = serde_json::to_value(api::openapi()).unwrap();
-    let public = ["/api/v1/health", "/api/v1/ready", "/api/v1/auth/login"];
+    // The second sign-in step is public too: it needs the papyrus_mfa cookie,
+    // which the tests in mfa.rs cover.
+    let public = [
+        "/api/v1/health",
+        "/api/v1/ready",
+        "/api/v1/auth/login",
+        "/api/v1/auth/mfa/verify",
+    ];
     let mut checked = 0;
     for (path, item) in doc["paths"].as_object().unwrap() {
         if public.contains(&path.as_str()) {

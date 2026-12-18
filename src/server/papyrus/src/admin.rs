@@ -28,6 +28,16 @@ pub enum AdminCommand {
         #[arg(long)]
         last_name: String,
     },
+    /// Turn off a user's two-factor authentication and sign them out
+    ///
+    /// For someone locked out after losing their authenticator and recovery
+    /// codes. They can sign in with their password alone afterwards, and set
+    /// up a new authenticator (at once, if the instance requires it).
+    ResetMfa {
+        /// E-mail address of the user
+        #[arg(long)]
+        email: String,
+    },
 }
 
 pub async fn run(config: &Config, command: AdminCommand) -> Result<()> {
@@ -37,16 +47,12 @@ pub async fn run(config: &Config, command: AdminCommand) -> Result<()> {
             first_name,
             last_name,
         } => create(config, &email, &first_name, &last_name).await,
+        AdminCommand::ResetMfa { email } => reset_mfa(config, &email).await,
     }
 }
 
-async fn create(config: &Config, email: &str, first_name: &str, last_name: &str) -> Result<()> {
-    let new = model::NewUser::new(email, first_name, last_name, model::Role::Admin)?;
-
-    let password = read_password()?;
-    authn::check_password_policy(&password)?;
-    let hash = tokio::task::spawn_blocking(move || authn::hash_password(&password)).await??;
-
+/// Connects and refuses to work on a schema that is not current.
+async fn connect(config: &Config) -> Result<db::PgPool> {
     let pool = db::connect(config.database_url()?)
         .await
         .context("connecting to the database")?;
@@ -54,6 +60,19 @@ async fn create(config: &Config, email: &str, first_name: &str, last_name: &str)
     if !schema.is_up_to_date() {
         bail!("{schema}");
     }
+    Ok(pool)
+}
+
+async fn create(config: &Config, email: &str, first_name: &str, last_name: &str) -> Result<()> {
+    let new = model::NewUser::new(email, first_name, last_name, model::Role::Admin)?;
+
+    let pool = connect(config).await?;
+    let policy = db::settings::security(&pool).await?.password_policy;
+
+    let password = read_password()?;
+    authn::check_password_policy(&password)?;
+    policy.check(&password)?;
+    let hash = tokio::task::spawn_blocking(move || authn::hash_password(&password)).await??;
 
     let mut tx = pool.begin().await?;
     let user = match db::users::create(&mut tx, &new, &hash).await {
@@ -86,6 +105,50 @@ async fn create(config: &Config, email: &str, first_name: &str, last_name: &str)
     Ok(())
 }
 
+pub async fn reset_mfa(config: &Config, email: &str) -> Result<()> {
+    let pool = connect(config).await?;
+    reset_mfa_in(&pool, email).await
+}
+
+/// `reset-mfa` against an open pool.
+pub async fn reset_mfa_in(pool: &db::PgPool, email: &str) -> Result<()> {
+    let email = model::Email::parse(email)?;
+    let mut tx = pool.begin().await?;
+    let Some(creds) = db::users::find_credentials(&mut *tx, &email).await? else {
+        bail!("there is no active user with the e-mail address {email}");
+    };
+    let user = db::users::get_active_for_update(&mut *tx, creds.user.id).await?;
+    let removed = db::mfa::remove_all(&mut tx, user.id).await?;
+    let sessions = db::sessions::delete_for_user(&mut *tx, user.id).await?;
+    db::audit::record(
+        &mut *tx,
+        &db::audit::Entry {
+            actor_id: None,
+            organization_id: None,
+            action: "mfa.reset",
+            resource_type: "user",
+            resource_id: Some(user.id.as_uuid()),
+            ip: None,
+            detail: serde_json::json!({
+                "via": "cli",
+                "email": user.email.as_str(),
+                "had_mfa": removed.had_mfa,
+                "sessions_ended": sessions,
+            }),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    if removed.had_mfa {
+        println!(
+            "turned off two-factor authentication for {email}; signed out of {sessions} session(s)"
+        );
+    } else {
+        println!("{email} had no two-factor authentication; signed out of {sessions} session(s)");
+    }
+    Ok(())
+}
+
 fn read_password() -> Result<String> {
     if std::io::stdin().is_terminal() {
         let first = rpassword::prompt_password("Password: ")?;
@@ -102,5 +165,49 @@ fn read_password() -> Result<String> {
             bail!("no password on standard input");
         }
         Ok(password)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[sqlx::test(migrator = "db::MIGRATOR")]
+    async fn reset_mfa_clears_the_factor_and_is_audited(pool: db::PgPool) {
+        let new = model::NewUser::new("lost@example.com", "Lost", "", model::Role::Editor).unwrap();
+        let user = db::users::create(&mut pool.acquire().await.unwrap(), &new, "h")
+            .await
+            .unwrap();
+        db::mfa::start_enrollment(&pool, user.id, b"sealed")
+            .await
+            .unwrap();
+        db::mfa::confirm(&pool, user.id, 1).await.unwrap();
+        db::mfa::replace_recovery_codes(&mut pool.acquire().await.unwrap(), user.id, &[[1; 32]])
+            .await
+            .unwrap();
+        assert!(db::users::get(&pool, user.id).await.unwrap().mfa_enabled);
+
+        reset_mfa_in(&pool, "Lost@Example.com").await.unwrap();
+        assert!(!db::users::get(&pool, user.id).await.unwrap().mfa_enabled);
+        assert_eq!(
+            db::mfa::recovery_codes_remaining(&pool, user.id)
+                .await
+                .unwrap(),
+            0
+        );
+        let (action, actor, detail): (String, Option<uuid::Uuid>, serde_json::Value) =
+            sqlx::query_as("select action, actor_id, detail from audit_log where resource_id = $1")
+                .bind(user.id.as_uuid())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(action, "mfa.reset");
+        assert_eq!(actor, None);
+        assert_eq!(detail["via"], "cli");
+        assert_eq!(detail["had_mfa"], true);
+
+        assert!(reset_mfa_in(&pool, "nobody@example.com").await.is_err());
     }
 }

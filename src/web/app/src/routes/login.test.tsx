@@ -170,3 +170,155 @@ describe("login page", () => {
     expect(router.state.location.href).toBe(landing);
   });
 });
+
+const CHALLENGE = {
+  mfa_required: true,
+  methods: ["totp", "recovery_code"],
+  expires_at: "2099-01-01T00:00:00Z",
+};
+
+async function passwordThen(status: number, data: unknown) {
+  const opened = await openLogin();
+  respond("POST", "/api/v1/auth/login", status, data);
+  await opened.user.type(opened.email, "ada@example.com");
+  await opened.user.type(opened.password, "right password");
+  await opened.user.keyboard("{Enter}");
+  return opened;
+}
+
+describe("two-factor sign-in", () => {
+  it("asks for the code after the password, then signs in", async () => {
+    let sent: unknown;
+    respondWith("POST", "/api/v1/auth/mfa/verify", (body) => {
+      sent = body;
+      signIn(ADA);
+      return result(200, sessionFor(ADA));
+    });
+    const { user, router } = await passwordThen(202, CHALLENGE);
+    expect(await screen.findByRole("heading", { name: "Two-factor authentication" })).toBeTruthy();
+    expect(screen.getByText(/ada@example\.com/)).toBeTruthy();
+    const code = screen.getByLabelText("Authentication code");
+    expect(code.getAttribute("autocomplete")).toBe("one-time-code");
+    expect(document.activeElement).toBe(code);
+    // Six digits are sent without pressing the button.
+    await user.type(code, "123 456");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/dashboard");
+    });
+    expect(sent).toEqual({ code: "123 456" });
+  });
+
+  it("says when the code is wrong and lets the user try again", async () => {
+    respond("POST", "/api/v1/auth/mfa/verify", 401, { code: "mfa_invalid_code" });
+    const { user } = await passwordThen(202, CHALLENGE);
+    const code = await screen.findByLabelText<HTMLInputElement>("Authentication code");
+    await user.type(code, "000000");
+    expect(await screen.findByText("That code is not correct. Try again.")).toBeTruthy();
+    await waitFor(() => {
+      expect(code.value).toBe("");
+    });
+    expect(screen.getByRole("heading", { name: "Two-factor authentication" })).toBeTruthy();
+  });
+
+  it("takes a recovery code instead", async () => {
+    let sent: unknown;
+    respondWith("POST", "/api/v1/auth/mfa/verify", (body) => {
+      sent = body;
+      signIn(ADA);
+      return result(200, sessionFor(ADA));
+    });
+    const { user, router } = await passwordThen(202, CHALLENGE);
+    await user.click(await screen.findByRole("button", { name: "Use a recovery code" }));
+    const field = screen.getByLabelText("Recovery code");
+    await user.type(field, "abcd-efgh-jkmn-pqrs{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/dashboard");
+    });
+    expect(sent).toEqual({ recovery_code: "abcd-efgh-jkmn-pqrs" });
+  });
+
+  it("goes back to the password when the sign-in timed out", async () => {
+    respond("POST", "/api/v1/auth/mfa/verify", 401, { code: "mfa_challenge_expired" });
+    const { user } = await passwordThen(202, CHALLENGE);
+    await user.type(await screen.findByLabelText("Authentication code"), "123456");
+    expect(
+      await screen.findByText("The sign-in timed out. Enter your password again."),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Email")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+  });
+});
+
+describe("setting up two-factor authentication when the instance requires it", () => {
+  const ENROLLMENT = {
+    secret: "JBSWY3DPEHPK3PXP",
+    otpauth_uri:
+      "otpauth://totp/Papyrus:ada%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Papyrus&algorithm=SHA1&digits=6&period=30",
+    expires_at: "2099-01-01T00:00:00Z",
+  };
+  const CODES = Array.from({ length: 10 }, (_, i) => `AAAA-BBBB-CCCC-000${String(i)}`);
+
+  function requireEnrollment() {
+    respondWith("POST", "/api/v1/auth/login", () => {
+      const session = { ...sessionFor(ADA), mfa_enrollment_required: true };
+      respond("GET", "/api/v1/me", 200, session);
+      return result(200, session);
+    });
+  }
+
+  it("shows the QR code and key, confirms a code, then the recovery codes", async () => {
+    requireEnrollment();
+    let enrolledWith: unknown;
+    respondWith("POST", "/api/v1/me/mfa/totp/enroll", (body) => {
+      enrolledWith = body;
+      return result(200, ENROLLMENT);
+    });
+    respondWith("POST", "/api/v1/me/mfa/totp/confirm", () => {
+      signIn({ ...ADA, mfa_enabled: true });
+      return result(200, { recovery_codes: CODES });
+    });
+    const { user, email, password, router } = await openLogin("/login?redirect=%2Forganizations");
+    await user.type(email, "ada@example.com");
+    await user.type(password, "right password");
+    await user.keyboard("{Enter}");
+
+    expect(
+      await screen.findByRole("heading", { name: "Set up two-factor authentication" }),
+    ).toBeTruthy();
+    // The password from the sign-in starts the setup; it is not asked again.
+    expect(
+      await screen.findByRole("img", { name: "QR code to add Papyrus to your authenticator app" }),
+    ).toBeTruthy();
+    expect(enrolledWith).toEqual({ password: "right password" });
+    expect(screen.getByLabelText("Setup key").textContent).toBe("JBSW Y3DP EHPK 3PXP");
+
+    await user.type(screen.getByLabelText("2. Enter the 6-digit code the app shows"), "654321");
+    expect(await screen.findByRole("heading", { name: "Save your recovery codes" })).toBeTruthy();
+    for (const c of CODES) expect(screen.getByText(c)).toBeTruthy();
+    const proceed = screen.getByRole<HTMLButtonElement>("button", { name: "Continue" });
+    expect(proceed.disabled).toBe(true);
+    await user.click(screen.getByLabelText("I have saved my recovery codes"));
+    await user.click(proceed);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/organizations");
+    });
+  });
+
+  it("says when the confirming code is wrong", async () => {
+    requireEnrollment();
+    respond("POST", "/api/v1/me/mfa/totp/enroll", 200, ENROLLMENT);
+    respond("POST", "/api/v1/me/mfa/totp/confirm", 422, { code: "mfa_invalid_code" });
+    const { user, email, password } = await openLogin();
+    await user.type(email, "ada@example.com");
+    await user.type(password, "right password");
+    await user.keyboard("{Enter}");
+    await user.type(
+      await screen.findByLabelText("2. Enter the 6-digit code the app shows"),
+      "111111",
+    );
+    expect(
+      await screen.findByText("That code is not correct. Check the app and try again."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Save your recovery codes" })).toBeNull();
+  });
+});

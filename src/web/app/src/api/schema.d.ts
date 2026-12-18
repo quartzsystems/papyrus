@@ -37,7 +37,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in. Sets the session cookie. */
+        /**
+         * Sign in. Without a second factor this sets the session cookie. With one,
+         *     it answers 202 and sets the `papyrus_mfa` cookie instead: finish with
+         *     `POST /auth/mfa/verify`.
+         */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -56,6 +60,27 @@ export interface paths {
         put?: never;
         /** Sign out. Ends the session and clears the cookie. */
         post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/mfa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish signing in with the second factor, after `POST /auth/login`
+         *     answered 202. Needs the `papyrus_mfa` cookie that response set. Sets the
+         *     session cookie, like a sign-in without a second factor.
+         */
+        post: operations["verifyMfa"];
         delete?: never;
         options?: never;
         head?: never;
@@ -155,6 +180,105 @@ export interface paths {
          *     whether or not you had one.
          */
         delete: operations["removeMyAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your second factor. */
+        get: operations["getMyMfa"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace your recovery codes with ten new ones. Needs your password and a
+         *     code from the app or a recovery code.
+         */
+        post: operations["regenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish setting up the authenticator with a code from it. Turns two-factor
+         *     authentication on, signs you out everywhere else, and returns your
+         *     recovery codes: the only time they are shown.
+         */
+        post: operations["confirmTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn two-factor authentication off. Needs your password and a code from
+         *     the app or a recovery code. Refused while the instance requires it.
+         */
+        post: operations["disableTotp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/totp/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start setting up an authenticator app. Returns a new secret; it takes
+         *     effect once a code from the app confirms it (`POST /me/mfa/totp/confirm`).
+         *     Starting again replaces a secret that was not confirmed.
+         */
+        post: operations["enrollTotp"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -398,6 +522,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/password-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a new password must contain, for anyone signed in: forms check it
+         *     before sending a password.
+         */
+        get: operations["getPasswordPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ready": {
         parameters: {
             query?: never;
@@ -449,6 +593,28 @@ export interface paths {
         post?: never;
         /** Delete a custom role. Its users get the `replacement` role. */
         delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sign-in and password rules. */
+        get: operations["getSecuritySettings"];
+        /**
+         * Change the sign-in and password rules. Requiring MFA takes effect on every
+         *     user's next request; a new password policy applies to passwords set from
+         *     now on.
+         */
+        put: operations["updateSecuritySettings"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -514,6 +680,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/mfa/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn off a user's second factor, for someone who lost their authenticator
+         *     and recovery codes. Signs them out everywhere; they set it up again on
+         *     their next sign-in if the instance requires it. Not for your own: use
+         *     `POST /me/mfa/totp/disable`.
+         */
+        post: operations["resetUserMfa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -527,6 +715,11 @@ export interface components {
              * @description Active users with the role.
              */
             user_count: number;
+        };
+        /** @description A code from the authenticator app being set up. */
+        ConfirmRequest: {
+            /** @description Six digits; spaces are ignored. */
+            code: string;
         };
         CreateOrganization: {
             description?: string;
@@ -559,8 +752,8 @@ export interface components {
             /** @description Organizations given directly; only ones you can access yourself. */
             organization_ids?: string[];
             /**
-             * @description The first password, at least 12 characters. The user can sign in with
-             *     it right away.
+             * @description The first password, as the password policy (`GET /password-policy`)
+             *     requires. The user can sign in with it right away.
              */
             password: string;
             /** @description Only administrators can make administrators. */
@@ -588,6 +781,10 @@ export interface components {
              * @description Active users with the role.
              */
             user_count: number;
+        };
+        /** @description Your current password, to start setting up an authenticator. */
+        EnrollRequest: {
+            password: string;
         };
         /** @description A group's fields; members and organizations replace the old ones. */
         GroupBody: {
@@ -671,6 +868,42 @@ export interface components {
             email: string;
             password: string;
         };
+        /**
+         * @description The password was right; the second factor comes next, at
+         *     `POST /auth/mfa/verify` with the `papyrus_mfa` cookie this response set.
+         */
+        MfaChallenge: {
+            /**
+             * Format: date-time
+             * @description After this, sign in with the password again.
+             */
+            expires_at: string;
+            methods: components["schemas"]["MfaMethod"][];
+            /** @description Always true. */
+            mfa_required: boolean;
+        };
+        /**
+         * @description A second factor that finishes signing in.
+         * @enum {string}
+         */
+        MfaMethod: "totp" | "recovery_code";
+        /** @description Your second factor. */
+        MfaStatus: {
+            /**
+             * Format: date-time
+             * @description When you set it up; null when off.
+             */
+            enabled_at: string | null;
+            /**
+             * Format: int64
+             * @description Unused recovery codes; 0 when off.
+             */
+            recovery_codes_remaining: number;
+            /** @description The instance requires a second factor of everyone. */
+            required: boolean;
+            /** @description You sign in with an authenticator app. */
+            totp_enabled: boolean;
+        };
         /** @description An organization with its primary location. */
         OrganizationDetail: components["schemas"]["OrganizationView"] & {
             primary_location: components["schemas"]["LocationBody"] | null;
@@ -717,6 +950,22 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description What a new password must contain. */
+        PasswordPolicyView: {
+            /**
+             * Format: int32
+             * @description In characters, from 8 to 128.
+             */
+            min_length: number;
+            /** @description At least one digit. */
+            require_digit: boolean;
+            /** @description At least one letter from a to z. */
+            require_lowercase: boolean;
+            /** @description At least one character that is not a letter, digit or space. */
+            require_symbol: boolean;
+            /** @description At least one letter from A to Z. */
+            require_uppercase: boolean;
+        };
         /**
          * @description One permission a role may have.
          * @enum {string}
@@ -748,6 +997,19 @@ export interface components {
             /** @description Always `ready` on success. */
             status: string;
         };
+        /** @description Your current password and a code: from the app, or a recovery code. */
+        ReauthRequest: {
+            /** @description Six digits from the app, or a recovery code. */
+            code: string;
+            password: string;
+        };
+        /**
+         * @description Ten single-use codes, each good for one sign-in without the app. Shown
+         *     only now; store them somewhere safe.
+         */
+        RecoveryCodes: {
+            recovery_codes: string[];
+        };
         /** @description A custom role's fields. */
         RoleBody: {
             /** @description At most 500 characters. */
@@ -769,6 +1031,16 @@ export interface components {
             /** @description By name. */
             custom: components["schemas"]["CustomRoleView"][];
         };
+        /** @description Sign-in and password rules for every user of the instance. */
+        SecuritySettings: {
+            /** @description Applies to passwords set from now on. */
+            password_policy: components["schemas"]["PasswordPolicyView"];
+            /**
+             * @description Every user must sign in with a second factor. Users without one are
+             *     asked to set it up and can do nothing else until they have.
+             */
+            require_mfa: boolean;
+        };
         /**
          * @description The signed-in user and the CSRF token to send as `X-CSRF-Token` on every
          *     mutating request.
@@ -779,6 +1051,12 @@ export interface components {
             csrf_token: string;
             /** Format: date-time */
             expires_at: string;
+            /**
+             * @description The instance requires a second factor and this user has none yet. Until
+             *     they set one up, only `GET /me`, `GET /me/mfa`, the enrollment steps
+             *     and signing out work; everything else is `403 mfa_enrollment_required`.
+             */
+            mfa_enrollment_required: boolean;
             /** @description What the user may do: their role's permissions. */
             permissions: components["schemas"]["PermissionView"][];
             user: components["schemas"]["UserView"];
@@ -798,6 +1076,18 @@ export interface components {
             favorites: components["schemas"]["ShortcutView"][];
             /** @description Newest first. */
             recents: components["schemas"]["ShortcutView"][];
+        };
+        /**
+         * @description A secret to add to an authenticator app. Confirm it with a code before
+         *     `expires_at`, or start again.
+         */
+        TotpEnrollment: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description For a QR code the app can scan. */
+            otpauth_uri: string;
+            /** @description Base32, for typing into the app. */
+            secret: string;
         };
         /**
          * @description Partial update: omitted fields are unchanged; `null` clears an optional
@@ -863,6 +1153,8 @@ export interface components {
             last_login_at: string | null;
             /** @description May be empty. */
             last_name: string;
+            /** @description Signs in with a second factor (an authenticator app). */
+            mfa_enabled: boolean;
             /** @description Organizations given to the user directly; groups may give more. */
             organization_ids: string[];
             role: components["schemas"]["RoleView"];
@@ -872,6 +1164,13 @@ export interface components {
              *     in the web app; the API itself takes `id`.
              */
             short_id: number;
+        };
+        /** @description The second factor that finishes signing in: exactly one of the two. */
+        VerifyRequest: {
+            /** @description Six digits from the authenticator app. */
+            code?: string | null;
+            /** @description One of the recovery codes; it is used up. */
+            recovery_code?: string | null;
         };
     };
     responses: never;
@@ -942,6 +1241,17 @@ export interface operations {
                     "application/json": components["schemas"]["SessionInfo"];
                 };
             };
+            /** @description The password is right; a second factor is needed. No session yet */
+            202: {
+                headers: {
+                    /** @description papyrus_mfa cookie */
+                    "set-cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaChallenge"];
+                };
+            };
             /** @description Wrong e-mail address or password */
             401: {
                 headers: {
@@ -980,6 +1290,59 @@ export interface operations {
             };
             /** @description No valid session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verifyMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in; the session cookie is set */
+            200: {
+                headers: {
+                    /** @description papyrus_session cookie; papyrus_mfa is cleared */
+                    "set-cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Not exactly one of code and recovery_code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wrong code (mfa_invalid_code), or the sign-in is missing or expired (mfa_challenge_expired) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong codes; code entry is locked for a while */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1294,6 +1657,255 @@ export interface operations {
             };
             /** @description No valid session */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMyMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your second factor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MfaStatus"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    regenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReauthRequest"];
+            };
+        };
+        responses: {
+            /** @description The new codes; the old ones no longer work */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description Wrong password, or no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Two-factor authentication is not on (mfa_not_enabled) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The code is not correct (mfa_invalid_code) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong passwords or codes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description On; your recovery codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nothing to confirm, or it took too long (mfa_no_pending_enrollment) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The code is not correct (mfa_invalid_code) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disableTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReauthRequest"];
+            };
+        };
+        responses: {
+            /** @description Off; the recovery codes are gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password, or no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It is not on (mfa_not_enabled), or the instance requires it (mfa_required_by_policy) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The code is not correct (mfa_invalid_code) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong passwords or codes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    enrollTotp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollRequest"];
+            };
+        };
+        responses: {
+            /** @description The secret to add to the app */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpEnrollment"];
+                };
+            };
+            /** @description Wrong password, or no valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Two-factor authentication is already on (mfa_already_enabled) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2018,6 +2630,35 @@ export interface operations {
             };
         };
     };
+    getPasswordPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The password policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordPolicyView"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     ready: {
         parameters: {
             query?: never;
@@ -2236,6 +2877,95 @@ export interface operations {
                 };
             };
             /** @description The replacement is not manager, editor, creator or read_only */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSecuritySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The security settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySettings"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateSecuritySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecuritySettings"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySettings"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2482,6 +3212,63 @@ export interface operations {
             };
             /** @description No such user, or the user has the default picture */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetUserMfa: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Off, whether or not it was on; the user is signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It is your own account (own_account) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

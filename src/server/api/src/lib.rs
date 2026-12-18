@@ -6,7 +6,7 @@
 //!
 //! Every route is registered through `utoipa-axum`, so a route cannot exist
 //! without appearing in the OpenAPI document. Routes are either public
-//! (health, readiness, login) or protected; every protected route sits behind
+//! (health, readiness, login and its second step) or protected; every protected route sits behind
 //! [`session::require_session`].
 
 pub mod error;
@@ -57,6 +57,8 @@ impl AppState {
     tags(
         (name = "system", description = "Liveness, readiness and version"),
         (name = "auth", description = "Sessions"),
+        (name = "mfa", description = "Your second sign-in factor"),
+        (name = "settings", description = "Instance settings"),
         (name = "users", description = "User accounts and profile pictures"),
         (name = "roles", description = "Built-in and custom roles"),
         (name = "groups", description = "Groups of users and their organizations"),
@@ -94,6 +96,7 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::health::health))
         .routes(routes!(routes::ready::ready))
         .routes(routes!(routes::auth::login))
+        .routes(routes!(routes::mfa::verify))
 }
 
 /// Routes that require a session (and CSRF on mutating methods).
@@ -101,6 +104,17 @@ fn protected() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(routes::auth::logout))
         .routes(routes!(routes::auth::me))
+        .routes(routes!(routes::mfa::status))
+        .routes(routes!(routes::mfa::enroll))
+        .routes(routes!(routes::mfa::confirm))
+        .routes(routes!(routes::mfa::disable))
+        .routes(routes!(routes::mfa::regenerate_recovery_codes))
+        .routes(routes!(routes::mfa::reset))
+        .routes(routes!(
+            routes::settings::security,
+            routes::settings::update_security
+        ))
+        .routes(routes!(routes::settings::password_policy))
         .routes(routes!(routes::admin::ping))
         .routes(routes!(routes::users::list, routes::users::create))
         .routes(routes!(routes::users::update, routes::users::delete))

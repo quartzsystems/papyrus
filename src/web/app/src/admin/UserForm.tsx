@@ -17,8 +17,14 @@ import {
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { IconAlertCircle } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import { ApiProblem } from "../api/problem";
 import { useAllOrganizations, useCan, useCurrentUser } from "../auth/guards";
+import {
+  describePolicy,
+  passwordPolicyQueryOptions,
+  passwordProblem,
+} from "../auth/passwordPolicy";
 import type { User } from "../auth/session";
 import type { Group as UserGroup } from "./groupsQueries";
 import { groupOptions, organizationOptions } from "./options";
@@ -27,7 +33,6 @@ import { BUILT_IN_ORDER, BUILT_IN_ROLES, type RoleKey } from "./roles";
 import type { Roles } from "./rolesQueries";
 import { useCreateUser, useUpdateUser } from "./users";
 
-const MIN_PASSWORD = 12;
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 const CUSTOM = "custom:";
 
@@ -71,6 +76,8 @@ export function UserForm({
   const iHaveAll = useAllOrganizations();
   const isNew = user === null;
   const isMe = user?.id === me.id;
+  // The rule for the first password; the server checks it either way.
+  const policy = useQuery({ ...passwordPolicyQueryOptions, enabled: isNew });
   const create = useCreateUser();
   const update = useUpdateUser();
   const mutation = isNew ? create : update;
@@ -91,10 +98,11 @@ export function UserForm({
       first_name: (v) => (v.trim() === "" ? "Enter a first name." : null),
       email: (v) =>
         EMAIL.test(v.trim()) ? null : "Enter a valid email address.",
-      password: (v) =>
-        isNew && v.length < MIN_PASSWORD
-          ? `Use at least ${String(MIN_PASSWORD)} characters.`
-          : null,
+      password: (v) => {
+        if (!isNew) return null;
+        if (v === "") return "Enter a password.";
+        return policy.data === undefined ? null : passwordProblem(policy.data, v);
+      },
     },
   });
 
@@ -259,7 +267,7 @@ export function UserForm({
         {isNew && (
           <PasswordInput
             label="Password"
-            description="They sign in with it; tell them in person or over a secure channel."
+            description={`${policy.data === undefined ? "" : `${describePolicy(policy.data)} `}They sign in with it; tell them in person or over a secure channel.`}
             autoComplete="new-password"
             key={form.key("password")}
             {...form.getInputProps("password")}

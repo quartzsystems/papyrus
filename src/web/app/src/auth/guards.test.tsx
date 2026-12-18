@@ -5,8 +5,14 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../api/queryKeys";
-import { respond, respondWith, resetApi, setUnauthorizedHandler } from "../test/apiMock";
-import { ADA, GRACE, renderApp, signIn } from "../test/render";
+import {
+  respond,
+  respondWith,
+  resetApi,
+  setEnrollmentRequiredHandler,
+  setUnauthorizedHandler,
+} from "../test/apiMock";
+import { ADA, GRACE, renderApp, sessionFor, signIn } from "../test/render";
 import { installUnauthorizedHandler } from "./unauthorized";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
@@ -94,7 +100,16 @@ describe("route guards", () => {
 
   it("lets an admin into /admin", async () => {
     signIn(ADA);
-    respond("GET", "/api/v1/admin/ping", 204);
+    respond("GET", "/api/v1/settings/security", 200, {
+      require_mfa: false,
+      password_policy: {
+        min_length: 12,
+        require_uppercase: false,
+        require_lowercase: false,
+        require_digit: false,
+        require_symbol: false,
+      },
+    });
     const { router } = renderApp("/admin");
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/admin/settings");
@@ -145,5 +160,48 @@ describe("a 401 inside the app", () => {
     handler(new Request("http://localhost/api/v1/auth/login"));
     handler(new Request("http://localhost/api/v1/me"));
     expect(router.state.location.search).toEqual({});
+  });
+
+  it("is left alone for a wrong password or code while signed in", async () => {
+    signIn(GRACE);
+    const { router, queryClient } = renderApp("/organizations");
+    expect(await screen.findByRole("heading", { name: "Organizations" })).toBeTruthy();
+    installUnauthorizedHandler(queryClient, router);
+    const handler = setUnauthorizedHandler.mock.calls[0]?.[0] as (r: Request) => void;
+    handler(new Request("http://localhost/api/v1/me/mfa/totp/enroll"));
+    handler(new Request("http://localhost/api/v1/auth/mfa/verify"));
+    expect(router.state.location.pathname).toBe("/organizations");
+    expect(queryClient.getQueryData(queryKeys.session)).not.toBeNull();
+  });
+});
+
+describe("two-factor authentication required by the instance", () => {
+  it("sends a user without it to the login card to set it up, then back", async () => {
+    respond("GET", "/api/v1/me", 200, { ...sessionFor(GRACE), mfa_enrollment_required: true });
+    const { router } = renderApp("/organizations?page=2");
+    expect(
+      await screen.findByRole("heading", { name: "Set up two-factor authentication" }),
+    ).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.search).toEqual({ redirect: "/organizations?page=2" });
+    // The password is asked again: this page did not see it.
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+  });
+
+  it("goes there when a request is refused for it", async () => {
+    signIn(GRACE);
+    const { router, queryClient } = renderApp("/organizations");
+    expect(await screen.findByRole("heading", { name: "Organizations" })).toBeTruthy();
+    installUnauthorizedHandler(queryClient, router);
+    respond("GET", "/api/v1/me", 200, { ...sessionFor(GRACE), mfa_enrollment_required: true });
+    const handler = setEnrollmentRequiredHandler.mock.calls[0]?.[0] as () => void;
+    handler();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/login");
+    });
+    expect(router.state.location.search).toEqual({ redirect: "/organizations" });
+    expect(
+      await screen.findByRole("heading", { name: "Set up two-factor authentication" }),
+    ).toBeTruthy();
   });
 });

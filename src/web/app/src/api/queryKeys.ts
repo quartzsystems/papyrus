@@ -5,7 +5,8 @@
 /** Every TanStack Query key, in one place. */
 export const queryKeys = {
   session: ["session"],
-  adminPing: ["admin", "ping"],
+  passwordPolicy: ["password-policy"],
+  securitySettings: ["settings", "security"],
   users: ["users"],
   roles: ["roles"],
   groups: ["groups"],

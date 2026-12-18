@@ -35,6 +35,10 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 vault = { path = "../../security/vault" }
 zeroize = "1.9.2"
 
+[dev-dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid"] }
+uuid = "1.29.3"
+
 # Packaging. The package version is not written here: ci/package.sh passes it
 # from ci/version.sh (VERSION) on the command line.
 

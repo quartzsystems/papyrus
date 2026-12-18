@@ -6,6 +6,7 @@ import { Alert, Center, Loader, Stack, Title } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { UserForm } from "../../../../admin/UserForm";
+import { UserMfaSection } from "../../../../admin/UserMfaSection";
 import { useUserData } from "../../../../admin/useUserData";
 import { usePageTitle } from "../../../../components/usePageTitle";
 
@@ -43,13 +44,16 @@ function EditUserPage() {
         </Alert>
       )}
       {data.data !== undefined && user !== undefined && (
-        <UserForm
-          user={user}
-          roles={data.data.roles}
-          groups={data.data.groups}
-          organizations={data.data.organizations}
-          onDone={done}
-        />
+        <>
+          <UserForm
+            user={user}
+            roles={data.data.roles}
+            groups={data.data.groups}
+            organizations={data.data.organizations}
+            onDone={done}
+          />
+          <UserMfaSection user={user} />
+        </>
       )}
     </Stack>
   );

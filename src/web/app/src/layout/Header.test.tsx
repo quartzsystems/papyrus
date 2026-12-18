@@ -14,7 +14,16 @@ vi.mock("../api/client", () => import("../test/apiMock"));
 
 beforeEach(() => {
   resetApi();
-  respond("GET", "/api/v1/admin/ping", 204);
+  respond("GET", "/api/v1/settings/security", 200, {
+    require_mfa: false,
+    password_policy: {
+      min_length: 12,
+      require_uppercase: false,
+      require_lowercase: false,
+      require_digit: false,
+      require_symbol: false,
+    },
+  });
   respond("GET", "/api/v1/users", 200, []);
 });
 
@@ -109,7 +118,16 @@ describe("header", () => {
 describe("sign out", () => {
   it("has the sidebar on the Admin page only, and only for administrators", async () => {
     signIn(ADA);
-    respond("GET", "/api/v1/admin/ping", 204);
+    respond("GET", "/api/v1/settings/security", 200, {
+    require_mfa: false,
+    password_policy: {
+      min_length: 12,
+      require_uppercase: false,
+      require_lowercase: false,
+      require_digit: false,
+      require_symbol: false,
+    },
+  });
     const { router, unmount } = renderApp("/dashboard");
     await mainNav();
     expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
@@ -264,20 +282,6 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: title })).toBeTruthy();
     expect(screen.getByText("This section is not built yet.")).toBeTruthy();
     expect(document.title).toBe(`${title} — Papyrus`);
-  });
-
-  it("the Admin settings page shows that the server accepted the check", async () => {
-    signIn(ADA);
-    renderApp("/admin/settings");
-    expect(await screen.findByText("Accepted")).toBeTruthy();
-    expect(document.title).toBe("Settings — Papyrus");
-  });
-
-  it("the Admin settings page shows when the server refuses", async () => {
-    signIn(ADA);
-    respond("GET", "/api/v1/admin/ping", 403);
-    renderApp("/admin/settings");
-    expect(await screen.findByText("Refused")).toBeTruthy();
   });
 
   it("the not-found page has its title", async () => {

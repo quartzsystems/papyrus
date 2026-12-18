@@ -2,7 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { ActionIcon, Group, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Group, Text, Tooltip } from "@mantine/core";
 import { IconPencil, IconTrash } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useCan, useCurrentUser } from "../auth/guards";
@@ -111,16 +111,20 @@ export function UsersTable({ users, roles, groups, organizations, onDelete }: Pr
         );
       },
     },
-    // MFA does not exist yet.
     {
       key: "mfa",
       header: "MFA",
-      sortValue: () => "Off",
-      render: () => (
-        <Text span size="sm" c="dimmed">
-          Off
-        </Text>
-      ),
+      sortValue: (u) => (u.mfa_enabled ? "On" : "Off"),
+      render: (user) =>
+        user.mfa_enabled ? (
+          <Badge color="teal" variant="light" size="sm">
+            On
+          </Badge>
+        ) : (
+          <Text span size="sm" c="dimmed">
+            Off
+          </Text>
+        ),
     },
     {
       key: "last_login",

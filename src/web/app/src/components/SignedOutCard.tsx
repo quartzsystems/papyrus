@@ -7,12 +7,13 @@ import type { ReactNode } from "react";
 
 /**
  * The frame of the signed-out pages (sign in, forgot password): one card in
- * the middle of the page, with the copyright centered under it.
+ * the middle of the page, with the copyright centered under it. `wide` makes
+ * room for a QR code or a list of recovery codes.
  */
-export function SignedOutCard({ children }: { children: ReactNode }) {
+export function SignedOutCard({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
     <Center mih="100dvh" p="md">
-      <Stack gap="xs" w="100%" maw="22rem">
+      <Stack gap="xs" w="100%" maw={wide ? "26rem" : "22rem"}>
         <Paper bg="dark.8" shadow="md" p="xl">
           {children}
         </Paper>

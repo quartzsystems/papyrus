@@ -5,6 +5,8 @@
 //! Password hashing, session tokens, CSRF tokens, TOTP and recovery codes.
 //!
 //! - Passwords are hashed with argon2id (default parameters) into PHC strings.
+//!   Only absolute bounds are checked here; the instance's password policy
+//!   (length and character classes) is `model::PasswordPolicy`.
 //! - Session tokens are 32 random bytes, base64url in the cookie; only their
 //!   SHA-256 is stored, so the sessions table holds nothing a client could replay.
 //! - CSRF tokens are 32 random bytes, base64url, compared in constant time.
@@ -22,8 +24,9 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-/// Minimum password length, in characters.
-pub const MIN_PASSWORD_LEN: usize = 12;
+/// The shortest password any policy may allow, in characters. The instance's
+/// own rule (`model::PasswordPolicy`) is usually stricter.
+pub const MIN_PASSWORD_LEN: usize = 8;
 /// Maximum password length, in bytes, to bound hashing cost.
 pub const MAX_PASSWORD_BYTES: usize = 1024;
 
@@ -39,7 +42,8 @@ pub enum Error {
     Random,
 }
 
-/// Checks the password policy for new passwords.
+/// Checks the absolute bounds every new password must meet, whatever the
+/// instance's policy says.
 pub fn check_password_policy(password: &str) -> Result<(), Error> {
     if password.chars().count() < MIN_PASSWORD_LEN {
         return Err(Error::PasswordTooShort);

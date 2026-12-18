@@ -54,8 +54,8 @@ pub struct CreateUser {
     /// Groups to put the user in; only ones you may change.
     #[serde(default)]
     pub group_ids: Vec<Uuid>,
-    /// The first password, at least 12 characters. The user can sign in with
-    /// it right away.
+    /// The first password, as the password policy (`GET /password-policy`)
+    /// requires. The user can sign in with it right away.
     pub password: String,
 }
 
@@ -206,6 +206,10 @@ pub async fn create(
     let new = NewUser::new(&body.email, &body.first_name, &body.last_name, role)?;
     authn::check_password_policy(&body.password)
         .map_err(|e| ValidationError::new("password", e.to_string()))?;
+    db::settings::security(&state.pool)
+        .await?
+        .password_policy
+        .check(&body.password)?;
     let password = body.password;
     let hash = tokio::task::spawn_blocking(move || authn::hash_password(&password))
         .await
@@ -419,6 +423,7 @@ pub async fn delete(
     }
     db::users::archive(&mut *tx, id).await?;
     let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
+    db::mfa::remove_all(&mut tx, id).await?;
     db::audit::record(
         &mut *tx,
         &audit(

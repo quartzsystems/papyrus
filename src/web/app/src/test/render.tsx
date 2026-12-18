@@ -24,6 +24,7 @@ export const ADA: User = {
   avatar_url: null,
   last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
+  mfa_enabled: false,
 };
 
 export const GRACE: User = {
@@ -40,6 +41,7 @@ export const GRACE: User = {
   avatar_url: null,
   last_login_at: null,
   created_at: "2026-01-01T00:00:00Z",
+  mfa_enabled: false,
 };
 
 /** What each built-in role allows, as the server sends it. */
@@ -101,6 +103,7 @@ export function sessionFor(user: User, permissions?: ServerPermission[]) {
     all_organizations: user.role === "admin" || user.all_organizations,
     csrf_token: "csrf",
     expires_at: "2099-01-01T00:00:00Z",
+    mfa_enrollment_required: false,
   };
 }
 

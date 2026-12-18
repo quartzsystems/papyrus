@@ -22,6 +22,28 @@ pub const SESSION_COOKIE: &str = "papyrus_session";
 pub const CSRF_HEADER: &str = "x-csrf-token";
 /// Absolute session lifetime.
 pub const SESSION_TTL: Duration = Duration::hours(12);
+/// Name of the cookie that carries a sign-in waiting for its second factor.
+pub const MFA_COOKIE: &str = "papyrus_mfa";
+/// The only path the MFA cookie is sent to.
+pub const MFA_COOKIE_PATH: &str = "/api/v1/auth/mfa";
+/// How long the second factor may take after the password.
+pub const MFA_CHALLENGE_TTL: Duration = Duration::minutes(5);
+
+/// What a session may still reach while the instance requires MFA and its user
+/// has not set it up: their own session, the enrollment steps and signing out.
+pub const MFA_ENROLLMENT_ROUTES: &[(&str, &str)] = &[
+    ("GET", "/api/v1/me"),
+    ("GET", "/api/v1/me/mfa"),
+    ("POST", "/api/v1/me/mfa/totp/enroll"),
+    ("POST", "/api/v1/me/mfa/totp/confirm"),
+    ("POST", "/api/v1/auth/logout"),
+];
+
+fn allowed_before_enrollment(method: &Method, path: &str) -> bool {
+    MFA_ENROLLMENT_ROUTES
+        .iter()
+        .any(|(m, p)| method.as_str() == *m && path == *p)
+}
 
 /// The authenticated session of the current request, put in place by
 /// [`require_session`].
@@ -120,8 +142,26 @@ pub fn clear_session_cookie() -> HeaderValue {
     HeaderValue::from_static("papyrus_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
 }
 
+/// `Set-Cookie` value that stores a sign-in challenge token.
+pub fn mfa_cookie(secret: &str) -> Result<HeaderValue, ApiError> {
+    HeaderValue::from_str(&format!(
+        "{MFA_COOKIE}={secret}; Path={MFA_COOKIE_PATH}; Max-Age={}; HttpOnly; Secure; SameSite=Strict",
+        MFA_CHALLENGE_TTL.whole_seconds()
+    ))
+    .map_err(ApiError::internal)
+}
+
+/// `Set-Cookie` value that removes the challenge cookie.
+pub fn clear_mfa_cookie() -> HeaderValue {
+    HeaderValue::from_static(
+        "papyrus_mfa=; Path=/api/v1/auth/mfa; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+    )
+}
+
 /// Middleware for every protected route: requires a valid session, and for
-/// mutating methods a CSRF header matching the session's token.
+/// mutating methods a CSRF header matching the session's token. While the
+/// instance requires MFA of a user who has none, only
+/// [`MFA_ENROLLMENT_ROUTES`] are let through.
 pub async fn require_session(
     State(state): State<AppState>,
     mut req: Request,
@@ -146,6 +186,16 @@ pub async fn require_session(
                 "Missing or invalid X-CSRF-Token header.",
             ));
         }
+    }
+
+    if session.mfa_enrollment_required()
+        && !allowed_before_enrollment(req.method(), req.uri().path())
+    {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "mfa_enrollment_required",
+            "Set up two-factor authentication to continue.",
+        ));
     }
 
     req.extensions_mut()
@@ -178,6 +228,41 @@ mod tests {
         for attr in ["HttpOnly", "Secure", "SameSite=Lax", "Path=/"] {
             assert!(s.contains(attr), "{s} lacks {attr}");
         }
+    }
+
+    #[test]
+    fn mfa_cookie_is_scoped_to_verification() {
+        let v = mfa_cookie("abc").unwrap();
+        let s = v.to_str().unwrap();
+        for attr in [
+            "papyrus_mfa=abc",
+            "HttpOnly",
+            "Secure",
+            "SameSite=Strict",
+            "Path=/api/v1/auth/mfa;",
+            "Max-Age=300",
+        ] {
+            assert!(s.contains(attr), "{s} lacks {attr}");
+        }
+        assert!(clear_mfa_cookie().to_str().unwrap().contains("Max-Age=0"));
+    }
+
+    #[test]
+    fn only_enrollment_routes_before_enrollment() {
+        assert!(allowed_before_enrollment(&Method::GET, "/api/v1/me"));
+        assert!(allowed_before_enrollment(
+            &Method::POST,
+            "/api/v1/me/mfa/totp/enroll"
+        ));
+        assert!(!allowed_before_enrollment(&Method::POST, "/api/v1/me"));
+        assert!(!allowed_before_enrollment(
+            &Method::GET,
+            "/api/v1/organizations"
+        ));
+        assert!(!allowed_before_enrollment(
+            &Method::POST,
+            "/api/v1/me/mfa/totp/disable"
+        ));
     }
 
     #[test]

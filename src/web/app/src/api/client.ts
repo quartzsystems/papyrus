@@ -47,5 +47,28 @@ const unauthorized: Middleware = {
   },
 };
 
+type EnrollmentRequiredHandler = () => void;
+let enrollmentRequiredHandler: EnrollmentRequiredHandler | null = null;
+
+/**
+ * Called when a request is refused because the instance requires two-factor
+ * authentication and the user has not set it up; see auth/unauthorized.ts.
+ */
+export function setEnrollmentRequiredHandler(handler: EnrollmentRequiredHandler | null): void {
+  enrollmentRequiredHandler = handler;
+}
+
+const enrollmentRequired: Middleware = {
+  async onResponse({ response }) {
+    if (response.status !== 403 || enrollmentRequiredHandler === null) return undefined;
+    const problem = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { code?: string } | null;
+    if (problem?.code === "mfa_enrollment_required") enrollmentRequiredHandler();
+    return undefined;
+  },
+};
+
 export const api = createClient<paths>({ credentials: "same-origin" });
-api.use(csrf, unauthorized);
+api.use(csrf, unauthorized, enrollmentRequired);

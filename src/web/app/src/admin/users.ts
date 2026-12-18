@@ -73,3 +73,17 @@ export function useDeleteUser() {
     onSuccess: refresh,
   });
 }
+
+/** POST /api/v1/users/{id}/mfa/reset: their second factor off, and signed out. */
+export function useResetUserMfa() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (id: string): Promise<void> => {
+      const { error, response } = await api.POST("/api/v1/users/{id}/mfa/reset", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ApiProblem(response.status, error);
+    },
+    onSuccess: refresh,
+  });
+}

@@ -180,6 +180,8 @@ pub struct UserView {
     pub last_login_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Signs in with a second factor (an authenticator app).
+    pub mfa_enabled: bool,
 }
 
 /// The URL of a user's profile picture as of `updated_at`.
@@ -206,6 +208,77 @@ impl From<&model::User> for UserView {
             avatar_url: u.avatar_updated_at.map(|at| avatar_url(u.id, at)),
             last_login_at: u.last_login_at,
             created_at: u.created_at,
+            mfa_enabled: u.mfa_enabled,
+        }
+    }
+}
+
+/// What a new password must contain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PasswordPolicyView {
+    /// In characters, from 8 to 128.
+    #[schema(minimum = 8, maximum = 128)]
+    pub min_length: u16,
+    /// At least one letter from A to Z.
+    pub require_uppercase: bool,
+    /// At least one letter from a to z.
+    pub require_lowercase: bool,
+    /// At least one digit.
+    pub require_digit: bool,
+    /// At least one character that is not a letter, digit or space.
+    pub require_symbol: bool,
+}
+
+impl From<model::PasswordPolicy> for PasswordPolicyView {
+    fn from(p: model::PasswordPolicy) -> Self {
+        Self {
+            min_length: p.min_length,
+            require_uppercase: p.require_uppercase,
+            require_lowercase: p.require_lowercase,
+            require_digit: p.require_digit,
+            require_symbol: p.require_symbol,
+        }
+    }
+}
+
+impl From<PasswordPolicyView> for model::PasswordPolicy {
+    fn from(p: PasswordPolicyView) -> Self {
+        Self {
+            min_length: p.min_length,
+            require_uppercase: p.require_uppercase,
+            require_lowercase: p.require_lowercase,
+            require_digit: p.require_digit,
+            require_symbol: p.require_symbol,
+        }
+    }
+}
+
+/// Sign-in and password rules for every user of the instance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SecuritySettings {
+    /// Every user must sign in with a second factor. Users without one are
+    /// asked to set it up and can do nothing else until they have.
+    pub require_mfa: bool,
+    /// Applies to passwords set from now on.
+    pub password_policy: PasswordPolicyView,
+}
+
+impl From<model::SecuritySettings> for SecuritySettings {
+    fn from(s: model::SecuritySettings) -> Self {
+        Self {
+            require_mfa: s.require_mfa,
+            password_policy: s.password_policy.into(),
+        }
+    }
+}
+
+impl From<SecuritySettings> for model::SecuritySettings {
+    fn from(s: SecuritySettings) -> Self {
+        Self {
+            require_mfa: s.require_mfa,
+            password_policy: s.password_policy.into(),
         }
     }
 }

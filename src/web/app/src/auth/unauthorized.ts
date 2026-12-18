@@ -3,25 +3,43 @@
 // root directory of this project.
 
 import type { QueryClient } from "@tanstack/react-query";
-import { setUnauthorizedHandler } from "../api/client";
+import { setEnrollmentRequiredHandler, setUnauthorizedHandler } from "../api/client";
 import type { createAppRouter } from "../router";
-import { clearSession, sessionQueryOptions } from "./session";
+import { clearSession, refetchSession, sessionQueryOptions } from "./session";
 
-const LOGIN_ENDPOINT = "/api/v1/auth/login";
+/** Requests whose 401 means a wrong password or code, not a lost session. */
+const CREDENTIAL_ENDPOINTS = new Set([
+  "/api/v1/auth/login",
+  "/api/v1/auth/mfa/verify",
+  "/api/v1/me/mfa/totp/enroll",
+  "/api/v1/me/mfa/totp/disable",
+  "/api/v1/me/mfa/recovery-codes",
+]);
 
 /**
  * A 401 from any request while the user is in the app means the session is
  * gone: forget everything and go to the login page, which returns here.
- * A 401 from the login request itself (wrong password) or while signed out
- * is left to the caller.
+ * A 401 for a wrong password or code, or while signed out, is left to the
+ * caller.
+ *
+ * A 403 `mfa_enrollment_required` means the instance now requires two-factor
+ * authentication and this user has none: the session is fetched again and the
+ * login card walks them through setting it up, then returns here.
  */
 export function installUnauthorizedHandler(
   queryClient: QueryClient,
   router: ReturnType<typeof createAppRouter>,
 ): () => void {
+  setEnrollmentRequiredHandler(() => {
+    if (router.state.location.pathname === "/login") return;
+    const here = router.state.location.href;
+    void refetchSession(queryClient).then(() =>
+      router.navigate({ to: "/login", search: { redirect: here }, replace: true }),
+    );
+  });
   setUnauthorizedHandler((request) => {
     const path = new URL(request.url, window.location.origin).pathname;
-    if (path === LOGIN_ENDPOINT) return;
+    if (CREDENTIAL_ENDPOINTS.has(path)) return;
     if (!queryClient.getQueryData(sessionQueryOptions.queryKey)) return;
     const here = router.state.location.href;
     clearSession(queryClient);
@@ -29,5 +47,6 @@ export function installUnauthorizedHandler(
   });
   return () => {
     setUnauthorizedHandler(null);
+    setEnrollmentRequiredHandler(null);
   };
 }

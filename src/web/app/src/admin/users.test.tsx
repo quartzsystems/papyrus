@@ -57,6 +57,13 @@ beforeEach(() => {
   respond("GET", "/api/v1/roles", 200, ROLES);
   respond("GET", "/api/v1/groups", 200, [TIER1]);
   respond("GET", "/api/v1/organizations", 200, organizationPage([ACME, GLOBEX]));
+  respond("GET", "/api/v1/password-policy", 200, {
+    min_length: 12,
+    require_uppercase: false,
+    require_lowercase: false,
+    require_digit: true,
+    require_symbol: false,
+  });
 });
 
 async function openUsers() {
@@ -154,15 +161,21 @@ describe("Admin / Users", () => {
     expect(crumbs.getByRole("link", { name: "Users" }).getAttribute("href")).toBe("/admin/users");
     expect(crumbs.getByText("New User").getAttribute("aria-current")).toBe("page");
 
+    // The password policy is shown, and checked before sending.
+    expect(await screen.findByText(/At least 12 characters, with a digit\./)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create User" }));
     expect(screen.getByText("Enter a first name.")).toBeTruthy();
-    expect(screen.getByText("Use at least 12 characters.")).toBeTruthy();
+    expect(screen.getByText("Enter a password.")).toBeTruthy();
+    await user.type(screen.getByLabelText("Password"), "short");
+    await user.click(screen.getByRole("button", { name: "Create User" }));
+    expect(screen.getByText("Use at least 12 characters and a digit.")).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText("First Name"), "Alan");
     await user.type(screen.getByLabelText("Last Name"), "Turing");
     await user.type(screen.getByLabelText("Email"), "alan@example.com");
-    await user.type(screen.getByLabelText("Password"), "a long enough password");
+    await user.clear(screen.getByLabelText("Password"));
+    await user.type(screen.getByLabelText("Password"), "a long enough password 1");
     await user.click(screen.getByRole("button", { name: "Create User" }));
 
     expect(await screen.findByText("Alan Turing")).toBeTruthy();
@@ -175,7 +188,7 @@ describe("Admin / Users", () => {
       all_organizations: true,
       organization_ids: [],
       group_ids: [],
-      password: "a long enough password",
+      password: "a long enough password 1",
     });
     expect(screen.getByRole("table", { name: "Users" })).toBeTruthy();
   });
@@ -201,6 +214,43 @@ describe("Admin / Users", () => {
     // Cancel goes back to the list.
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByRole("table", { name: "Users" })).toBeTruthy();
+  });
+
+  it("shows who uses MFA and resets it from the edit page, never your own", async () => {
+    users = [{ ...GRACE_SEEN, mfa_enabled: true }, { ...ADA, mfa_enabled: true }];
+    const { user, table } = await openUsers();
+    expect(row(table, "Grace Hopper").getByText("On")).toBeTruthy();
+
+    // Your own account cannot be reset here.
+    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await screen.findByRole("heading", { name: "Edit User" });
+    expect(screen.getByText("This is your own account; you cannot reset it here.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    let reset: string | undefined;
+    respondWith("POST", "/api/v1/users/{id}/mfa/reset", (_body, request) => {
+      reset = request.params?.path?.id;
+      users = [{ ...GRACE_SEEN, mfa_enabled: false }, ADA];
+      return result(204);
+    });
+    await user.click(
+      row(await screen.findByRole("table", { name: "Users" }), "Grace Hopper").getByRole("link", {
+        name: "Edit Grace Hopper",
+      }),
+    );
+    await screen.findByRole("heading", { name: "Edit User" });
+    await user.click(screen.getByRole("button", { name: "Reset MFA" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Reset Two-Factor Authentication" }));
+    expect(dialog.getByText(/grace@example\.com/)).toBeTruthy();
+    await user.click(dialog.getByRole("button", { name: "Reset MFA" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(reset).toBe(GRACE.id);
+    // The page now shows it off, with nothing to reset.
+    expect(await screen.findByText("They sign in with their password alone.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
   });
 
   it("does not let you change your own role", async () => {

@@ -49,6 +49,7 @@ export function resetApi(): void {
   api.DELETE.mockClear();
   setCsrfToken.mockClear();
   setUnauthorizedHandler.mockClear();
+  setEnrollmentRequiredHandler.mockClear();
 }
 
 function call(method: string) {
@@ -69,3 +70,4 @@ export const api = {
 
 export const setCsrfToken = vi.fn();
 export const setUnauthorizedHandler = vi.fn();
+export const setEnrollmentRequiredHandler = vi.fn();

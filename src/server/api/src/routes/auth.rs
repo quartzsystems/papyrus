@@ -4,11 +4,14 @@
 
 //! Login, logout and the current session.
 
+use std::net::IpAddr;
+
 use axum::{
     extract::State,
-    http::{StatusCode, header},
-    response::{AppendHeaders, IntoResponse},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{AppendHeaders, IntoResponse, Response},
 };
+use model::UserId;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -17,7 +20,7 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::Json,
-    session::{self, ClientIp, CurrentSession, SESSION_TTL},
+    session::{self, ClientIp, CurrentSession, MFA_CHALLENGE_TTL, SESSION_TTL},
     views::{PermissionView, UserView, permission_views},
 };
 
@@ -48,6 +51,10 @@ pub struct SessionInfo {
     pub csrf_token: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
+    /// The instance requires a second factor and this user has none yet. Until
+    /// they set one up, only `GET /me`, `GET /me/mfa`, the enrollment steps
+    /// and signing out work; everything else is `403 mfa_enrollment_required`.
+    pub mfa_enrollment_required: bool,
 }
 
 impl From<&db::sessions::ActiveSession> for SessionInfo {
@@ -58,18 +65,43 @@ impl From<&db::sessions::ActiveSession> for SessionInfo {
             all_organizations: s.access.organizations.is_all(),
             csrf_token: s.csrf_token.clone(),
             expires_at: s.expires_at,
+            mfa_enrollment_required: s.mfa_enrollment_required(),
         }
     }
 }
 
-fn invalid_credentials() -> ApiError {
+/// A second factor that finishes signing in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MfaMethod {
+    /// A six-digit code from the authenticator app.
+    Totp,
+    /// One of the single-use recovery codes.
+    RecoveryCode,
+}
+
+/// The password was right; the second factor comes next, at
+/// `POST /auth/mfa/verify` with the `papyrus_mfa` cookie this response set.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MfaChallenge {
+    /// Always true.
+    pub mfa_required: bool,
+    pub methods: Vec<MfaMethod>,
+    /// After this, sign in with the password again.
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+}
+
+pub(crate) fn invalid_credentials() -> ApiError {
     ApiError::unauthorized_code(
         "invalid_credentials",
         "E-mail address or password is incorrect.",
     )
 }
 
-/// Sign in. Sets the session cookie.
+/// Sign in. Without a second factor this sets the session cookie. With one,
+/// it answers 202 and sets the `papyrus_mfa` cookie instead: finish with
+/// `POST /auth/mfa/verify`.
 #[utoipa::path(
     post,
     path = "/auth/login",
@@ -79,6 +111,9 @@ fn invalid_credentials() -> ApiError {
     responses(
         (status = OK, description = "Signed in; the session cookie is set", body = SessionInfo,
             headers(("set-cookie" = String, description = "papyrus_session cookie"))),
+        (status = ACCEPTED, description = "The password is right; a second factor is needed. No session yet",
+            body = MfaChallenge,
+            headers(("set-cookie" = String, description = "papyrus_mfa cookie"))),
         (status = UNAUTHORIZED, description = "Wrong e-mail address or password",
             body = Problem, content_type = "application/problem+json"),
         (status = TOO_MANY_REQUESTS, description = "Too many failed attempts",
@@ -88,9 +123,9 @@ fn invalid_credentials() -> ApiError {
 pub async fn login(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
-    headers: axum::http::HeaderMap,
+    headers: HeaderMap,
     Json(req): Json<LoginRequest>,
-) -> ApiResult<impl IntoResponse> {
+) -> ApiResult<Response> {
     if let Err(retry_after) = state.login_limiter.check(ip, &req.email) {
         return Err(ApiError::rate_limited(retry_after));
     }
@@ -133,53 +168,140 @@ pub async fn login(
         .await?;
         return Err(invalid_credentials());
     };
+    let user = creds.user;
+    let user_agent = user_agent(&headers);
+    if user.mfa_enabled {
+        return mfa_challenge(&state, &user, ip, user_agent.as_deref()).await;
+    }
     state.login_limiter.record_success(&req.email);
 
-    let token = authn::SessionToken::generate().map_err(ApiError::internal)?;
-    let csrf_token = authn::generate_csrf_token().map_err(ApiError::internal)?;
-    let expires_at = OffsetDateTime::now_utc() + SESSION_TTL;
-    let user_agent = headers
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let token = create_session(
+        &mut tx,
+        user.id,
+        ip,
+        user_agent.as_deref(),
+        serde_json::json!({}),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    let (cookie, info) = signed_in(&state, &token).await?;
+    Ok((
+        AppendHeaders([(header::SET_COOKIE, cookie)]),
+        axum::Json(info),
+    )
+        .into_response())
+}
+
+/// The `User-Agent` header, shortened for storage.
+pub(crate) fn user_agent(headers: &HeaderMap) -> Option<String> {
+    headers
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.chars().take(512).collect::<String>());
+        .map(|s| s.chars().take(512).collect::<String>())
+}
 
+/// Starts the second step of signing in: a challenge row and its cookie.
+async fn mfa_challenge(
+    state: &AppState,
+    user: &model::User,
+    ip: Option<IpAddr>,
+    user_agent: Option<&str>,
+) -> ApiResult<Response> {
+    let token = authn::SessionToken::generate().map_err(ApiError::internal)?;
+    let expires_at = OffsetDateTime::now_utc() + MFA_CHALLENGE_TTL;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let session_id = db::sessions::create(
-        &mut *tx,
-        &db::sessions::NewSession {
+    let id = db::mfa::create_challenge(
+        &mut tx,
+        &db::mfa::NewChallenge {
             token_hash: &token.hash,
-            user_id: creds.user.id,
-            csrf_token: &csrf_token,
+            user_id: user.id,
             ip,
-            user_agent: user_agent.as_deref(),
+            user_agent,
             expires_at,
         },
     )
     .await?;
-    let user = creds.user;
-    db::users::record_login(&mut *tx, user.id).await?;
     db::audit::record(
         &mut *tx,
         &db::audit::Entry {
             actor_id: Some(user.id),
             organization_id: None,
-            action: "auth.login",
-            resource_type: "session",
-            resource_id: Some(session_id.as_uuid()),
+            action: "auth.mfa_challenge",
+            resource_type: "login_challenge",
+            resource_id: Some(id),
             ip,
             detail: serde_json::json!({}),
         },
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    // Read back like any later request will, with the user's access.
+    Ok((
+        StatusCode::ACCEPTED,
+        AppendHeaders([(header::SET_COOKIE, session::mfa_cookie(&token.secret)?)]),
+        axum::Json(MfaChallenge {
+            mfa_required: true,
+            methods: vec![MfaMethod::Totp, MfaMethod::RecoveryCode],
+            expires_at,
+        }),
+    )
+        .into_response())
+}
+
+/// Creates a session for a user who has proved who they are, records the
+/// sign-in and writes `auth.login` with `detail`, all in `tx`. The one place
+/// sessions begin: after the password alone, or after the second factor.
+pub(crate) async fn create_session(
+    tx: &mut db::PgConnection,
+    user: UserId,
+    ip: Option<IpAddr>,
+    user_agent: Option<&str>,
+    detail: serde_json::Value,
+) -> ApiResult<authn::SessionToken> {
+    let token = authn::SessionToken::generate().map_err(ApiError::internal)?;
+    let csrf_token = authn::generate_csrf_token().map_err(ApiError::internal)?;
+    let expires_at = OffsetDateTime::now_utc() + SESSION_TTL;
+    let session_id = db::sessions::create(
+        &mut *tx,
+        &db::sessions::NewSession {
+            token_hash: &token.hash,
+            user_id: user,
+            csrf_token: &csrf_token,
+            ip,
+            user_agent,
+            expires_at,
+        },
+    )
+    .await?;
+    db::users::record_login(&mut *tx, user).await?;
+    db::audit::record(
+        &mut *tx,
+        &db::audit::Entry {
+            actor_id: Some(user),
+            organization_id: None,
+            action: "auth.login",
+            resource_type: "session",
+            resource_id: Some(session_id.as_uuid()),
+            ip,
+            detail,
+        },
+    )
+    .await?;
+    Ok(token)
+}
+
+/// After [`create_session`] is committed: the session cookie, and the session
+/// read back like any later request will see it.
+pub(crate) async fn signed_in(
+    state: &AppState,
+    token: &authn::SessionToken,
+) -> ApiResult<(HeaderValue, SessionInfo)> {
     let active = db::sessions::find_active(&state.pool, &token.hash)
         .await?
         .ok_or_else(|| ApiError::internal("the new session is missing"))?;
-
     Ok((
-        AppendHeaders([(header::SET_COOKIE, session::session_cookie(&token.secret)?)]),
-        axum::Json(SessionInfo::from(&active)),
+        session::session_cookie(&token.secret)?,
+        SessionInfo::from(&active),
     ))
 }
 

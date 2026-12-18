@@ -3,8 +3,8 @@
 // root directory of this project.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, setCsrfToken } from "../api/client";
-import { refetchSession } from "./session";
+import { api, setCsrfToken, type Schemas } from "../api/client";
+import { refetchSession, type SessionInfo } from "./session";
 
 export type LoginFailure = "invalid_credentials" | "rate_limited" | "unreachable";
 
@@ -21,11 +21,21 @@ export interface Credentials {
   password: string;
 }
 
-/** POST /api/v1/auth/login, then the session is fetched again. */
+export type MfaChallenge = Schemas["MfaChallenge"];
+
+/**
+ * What a right password leads to: a session, or (for users with two-factor
+ * authentication) a challenge to answer with a code before there is one.
+ */
+export type LoginResult =
+  | { kind: "signed_in"; session: SessionInfo }
+  | { kind: "mfa_required"; challenge: MfaChallenge };
+
+/** POST /api/v1/auth/login; after a session starts, it is fetched again. */
 export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (credentials: Credentials) => {
+    mutationFn: async (credentials: Credentials): Promise<LoginResult> => {
       let result;
       try {
         result = await api.POST("/api/v1/auth/login", { body: credentials });
@@ -34,15 +44,16 @@ export function useLogin() {
       }
       const { data, response } = result;
       if (data !== undefined) {
+        if ("mfa_required" in data) return { kind: "mfa_required", challenge: data };
         setCsrfToken(data.csrf_token);
-        return data;
+        return { kind: "signed_in", session: data };
       }
       if (response.status === 401) throw new LoginError("invalid_credentials");
       if (response.status === 429) throw new LoginError("rate_limited");
       throw new LoginError("unreachable");
     },
-    onSuccess: async () => {
-      await refetchSession(queryClient);
+    onSuccess: async (result) => {
+      if (result.kind === "signed_in") await refetchSession(queryClient);
     },
   });
 }
