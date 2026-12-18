@@ -29,6 +29,7 @@ import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useCan } from "../auth/guards";
 import { CopyButton } from "./CopyButton";
+import { useAutoHide } from "./reveal";
 import type { StrengthScore } from "./passwordStrength";
 import {
   oneTimeCode,
@@ -265,10 +266,16 @@ export function PasswordPage({ organization, organizationName, password: p, onAr
   );
 }
 
-/** The value, masked until shown. Showing and copying each fetch it, and are audited. */
+/**
+ * The value, masked until shown. Showing and copying each fetch it, and are
+ * audited. Shown, it hides again after 30 seconds or when the tab is hidden.
+ */
 function PasswordValue({ id }: { id: string }) {
   const [shown, setShown] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  useAutoHide(shown !== null, () => {
+    setShown(null);
+  });
   const show = () => {
     revealPassword(id).then(
       (v) => {
@@ -310,7 +317,7 @@ function PasswordValue({ id }: { id: string }) {
           </Tooltip>
         </>
       )}
-      <CopyButton label="Copy Password" value={() => shown ?? revealPassword(id)} />
+      <CopyButton label="Copy Password" value={() => shown ?? revealPassword(id)} secret />
       {failed !== null && (
         <Text size="xs" c="red">
           {failed}
@@ -320,12 +327,19 @@ function PasswordValue({ id }: { id: string }) {
   );
 }
 
-/** The current code, masked until shown; while shown it follows the clock. */
+/**
+ * The current code, masked until shown; while shown it follows the clock, and
+ * hides again after 30 seconds or when the tab is hidden.
+ */
 function OneTimeValue({ id }: { id: string }) {
   const [code, setCode] = useState<OneTimeCode | null>(null);
   const [shown, setShown] = useState(false);
   const [left, setLeft] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
+  useAutoHide(shown, () => {
+    setShown(false);
+    setCode(null);
+  });
 
   const load = useCallback(
     () =>
@@ -417,6 +431,7 @@ function OneTimeValue({ id }: { id: string }) {
       )}
       <CopyButton
         label="Copy OTP"
+        secret
         value={() => (shown && code !== null && left > 1 ? code.code : load())}
       />
       {failed !== null && (

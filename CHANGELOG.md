@@ -196,3 +196,6 @@ All notable changes to Papyrus are recorded here. Add entries under
 - `papyrus serve` and `papyrus migrate` log an error at startup when the
   database is on another machine and `database_url` does not use
   `sslmode=verify-full`; they still start.
+- Web UI: a shown password or one-time code hides itself after 30 seconds, and
+  when the tab is hidden or the page is left. 30 seconds after copying one, the
+  clipboard is emptied if it still holds it.

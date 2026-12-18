@@ -184,7 +184,11 @@ data key, with the owning row id as associated data.
   the current code, both `Cache-Control: no-store`, and each writes an audit row
   (`password.reveal`, `password.otp`). Together they are limited to 60 a minute per
   user (`rate_limit::RevealLimiter`, in memory); past that they are `429`, and the
-  first refusal in each minute writes `password.reveal_throttled`. Changes log
+  first refusal in each minute writes `password.reveal_throttled`. The web app
+  hides a shown value or code after 30 seconds and when the tab is hidden, and
+  30 seconds after copying one empties the clipboard if it still holds it
+  (`passwords/reveal.ts`; when the browser does not let it read the clipboard,
+  it leaves it alone). Changes log
   which fields changed, never
   values or notes. `strength` keeps the value's score (0 to 4) from when it was
   saved, from `model::Strength`; the web app's `passwordStrength.ts` is the same
