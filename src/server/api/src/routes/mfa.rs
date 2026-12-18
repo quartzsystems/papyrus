@@ -595,7 +595,7 @@ pub async fn regenerate_recovery_codes(
 }
 
 /// Finish signing in with the second factor, after `POST /auth/login`
-/// answered 202. Needs the `papyrus_mfa` cookie that response set. Sets the
+/// answered 202. Needs the `__Secure-papyrus_mfa` cookie that response set. Sets the
 /// session cookie, like a sign-in without a second factor.
 #[utoipa::path(
     post,
@@ -605,7 +605,7 @@ pub async fn regenerate_recovery_codes(
     request_body = VerifyRequest,
     responses(
         (status = OK, description = "Signed in; the session cookie is set", body = SessionInfo,
-            headers(("set-cookie" = String, description = "papyrus_session cookie; papyrus_mfa is cleared"))),
+            headers(("set-cookie" = String, description = "__Host-__Host-papyrus_session cookie; __Secure-papyrus_mfa is cleared"))),
         (status = BAD_REQUEST, description = "Not exactly one of code and recovery_code",
             body = Problem, content_type = "application/problem+json"),
         (status = UNAUTHORIZED, description = "Wrong code (mfa_invalid_code), or the sign-in is missing or expired (mfa_challenge_expired)",

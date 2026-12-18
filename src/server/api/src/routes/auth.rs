@@ -81,7 +81,7 @@ pub enum MfaMethod {
 }
 
 /// The password was right; the second factor comes next, at
-/// `POST /auth/mfa/verify` with the `papyrus_mfa` cookie this response set.
+/// `POST /auth/mfa/verify` with the `__Secure-papyrus_mfa` cookie this response set.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MfaChallenge {
     /// Always true.
@@ -100,7 +100,7 @@ pub(crate) fn invalid_credentials() -> ApiError {
 }
 
 /// Sign in. Without a second factor this sets the session cookie. With one,
-/// it answers 202 and sets the `papyrus_mfa` cookie instead: finish with
+/// it answers 202 and sets the `__Secure-papyrus_mfa` cookie instead: finish with
 /// `POST /auth/mfa/verify`.
 #[utoipa::path(
     post,
@@ -110,10 +110,10 @@ pub(crate) fn invalid_credentials() -> ApiError {
     request_body = LoginRequest,
     responses(
         (status = OK, description = "Signed in; the session cookie is set", body = SessionInfo,
-            headers(("set-cookie" = String, description = "papyrus_session cookie"))),
+            headers(("set-cookie" = String, description = "__Host-papyrus_session cookie"))),
         (status = ACCEPTED, description = "The password is right; a second factor is needed. No session yet",
             body = MfaChallenge,
-            headers(("set-cookie" = String, description = "papyrus_mfa cookie"))),
+            headers(("set-cookie" = String, description = "__Secure-papyrus_mfa cookie"))),
         (status = UNAUTHORIZED, description = "Wrong e-mail address or password",
             body = Problem, content_type = "application/problem+json"),
         (status = TOO_MANY_REQUESTS, description = "Too many failed attempts",
@@ -371,7 +371,10 @@ pub async fn logout(
     tx.commit().await.map_err(ApiError::internal)?;
     Ok((
         StatusCode::NO_CONTENT,
-        AppendHeaders([(header::SET_COOKIE, session::clear_session_cookie())]),
+        AppendHeaders([
+            (header::SET_COOKIE, session::clear_session_cookie()),
+            (header::SET_COOKIE, session::clear_legacy_session_cookie()),
+        ]),
     ))
 }
 

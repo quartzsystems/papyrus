@@ -32,7 +32,7 @@ A user without MFA must sign in exactly as today, with the same request and the 
 ## 2. What exists today (verified in the repo)
 
 - `POST /api/v1/auth/login` (`routes/auth.rs`) checks the password, creates a row in
-  `sessions`, sets the `papyrus_session` cookie and returns `SessionInfo`.
+  `sessions`, sets the `__Host-papyrus_session` cookie and returns `SessionInfo`.
 - `session::require_session` guards every protected route and enforces CSRF.
 - `rate_limit::LoginLimiter` counts failed logins in memory per IP (30) and per e-mail
   (5) in 15-minute windows.
@@ -167,7 +167,7 @@ code or secret get a hand-written `Debug` that omits it, as `LoginRequest` does.
 - Wrong password, unknown user, rate limit: unchanged.
 - Correct password, MFA not enabled: unchanged. `200` + `SessionInfo` + session cookie.
 - Correct password, MFA enabled: **`202`** + `MfaChallenge`, no session. Sets cookie
-  `papyrus_mfa` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth/mfa;
+  `__Secure-papyrus_mfa` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth/mfa;
   Max-Age=300`) holding a random token whose SHA-256 is stored in `login_challenges`.
   Any earlier challenge for that user is deleted. `users.last_login_at` and the
   `auth.login` audit row are **not** written yet; write `auth.mfa_challenge` instead.
@@ -176,14 +176,14 @@ code or secret get a hand-written `Debug` that omits it, as `LoginRequest` does.
 MfaChallenge { mfa_required: true, methods: ["totp", "recovery_code"], expires_at }
 ```
 
-**`POST /auth/mfa/verify`** (new, public route, needs the `papyrus_mfa` cookie)
+**`POST /auth/mfa/verify`** (new, public route, needs the `__Secure-papyrus_mfa` cookie)
 
 Body: exactly one of `code` (TOTP) or `recovery_code`. Both or neither is `400`.
 
 - Success: delete the challenge, create the session exactly as password login does
   today (extract the shared part of `login` into one function; do not duplicate it),
   record the login, write `auth.login` with detail `{"mfa": "totp"}` or
-  `{"mfa": "recovery_code"}`, set the session cookie, clear `papyrus_mfa`. `200` +
+  `{"mfa": "recovery_code"}`, set the session cookie, clear `__Secure-papyrus_mfa`. `200` +
   `SessionInfo`. A used recovery code is marked `used_at` in the same transaction and
   also writes `mfa.recovery_code_used`.
 - Wrong code: `401` code `mfa_invalid_code`. Increments `login_challenges.attempts`
@@ -314,7 +314,7 @@ API (`src/server/api/tests/mfa.rs`, generating real codes from the returned secr
 - A user without MFA signs in with `200` exactly as before.
 - Enroll needs the right password; confirm with a wrong code fails and with a right
   code enables MFA, returns 10 codes and ends the user's other sessions.
-- Login then returns `202` with no session cookie, and the `papyrus_mfa` cookie alone
+- Login then returns `202` with no session cookie, and the `__Secure-papyrus_mfa` cookie alone
   is rejected by a protected route.
 - Verify with a valid code returns `200`, sets the session, and the same code used
   again in a new challenge is refused.
@@ -380,7 +380,7 @@ or per-group MFA policy, password change and reset flows, API keys, SSO.
 
 | Decision | Value |
 |---|---|
-| Sign-in with MFA | `202` + `papyrus_mfa` cookie, then `/auth/mfa/verify` |
+| Sign-in with MFA | `202` + `__Secure-papyrus_mfa` cookie, then `/auth/mfa/verify` |
 | QR code | Drawn by the UI from `otpauth_uri`; the server returns no image |
 | Policy | One instance-wide `require_mfa` switch, enforced server side |
 | Admin reset permission | `UsersManage`, plus `AdministratorManage` for administrators |

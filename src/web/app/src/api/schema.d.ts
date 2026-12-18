@@ -39,7 +39,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in. Without a second factor this sets the session cookie. With one,
-         *     it answers 202 and sets the `papyrus_mfa` cookie instead: finish with
+         *     it answers 202 and sets the `__Secure-papyrus_mfa` cookie instead: finish with
          *     `POST /auth/mfa/verify`.
          */
         post: operations["login"];
@@ -77,7 +77,7 @@ export interface paths {
         put?: never;
         /**
          * Finish signing in with the second factor, after `POST /auth/login`
-         *     answered 202. Needs the `papyrus_mfa` cookie that response set. Sets the
+         *     answered 202. Needs the `__Secure-papyrus_mfa` cookie that response set. Sets the
          *     session cookie, like a sign-in without a second factor.
          */
         post: operations["verifyMfa"];
@@ -1090,7 +1090,7 @@ export interface components {
         };
         /**
          * @description The password was right; the second factor comes next, at
-         *     `POST /auth/mfa/verify` with the `papyrus_mfa` cookie this response set.
+         *     `POST /auth/mfa/verify` with the `__Secure-papyrus_mfa` cookie this response set.
          */
         MfaChallenge: {
             /**
@@ -1581,7 +1581,7 @@ export interface operations {
             /** @description Signed in; the session cookie is set */
             200: {
                 headers: {
-                    /** @description papyrus_session cookie */
+                    /** @description __Host-papyrus_session cookie */
                     "set-cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -1592,7 +1592,7 @@ export interface operations {
             /** @description The password is right; a second factor is needed. No session yet */
             202: {
                 headers: {
-                    /** @description papyrus_mfa cookie */
+                    /** @description __Secure-papyrus_mfa cookie */
                     "set-cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -1663,7 +1663,7 @@ export interface operations {
             /** @description Signed in; the session cookie is set */
             200: {
                 headers: {
-                    /** @description papyrus_session cookie; papyrus_mfa is cleared */
+                    /** @description __Host-__Host-papyrus_session cookie; __Secure-papyrus_mfa is cleared */
                     "set-cookie"?: string;
                     [name: string]: unknown;
                 };

@@ -27,7 +27,12 @@ async fn login_me_logout(pool: PgPool) {
         .unwrap()
         .to_str()
         .unwrap();
-    for attr in ["papyrus_session=", "HttpOnly", "Secure", "SameSite=Lax"] {
+    for attr in [
+        "__Host-papyrus_session=",
+        "HttpOnly",
+        "Secure",
+        "SameSite=Lax",
+    ] {
         assert!(cookie.contains(attr), "{cookie}");
     }
     assert_eq!(res.json()["user"]["email"], "admin@example.com");
@@ -54,6 +59,43 @@ async fn login_me_logout(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(audit, ["auth.login", "auth.login", "auth.logout"]);
+}
+
+/// The session cookie is `__Host-` prefixed: a valid token under the old name
+/// is not a session, and signing out clears both names.
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn only_the_prefixed_cookie_is_a_session(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("a@example.com", PW, model::Role::ReadOnly)
+        .await;
+    let session = app.login("a@example.com", PW).await;
+    let (name, token) = session.cookie.split_once('=').unwrap();
+    assert_eq!(name, "__Host-papyrus_session");
+
+    let old = format!("papyrus_session={token}");
+    let res = app
+        .request(Method::GET, "/api/v1/me", None, &[("cookie", &old)])
+        .await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+
+    let out = app
+        .send(Method::POST, "/api/v1/auth/logout", None, &session)
+        .await;
+    assert_eq!(out.status, StatusCode::NO_CONTENT);
+    let cleared: Vec<&str> = out
+        .headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .collect();
+    for name in ["__Host-papyrus_session=;", "papyrus_session=;"] {
+        assert!(
+            cleared
+                .iter()
+                .any(|c| c.starts_with(name) && c.contains("Max-Age=0") && c.contains("Path=/;")),
+            "{name} not cleared: {cleared:?}"
+        );
+    }
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
@@ -242,7 +284,7 @@ async fn non_json_login_is_problem_json(pool: PgPool) {
 async fn every_protected_route_requires_a_session(pool: PgPool) {
     let app = TestApp::new(pool);
     let doc = serde_json::to_value(api::openapi()).unwrap();
-    // The second sign-in step is public too: it needs the papyrus_mfa cookie,
+    // The second sign-in step is public too: it needs the __Secure-papyrus_mfa cookie,
     // which the tests in mfa.rs cover.
     let public = [
         "/api/v1/health",

@@ -16,14 +16,16 @@ use time::Duration;
 
 use crate::{AppState, error::ApiError};
 
-/// Name of the session cookie.
-pub const SESSION_COOKIE: &str = "papyrus_session";
+/// Name of the session cookie. `__Host-`: the browser keeps it only if it is
+/// `Secure`, has `Path=/` and no `Domain`, so no subdomain can set or shadow it.
+pub const SESSION_COOKIE: &str = "__Host-papyrus_session";
 /// Header carrying the CSRF token on mutating requests.
 pub const CSRF_HEADER: &str = "x-csrf-token";
 /// Absolute session lifetime.
 pub const SESSION_TTL: Duration = Duration::hours(12);
 /// Name of the cookie that carries a sign-in waiting for its second factor.
-pub const MFA_COOKIE: &str = "papyrus_mfa";
+/// Its narrow `Path` rules out `__Host-`; `__Secure-` still requires `Secure`.
+pub const MFA_COOKIE: &str = "__Secure-papyrus_mfa";
 /// The only path the MFA cookie is sent to.
 pub const MFA_COOKIE_PATH: &str = "/api/v1/auth/mfa";
 /// How long the second factor may take after the password.
@@ -139,6 +141,15 @@ pub fn session_cookie(secret: &str) -> Result<HeaderValue, ApiError> {
 
 /// `Set-Cookie` value that removes the session cookie.
 pub fn clear_session_cookie() -> HeaderValue {
+    HeaderValue::from_static(
+        "__Host-papyrus_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+    )
+}
+
+/// `Set-Cookie` value that removes the session cookie's old name,
+/// `papyrus_session`, left from before the `__Host-` prefix: it is never
+/// read, only cleared at sign-out so browsers stop sending it.
+pub fn clear_legacy_session_cookie() -> HeaderValue {
     HeaderValue::from_static("papyrus_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
 }
 
@@ -154,7 +165,7 @@ pub fn mfa_cookie(secret: &str) -> Result<HeaderValue, ApiError> {
 /// `Set-Cookie` value that removes the challenge cookie.
 pub fn clear_mfa_cookie() -> HeaderValue {
     HeaderValue::from_static(
-        "papyrus_mfa=; Path=/api/v1/auth/mfa; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
+        "__Secure-papyrus_mfa=; Path=/api/v1/auth/mfa; Max-Age=0; HttpOnly; Secure; SameSite=Strict",
     )
 }
 
@@ -212,22 +223,51 @@ mod tests {
         let mut h = HeaderMap::new();
         h.append(
             header::COOKIE,
-            HeaderValue::from_static("a=1; papyrus_session=tok; b=2"),
+            HeaderValue::from_static("a=1; __Host-papyrus_session=tok; b=2"),
         );
         assert_eq!(cookie(&h, SESSION_COOKIE), Some("tok"));
         assert_eq!(cookie(&h, "missing"), None);
         let mut empty = HeaderMap::new();
-        empty.append(header::COOKIE, HeaderValue::from_static("papyrus_session="));
+        empty.append(
+            header::COOKIE,
+            HeaderValue::from_static("__Host-papyrus_session="),
+        );
         assert_eq!(cookie(&empty, SESSION_COOKIE), None);
+        // The old name is not the session cookie.
+        let mut old = HeaderMap::new();
+        old.append(
+            header::COOKIE,
+            HeaderValue::from_static("papyrus_session=tok"),
+        );
+        assert_eq!(cookie(&old, SESSION_COOKIE), None);
     }
 
     #[test]
     fn session_cookie_is_locked_down() {
         let v = session_cookie("abc").unwrap();
         let s = v.to_str().unwrap();
-        for attr in ["HttpOnly", "Secure", "SameSite=Lax", "Path=/"] {
+        assert!(s.starts_with("__Host-papyrus_session=abc;"), "{s}");
+        for attr in ["HttpOnly", "Secure", "SameSite=Lax", "Path=/;"] {
             assert!(s.contains(attr), "{s} lacks {attr}");
         }
+        // `__Host-` cookies must not name a domain.
+        assert!(!s.contains("Domain"), "{s}");
+        for clear in [clear_session_cookie(), clear_legacy_session_cookie()] {
+            let c = clear.to_str().unwrap();
+            assert!(c.contains("Max-Age=0") && c.contains("Path=/;"), "{c}");
+        }
+        assert!(
+            clear_session_cookie()
+                .to_str()
+                .unwrap()
+                .starts_with("__Host-papyrus_session=;")
+        );
+        assert!(
+            clear_legacy_session_cookie()
+                .to_str()
+                .unwrap()
+                .starts_with("papyrus_session=;")
+        );
     }
 
     #[test]
@@ -235,7 +275,7 @@ mod tests {
         let v = mfa_cookie("abc").unwrap();
         let s = v.to_str().unwrap();
         for attr in [
-            "papyrus_mfa=abc",
+            "__Secure-papyrus_mfa=abc",
             "HttpOnly",
             "Secure",
             "SameSite=Strict",

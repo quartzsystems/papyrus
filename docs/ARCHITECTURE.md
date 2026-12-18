@@ -72,6 +72,11 @@ types (`src/web/app/src/api/schema.d.ts`) are generated from it.
 - Tenant-owned tables carry `organization_id uuid not null` with an index.
 - `audit_log` is append-only (a trigger rejects `UPDATE` and `DELETE`).
 - Session tokens are stored only as SHA-256 hashes; passwords as argon2id PHC strings.
+- The session cookie is `__Host-papyrus_session`: the prefix makes the browser
+  refuse it unless it is `Secure`, `Path=/` and without `Domain`, so no other
+  host under the same domain can set or shadow it. The MFA cookie's narrower
+  `Path` allows only `__Secure-`. Sign-out also clears the pre-prefix
+  `papyrus_session` name, which is never read.
 
 M0 tables: `users`, `sessions`, `organizations`, `audit_log`.
 
@@ -79,13 +84,13 @@ M0 tables: `users`, `sessions`, `organizations`, `audit_log`.
 
 1. `POST /auth/login` checks the password (argon2id, in `spawn_blocking`). A user
    without a second factor gets a session at once: `200`, `SessionInfo` and the
-   `papyrus_session` cookie. A failure writes `auth.login_failed` with the
+   `__Host-papyrus_session` cookie. A failure writes `auth.login_failed` with the
    address only when it parses as one, else `{ "email": null, "malformed": true }`,
    so a password typed into the wrong field is never stored. An `email` over 254
    bytes or a `password` over `authn::MAX_PASSWORD_BYTES` is refused at once,
    with no lookup and no hashing.
 2. A user with a confirmed TOTP authenticator gets `202` and an `MfaChallenge`
-   instead, and a `papyrus_mfa` cookie (`SameSite=Strict`, sent only to
+   instead, and a `__Secure-papyrus_mfa` cookie (`SameSite=Strict`, sent only to
    `/api/v1/auth/mfa`, five minutes). Its token's SHA-256 is a `login_challenges`
    row, not a session: nothing behind the session middleware accepts it.
 3. `POST /auth/mfa/verify` takes a six-digit code or a recovery code. A right one

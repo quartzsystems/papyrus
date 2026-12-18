@@ -99,13 +99,16 @@ fn set_cookies(res: &TestResponse) -> Vec<String> {
         .collect()
 }
 
-/// The password step of a sign-in with MFA: the `papyrus_mfa` cookie.
+/// The password step of a sign-in with MFA: the `__Secure-papyrus_mfa` cookie.
 async fn start_login(app: &TestApp, email: &str) -> String {
     let res = app.try_login(email, PW).await;
     assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.json());
     let cookies = set_cookies(&res);
     assert_eq!(cookies.len(), 1, "{cookies:?}");
-    assert!(cookies[0].starts_with("papyrus_mfa="), "{cookies:?}");
+    assert!(
+        cookies[0].starts_with("__Secure-papyrus_mfa="),
+        "{cookies:?}"
+    );
     cookies[0].split(';').next().unwrap().to_owned()
 }
 
@@ -124,7 +127,7 @@ fn session_from(res: &TestResponse) -> Session {
     assert_eq!(res.status, StatusCode::OK, "{}", res.json());
     let cookie = set_cookies(res)
         .into_iter()
-        .find(|c| c.starts_with("papyrus_session="))
+        .find(|c| c.starts_with("__Host-papyrus_session="))
         .unwrap()
         .split(';')
         .next()
@@ -313,7 +316,7 @@ async fn enroll_confirm_and_sign_in_with_a_code(pool: PgPool) {
     assert!(
         set_cookies(&res)
             .iter()
-            .any(|c| c.starts_with("papyrus_mfa=;") && c.contains("Max-Age=0"))
+            .any(|c| c.starts_with("__Secure-papyrus_mfa=;") && c.contains("Max-Age=0"))
     );
     let me = app.send(Method::GET, "/api/v1/me", None, &signed_in).await;
     assert_eq!(me.status, StatusCode::OK);
@@ -554,7 +557,7 @@ async fn expired_challenges_are_refused(pool: PgPool) {
     assert_eq!(res.json()["code"], "mfa_challenge_expired");
     let res = verify(
         &app,
-        "papyrus_mfa=nonsense",
+        "__Secure-papyrus_mfa=nonsense",
         json!({ "code": code(&enabled.secret) }),
     )
     .await;

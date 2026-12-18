@@ -143,3 +143,7 @@ All notable changes to Papyrus are recorded here. Add entries under
 - Every response carries a Content Security Policy, HSTS, `Referrer-Policy`,
   `X-Content-Type-Options`, `X-Frame-Options` and `Permissions-Policy`, and API
   responses that set no caching of their own are `Cache-Control: no-store`.
+- The session cookie is now `__Host-papyrus_session` and the sign-in challenge
+  cookie `__Secure-papyrus_mfa`. **Everyone is signed out by this upgrade**:
+  sessions under the old `papyrus_session` name are no longer accepted, and
+  signing out clears that name too.
