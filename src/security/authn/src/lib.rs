@@ -2,12 +2,17 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-//! Password hashing, session tokens and CSRF tokens.
+//! Password hashing, session tokens, CSRF tokens, TOTP and recovery codes.
 //!
 //! - Passwords are hashed with argon2id (default parameters) into PHC strings.
 //! - Session tokens are 32 random bytes, base64url in the cookie; only their
 //!   SHA-256 is stored, so the sessions table holds nothing a client could replay.
 //! - CSRF tokens are 32 random bytes, base64url, compared in constant time.
+//! - [`totp`]: RFC 6238 one-time codes for the second sign-in factor.
+//! - [`recovery`]: single-use recovery codes, stored as SHA-256.
+
+pub mod recovery;
+pub mod totp;
 
 use argon2::{
     Argon2,
