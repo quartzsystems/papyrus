@@ -38,6 +38,8 @@ enum Command {
     Serve,
     /// Apply pending database migrations
     Migrate,
+    /// Print the OpenAPI document (JSON) to standard output
+    Openapi,
     /// Instance administration
     Admin {
         #[command(subcommand)]
@@ -47,6 +49,10 @@ enum Command {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Command::Openapi = cli.command {
+        println!("{}", api::openapi().to_pretty_json()?);
+        return Ok(());
+    }
     let config = Config::load(cli.config.as_deref())?;
     telemetry::init(config.log_format);
 
@@ -58,6 +64,7 @@ fn main() -> Result<()> {
             Command::Serve => serve::run(config).await,
             Command::Migrate => migrate(&config).await,
             Command::Admin { command } => admin::run(&config, command).await,
+            Command::Openapi => Ok(()),
         }
     })
 }

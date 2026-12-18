@@ -132,6 +132,29 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     parts().doc
 }
 
+/// Swagger UI, in debug builds only. Loads its assets from a CDN so release
+/// builds carry nothing for it.
+#[cfg(debug_assertions)]
+async fn swagger_ui() -> axum::response::Html<&'static str> {
+    axum::response::Html(
+        r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Papyrus API</title>
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js" crossorigin></script>
+<script>
+window.ui = SwaggerUIBundle({ url: "/api/openapi.json", dom_id: "#swagger-ui", withCredentials: true });
+</script>
+</body>
+</html>"##,
+    )
+}
+
 /// The API application: `/api/v1/*`, `/api/openapi.json`, and problem+json 404s
 /// for any other `/api/...` path.
 pub fn app(state: AppState) -> Router {
@@ -144,9 +167,12 @@ pub fn app(state: AppState) -> Router {
         state.clone(),
         session::require_session,
     ));
-    public
+    let router = public
         .merge(protected)
-        .route("/api/openapi.json", get(move || async move { Json(doc) }))
+        .route("/api/openapi.json", get(move || async move { Json(doc) }));
+    #[cfg(debug_assertions)]
+    let router = router.route("/api/docs", get(swagger_ui));
+    router
         .route("/api", axum::routing::any(error::api_not_found))
         .route("/api/{*rest}", axum::routing::any(error::api_not_found))
         .with_state(state)
