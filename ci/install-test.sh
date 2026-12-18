@@ -14,6 +14,11 @@
 # local HTTP server through PAPYRUS_RELEASE_BASE. systemd does not run in the
 # container, so starting the service is not checked here. The uninstall cases
 # run a PostgreSQL server inside the container.
+#
+# The packages are built locally and not signed by the release key, so most
+# cases run install.sh with PAPYRUS_INSECURE_SKIP_SIGNATURE=1. The signature
+# cases sign with a throwaway key and run a copy of install.sh that carries
+# that key instead of the release key.
 
 set -euo pipefail
 
@@ -123,9 +128,9 @@ inside() {
   if command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -y -qq curl ca-certificates python3 systemd >/dev/null
+    apt-get install -y -qq curl ca-certificates python3 systemd gnupg >/dev/null
   else
-    dnf install -y -q python3 systemd util-linux >/dev/null
+    dnf install -y -q python3 systemd util-linux gnupg2 >/dev/null
   fi
 
   local v1 v2 rel=/srv/release
@@ -140,6 +145,7 @@ inside() {
   cp /dist-next/*.deb /dist-next/*.rpm "$rel/bad/"
   sed -E 's/^[0-9a-f]{64}/0000000000000000000000000000000000000000000000000000000000000000/' \
     /dist-next/SHA256SUMS > "$rel/bad/SHA256SUMS"
+  sign_releases "$rel"
 
   # No --directory: AlmaLinux 8 ships Python 3.6.
   (cd "$rel" && exec python3 -m http.server 8000 --bind 127.0.0.1 >/tmp/http.log 2>&1) &
@@ -152,10 +158,54 @@ inside() {
     sleep 0.2
   done
   [ "$up" = 1 ] || fail "local HTTP server did not start: $(cat /tmp/http.log)"
-  local base=http://127.0.0.1:8000
+  local base=http://127.0.0.1:8000 out
+  # Every run below that does not unset it installs unsigned local packages.
+  export PAPYRUS_INSECURE_SKIP_SIGNATURE=1
 
-  say "fresh install of $v1 (external database)"
-  PAPYRUS_RELEASE_BASE="$base/v1" bash /repo/install.sh --external-database
+  say "skipping the signature check needs PAPYRUS_RELEASE_BASE"
+  if out="$(bash /repo/install.sh --external-database 2>&1)"; then
+    echo "$out"
+    fail "PAPYRUS_INSECURE_SKIP_SIGNATURE=1 was accepted without PAPYRUS_RELEASE_BASE"
+  fi
+  echo "$out"
+  grep -q "only together with PAPYRUS_RELEASE_BASE" <<<"$out" || fail "the refusal did not say why"
+  ! command -v papyrus >/dev/null || fail "something was installed"
+
+  say "a release signed by another key is refused by install.sh"
+  if out="$(env -u PAPYRUS_INSECURE_SKIP_SIGNATURE PAPYRUS_RELEASE_BASE="$base/v1" \
+    bash /repo/install.sh --external-database 2>&1)"; then
+    echo "$out"
+    fail "install.sh accepted a signature that is not by the release key"
+  fi
+  echo "$out"
+  grep -q "nothing was installed" <<<"$out" || fail "the refusal did not say nothing was installed"
+  ! command -v papyrus >/dev/null || fail "something was installed"
+
+  say "a release without a signature is refused"
+  if out="$(env -u PAPYRUS_INSECURE_SKIP_SIGNATURE PAPYRUS_RELEASE_BASE="$base/bad" \
+    bash "$SIGNED_INSTALL" --external-database 2>&1)"; then
+    echo "$out"
+    fail "install.sh accepted a release without SHA256SUMS.asc"
+  fi
+  echo "$out"
+  grep -q "SHA256SUMS.asc.*nothing was installed" <<<"$out" || fail "the refusal did not name the missing signature"
+  ! command -v papyrus >/dev/null || fail "something was installed"
+
+  say "a SHA256SUMS changed after signing is refused"
+  if out="$(env -u PAPYRUS_INSECURE_SKIP_SIGNATURE PAPYRUS_RELEASE_BASE="$base/tampered" \
+    bash "$SIGNED_INSTALL" --external-database 2>&1)"; then
+    echo "$out"
+    fail "install.sh accepted a tampered SHA256SUMS"
+  fi
+  echo "$out"
+  grep -q "valid signature.*nothing was installed" <<<"$out" || fail "the refusal did not name the signature"
+  ! command -v papyrus >/dev/null || fail "something was installed"
+
+  say "fresh install of $v1 (external database, signature checked)"
+  out="$(env -u PAPYRUS_INSECURE_SKIP_SIGNATURE PAPYRUS_RELEASE_BASE="$base/v1" \
+    bash "$SIGNED_INSTALL" --external-database)"
+  echo "$out"
+  grep -q "signature verified" <<<"$out" || fail "the signature was not reported as verified"
   expect_version "$v1" "fresh install"
   id papyrus >/dev/null || fail "papyrus user missing"
   [ "$(stat -c '%a %U' /etc/papyrus/master.key)" = "600 papyrus" ] || fail "master.key permissions"
@@ -163,11 +213,12 @@ inside() {
   [ -d /var/lib/papyrus ] || fail "/var/lib/papyrus missing"
 
   say "re-run is a no-op"
-  local key_before out
+  local key_before
   key_before="$(sha256sum /etc/papyrus/master.key)"
-  out="$(PAPYRUS_RELEASE_BASE="$base/v1" bash /repo/install.sh)"
+  out="$(PAPYRUS_RELEASE_BASE="$base/v1" bash /repo/install.sh 2>&1)"
   echo "$out"
   grep -q "up to date" <<<"$out" || fail "second run did not report up to date"
+  grep -q "WARNING: not checking the signature" <<<"$out" || fail "skipping the signature check printed no warning"
   [ "$(sha256sum /etc/papyrus/master.key)" = "$key_before" ] || fail "master.key changed on re-run"
 
   say "edit config, add state"
@@ -204,6 +255,39 @@ inside() {
   uninstall_tests "$base" "$v2"
 
   say "PASS on $PRETTY_NAME: install $v1, no-op re-run, update to $v2 with config, key and state kept, local PostgreSQL setup, every uninstall case"
+}
+
+# Signs v1 and v2 under release dir $1 with a throwaway key, adds a release
+# whose SHA256SUMS was changed after signing, and writes SIGNED_INSTALL: a copy
+# of install.sh carrying the throwaway key in place of the release key.
+SIGNED_INSTALL=/tmp/install-test-signed.sh
+sign_releases() {
+  local rel="$1" d
+  export GNUPGHOME=/tmp/install-test-gnupg
+  install -d -m 700 "$GNUPGHOME"
+  gpg --batch --quiet --pinentry-mode loopback --passphrase '' \
+    --quick-gen-key "Papyrus install test" ed25519 sign never
+  gpg --batch --armor --export "Papyrus install test" > /tmp/install-test-key.asc
+  for d in v1 v2; do
+    gpg --batch --yes --armor --detach-sign --output "$rel/$d/SHA256SUMS.asc" "$rel/$d/SHA256SUMS"
+  done
+  mkdir -p "$rel/tampered"
+  cp /dist-next/*.deb /dist-next/*.rpm "$rel/v2/SHA256SUMS.asc" "$rel/tampered/"
+  { cat "$rel/v2/SHA256SUMS"; echo "0000000000000000000000000000000000000000000000000000000000000000  extra"; } \
+    > "$rel/tampered/SHA256SUMS"
+  unset GNUPGHOME
+
+  awk -v keyfile=/tmp/install-test-key.asc '
+    /^-----BEGIN PGP PUBLIC KEY BLOCK-----$/ {
+      while ((getline line < keyfile) > 0) print line
+      skip = 1
+      next
+    }
+    skip && /^-----END PGP PUBLIC KEY BLOCK-----$/ { skip = 0; next }
+    !skip { print }
+  ' /repo/install.sh > "$SIGNED_INSTALL"
+  grep -qF "$(sed -n 3p /tmp/install-test-key.asc)" "$SIGNED_INSTALL" || fail "the test key is not in $SIGNED_INSTALL"
+  ! cmp -s /repo/install.sh "$SIGNED_INSTALL" || fail "$SIGNED_INSTALL still carries the release key"
 }
 
 uninstall_tests() {

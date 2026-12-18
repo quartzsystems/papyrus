@@ -16,6 +16,10 @@
 #   uninstall.sh
 #   SHA256SUMS      checksums of all of the above
 #
+# It fails if the release signing key inline in install.sh or uninstall.sh
+# differs from src/packaging/release-signing-key.asc. The release workflow
+# signs SHA256SUMS (SHA256SUMS.asc) after this; see docs/releasing.md.
+#
 # The version comes from ci/version.sh. --version is for the install/update
 # test only: it rebuilds this commit as if VERSION said X.Y.Z.
 
@@ -24,10 +28,19 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TARGET=x86_64-unknown-linux-musl
+RELEASE_KEY=src/packaging/release-signing-key.asc
 
 die() {
   echo "package.sh: $*" >&2
   exit 1
+}
+
+# Fails unless the key block inline in script $1 is exactly $RELEASE_KEY.
+check_inline_key() {
+  local script="$1"
+  sed -n '/^-----BEGIN PGP PUBLIC KEY BLOCK-----$/,/^-----END PGP PUBLIC KEY BLOCK-----$/p' "$script" |
+    cmp -s - "$RELEASE_KEY" ||
+    die "the release key inline in $script differs from $RELEASE_KEY"
 }
 
 main() {
@@ -50,6 +63,9 @@ main() {
   for tool in cargo bun cargo-deb cargo-generate-rpm sha256sum file; do
     command -v "$tool" >/dev/null || die "$tool is required"
   done
+  [ -f "$RELEASE_KEY" ] || die "$RELEASE_KEY not found"
+  check_inline_key install.sh
+  check_inline_key uninstall.sh
 
   if [ "$skip_build" -eq 0 ]; then
     (cd src/web/app && bun install --frozen-lockfile && bun run build)

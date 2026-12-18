@@ -199,3 +199,7 @@ All notable changes to Papyrus are recorded here. Add entries under
 - Web UI: a shown password or one-time code hides itself after 30 seconds, and
   when the tab is hidden or the page is left. 30 seconds after copying one, the
   clipboard is emptied if it still holds it.
+- Releases sign `SHA256SUMS` (`SHA256SUMS.asc`). `install.sh` carries the release
+  key and refuses a release whose signature is missing or bad, or a system without
+  `gpgv`; `PAPYRUS_INSECURE_SKIP_SIGNATURE=1` skips the check only together with
+  `PAPYRUS_RELEASE_BASE`. See `docs/INSTALL.md` for checking a release by hand.

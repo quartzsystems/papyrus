@@ -9,10 +9,32 @@ and needs PostgreSQL 15 or newer, on the same machine or elsewhere.
 curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo bash
 ```
 
-The script downloads `SHA256SUMS` and the package for this distribution from the latest
-release, verifies the checksum, and installs it with `apt-get` or `dnf`. Run it again
+The script downloads `SHA256SUMS`, its signature `SHA256SUMS.asc` and the package for
+this distribution from the latest release. It checks the signature with `gpgv` against
+the Papyrus release key it carries, then the package's checksum, and installs it with
+`apt-get` or `dnf`. A missing or bad signature, or no `gpgv` (package `gpgv` on Debian
+and Ubuntu, `gnupg2` on RHEL), stops it before anything is installed. Run it again
 to update; the configuration, the master key and all data are kept, and PostgreSQL is
-not touched. `PAPYRUS_VERSION=X.Y.Z` installs a particular release.
+not touched. `PAPYRUS_VERSION=X.Y.Z` installs a particular release; releases before
+signing began have no `SHA256SUMS.asc` and cannot be installed with the script.
+
+### Verifying a release by hand
+
+The release key is `src/packaging/release-signing-key.asc` in the repository, with
+fingerprint `18639B2CB3605C01A3F265AEAED8F8B71DE803B3`; `install.sh` and `uninstall.sh`
+carry the same key. Take it from the repository (not from the release you are
+checking), compare the fingerprint, and check the release with it:
+
+```sh
+gpg --show-keys release-signing-key.asc          # fingerprint as above
+gpg --dearmor < release-signing-key.asc > release-key.gpg
+gpgv --keyring ./release-key.gpg SHA256SUMS.asc SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS    # the files you downloaded
+```
+
+`gpgv` must print `Good signature from "Papyrus releases (Quartz Systems)"`. If the
+key is ever replaced, the change is announced in the release notes and
+`CHANGELOG.md`, and the old key's revocation certificate is published.
 
 ### The database on a fresh install
 

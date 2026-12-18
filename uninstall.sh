@@ -32,6 +32,23 @@ PACKAGE=papyrus
 DB_PERMISSION_DENIED=3
 DB_UNREACHABLE=4
 
+# The release signing key, the same as src/packaging/release-signing-key.asc
+# (ci/package.sh fails if they differ). See docs/INSTALL.md to verify a
+# release by hand.
+release_key() {
+  cat <<'EOF'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEayWsCRYJKwYBBAHaRw8BAQdApPUVMO8H2WJOzrEuV2sEZNbqWjXr5eWxs0NP
+vftHi9O0IVBhcHlydXMgcmVsZWFzZXMgKFF1YXJ0eiBTeXN0ZW1zKYiTBBMWCgA7
+FiEEGGObLLNgXAGj8mWurtj4tx3oA7MFAmslrAkCGwMFCwkIBwICIgIGFQoJCAsC
+BBYCAwECHgcCF4AACgkQrtj4tx3oA7PVWAEAxGIVfBDMpoenV6Q15D++csQ1+k3i
+JbsQ8HGddkpYPF8A/0gS6bzZxXNYUISpQdfOtgG7jaCFogPihiDlyz9lYs4C
+=lzK6
+-----END PGP PUBLIC KEY BLOCK-----
+EOF
+}
+
 say() { printf 'papyrus-uninstall: %s\n' "$*"; }
 warn() { printf 'papyrus-uninstall: warning: %s\n' "$*" >&2; }
 die() {

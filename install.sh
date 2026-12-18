@@ -25,10 +25,16 @@
 #   PAPYRUS_VERSION=X.Y.Z       install this release instead of the latest
 #   PAPYRUS_ALLOW_DOWNGRADE=1   allow installing an older version
 #   PAPYRUS_RELEASE_BASE=URL    download from URL instead of GitHub (tests)
+#   PAPYRUS_INSECURE_SKIP_SIGNATURE=1
+#                               together with PAPYRUS_RELEASE_BASE only: do not
+#                               check the signature (locally built packages)
+#
+# SHA256SUMS must carry a valid signature (SHA256SUMS.asc) by the release
+# signing key below, checked with gpgv, before any checksum in it is read.
 #
 # The package itself holds all install and upgrade logic, so apt and dnf used
-# directly behave the same; this script adds the download, the checksum and
-# the first-time database setup.
+# directly behave the same; this script adds the download, the signature and
+# checksum checks and the first-time database setup.
 
 set -euo pipefail
 
@@ -42,6 +48,23 @@ say() { printf 'papyrus-install: %s\n' "$*"; }
 die() {
   printf 'papyrus-install: error: %s\n' "$*" >&2
   exit 1
+}
+
+# The release signing key, the same as src/packaging/release-signing-key.asc
+# (ci/package.sh fails if they differ). See docs/INSTALL.md to verify a
+# release by hand.
+release_key() {
+  cat <<'EOF'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEayWsCRYJKwYBBAHaRw8BAQdApPUVMO8H2WJOzrEuV2sEZNbqWjXr5eWxs0NP
+vftHi9O0IVBhcHlydXMgcmVsZWFzZXMgKFF1YXJ0eiBTeXN0ZW1zKYiTBBMWCgA7
+FiEEGGObLLNgXAGj8mWurtj4tx3oA7MFAmslrAkCGwMFCwkIBwICIgIGFQoJCAsC
+BBYCAwECHgcCF4AACgkQrtj4tx3oA7PVWAEAxGIVfBDMpoenV6Q15D++csQ1+k3i
+JbsQ8HGddkpYPF8A/0gS6bzZxXNYUISpQdfOtgG7jaCFogPihiDlyz9lYs4C
+=lzK6
+-----END PGP PUBLIC KEY BLOCK-----
+EOF
 }
 
 # Downloads URL to FILE with curl or wget.
@@ -69,6 +92,41 @@ package_family() {
   die "unsupported distribution '$ID' (ID_LIKE='$ID_LIKE'); Papyrus supports Debian- and RHEL-family systems"
 }
 
+# The gpgv program, or nothing.
+find_gpgv() {
+  local name
+  for name in gpgv gpgv2; do
+    if command -v "$name" >/dev/null 2>&1; then
+      command -v "$name"
+      return
+    fi
+  done
+}
+
+# Writes the binary form of the ASCII-armored key on stdin to stdout, so no
+# gpg is needed, only gpgv.
+dearmor() {
+  awk '
+    /^-----BEGIN / { header = 1; next }
+    /^-----END / { exit }
+    header && /^$/ { body = 1; next }
+    body && !/^=/ { print }
+  ' | base64 -d
+}
+
+# Verifies DIR/SHA256SUMS against DIR/SHA256SUMS.asc with the release key.
+verify_signature() {
+  local dir="$1" gpgv="$2"
+  install -d -m 700 "$dir/gnupg"
+  release_key | dearmor > "$dir/gnupg/release-key.gpg" ||
+    die "cannot read the release signing key; nothing was installed"
+  "$gpgv" --homedir "$dir/gnupg" --keyring "$dir/gnupg/release-key.gpg" \
+    "$dir/SHA256SUMS.asc" "$dir/SHA256SUMS" 2>"$dir/gpgv.log" || {
+    cat "$dir/gpgv.log" >&2
+    die "SHA256SUMS does not carry a valid signature by the Papyrus release key; nothing was installed"
+  }
+}
+
 usage() {
   cat <<'EOF'
 Usage: install.sh [--external-database] [--help]
@@ -81,7 +139,11 @@ migrates it and starts the service.
   --help                show this help
 
 Environment: PAPYRUS_DATABASE_URL (use this database on a fresh install),
-PAPYRUS_VERSION, PAPYRUS_ALLOW_DOWNGRADE, PAPYRUS_RELEASE_BASE.
+PAPYRUS_VERSION, PAPYRUS_ALLOW_DOWNGRADE, PAPYRUS_RELEASE_BASE,
+PAPYRUS_INSECURE_SKIP_SIGNATURE (with PAPYRUS_RELEASE_BASE only).
+
+The release is checked against its signature with gpgv before anything is
+installed.
 EOF
 }
 
@@ -284,6 +346,16 @@ main() {
     die "curl or wget is required"
   command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
 
+  local skip_signature=0 gpgv=""
+  if [ "${PAPYRUS_INSECURE_SKIP_SIGNATURE:-}" = 1 ]; then
+    [ -n "${PAPYRUS_RELEASE_BASE:-}" ] ||
+      die "PAPYRUS_INSECURE_SKIP_SIGNATURE=1 works only together with PAPYRUS_RELEASE_BASE; nothing was installed"
+    skip_signature=1
+  else
+    gpgv="$(find_gpgv)"
+    [ -n "$gpgv" ] || die "gpgv is required to check the release signature (package gpgv on Debian and Ubuntu, gnupg2 on RHEL); nothing was installed"
+  fi
+
   local family base pinned="${PAPYRUS_VERSION:-}"
   family="$(package_family)"
   if [ -n "$pinned" ] && ! [[ "$pinned" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -303,7 +375,15 @@ main() {
   trap "rm -rf '$tmp'" EXIT
 
   say "fetching $base/SHA256SUMS"
-  fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "cannot download $base/SHA256SUMS"
+  fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "cannot download $base/SHA256SUMS; nothing was installed"
+  if [ "$skip_signature" = 1 ]; then
+    printf 'papyrus-install: WARNING: not checking the signature of %s/SHA256SUMS (PAPYRUS_INSECURE_SKIP_SIGNATURE=1)\n' "$base" >&2
+  else
+    fetch "$base/SHA256SUMS.asc" "$tmp/SHA256SUMS.asc" ||
+      die "cannot download $base/SHA256SUMS.asc, the signature of SHA256SUMS; nothing was installed"
+    verify_signature "$tmp" "$gpgv"
+    say "signature verified"
+  fi
 
   local pattern
   if [ "$family" = deb ]; then
