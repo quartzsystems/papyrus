@@ -61,7 +61,26 @@ proxy in front of `127.0.0.1:8080`, and `sudo systemctl restart papyrus`.
 Installing `papyrus` with `apt` or `dnf` directly does none of the database setup; it
 behaves like `--external-database`.
 
-Back up `/etc/papyrus/master.key`. Without it, stored secrets cannot be decrypted.
+Back up `/etc/papyrus/master.key`. Without it, stored secrets cannot be decrypted,
+and Papyrus refuses to start against a database set up with a different key.
+
+Keep the host's clock synchronized (NTP, for example `systemd-timesyncd` or
+`chrony`). Two-factor codes are valid for 30 seconds, with one step of drift either
+side; a clock more than about a minute off rejects every code.
+
+### A user locked out of two-factor authentication
+
+An administrator can reset another user's two-factor authentication from the user's
+edit page in Admin / Users. If no administrator can sign in, reset it on the server:
+
+```sh
+sudo -u papyrus papyrus admin reset-mfa --email you@example.com
+```
+
+This turns off the user's authenticator and recovery codes, signs them out
+everywhere and writes an `mfa.reset` audit entry. They sign in with their password
+alone afterwards; if the instance requires two-factor authentication, they set it up
+again right away. It needs the database but not the master key.
 
 ## Uninstall
 

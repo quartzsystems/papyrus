@@ -28,10 +28,10 @@ Code is grouped by kind under `src/`; each group holds small crates.
 |---|---|---|
 | `core/release` | `VERSION` and build id, read from the root `VERSION` file at build time | nothing |
 | `core/model` | Domain types, typed ids (UUIDv7), validation | `release` |
-| `security/authn` | argon2id password hashing, session tokens, CSRF tokens | `model` |
+| `security/authn` | argon2id password hashing, session tokens, CSRF tokens, TOTP, recovery codes | `model` |
 | `security/authz` | `authorize(actor, action, resource)` | `model` |
 | `security/vault` | Envelope encryption: master key, data keys, seal/open | nothing |
-| `database/db` | Pool, repositories (plain SQL via `sqlx::query!`), migrations | `model` |
+| `database/db` | Pool, repositories (plain SQL via `sqlx::query!`), migrations, instance keys | `model`, `vault` |
 | `server/api` | axum router, handlers, session middleware, OpenAPI | `db`, `model`, `authn`, `authz`, `vault`, `release` |
 | `server/papyrus` | CLI, config, tracing, embedded UI, startup | everything |
 
@@ -41,11 +41,15 @@ axum or sqlx, so they are unit-tested without a database.
 ## Requests
 
 1. tower-http layers: tracing, compression.
-2. `/api/v1` routes are split into public (`health`, `ready`, `auth/login`) and
-   protected. The protected router is wrapped in the session middleware: it reads
-   the session cookie, looks up the session by the SHA-256 of its token, rejects
-   with 401 problem+json if absent or expired, and for mutating methods requires the
-   `X-CSRF-Token` header to match the session's CSRF token.
+2. `/api/v1` routes are split into public (`health`, `ready`, `auth/login`,
+   `auth/mfa/verify`) and protected. The protected router is wrapped in the session
+   middleware: it reads the session cookie, looks up the session by the SHA-256 of
+   its token, rejects with 401 problem+json if absent or expired, and for mutating
+   methods requires the `X-CSRF-Token` header to match the session's CSRF token.
+   While the instance requires MFA and the session's user has none, it lets through
+   only `MFA_ENROLLMENT_ROUTES` (`session.rs`) and answers everything else with
+   `403 mfa_enrollment_required`. The same query that loads the session reads that
+   setting.
 3. The handler builds an `authz::Actor` from the session and calls
    `authz::authorize(actor, action, resource)` before doing anything else.
 4. Mutations run in a transaction that also inserts the `audit_log` row.
@@ -65,12 +69,47 @@ types (`src/web/app/src/api/schema.d.ts`) are generated from it.
 
 M0 tables: `users`, `sessions`, `organizations`, `audit_log`.
 
+## Signing in
+
+1. `POST /auth/login` checks the password (argon2id, in `spawn_blocking`). A user
+   without a second factor gets a session at once: `200`, `SessionInfo` and the
+   `papyrus_session` cookie.
+2. A user with a confirmed TOTP authenticator gets `202` and an `MfaChallenge`
+   instead, and a `papyrus_mfa` cookie (`SameSite=Strict`, sent only to
+   `/api/v1/auth/mfa`, five minutes). Its token's SHA-256 is a `login_challenges`
+   row, not a session: nothing behind the session middleware accepts it.
+3. `POST /auth/mfa/verify` takes a six-digit code or a recovery code. A right one
+   deletes the challenge and starts the session through the same function the
+   password-only path uses. A TOTP step is accepted only if it is newer than the
+   user's `last_used_step`, in one `UPDATE`, so a code cannot be replayed.
+4. Wrong codes count against the challenge (five end it), against the user (ten in
+   a row lock code entry for 15 minutes, in `user_totp`) and in the in-memory login
+   rate limiter like wrong passwords.
+
+The `security` row of `settings` holds `require_mfa` and the password policy. With
+`require_mfa` on, a user without a second factor signs in with the password and
+gets `mfa_enrollment_required: true`; the web app's sign-in card then walks them
+through enrollment (`/me/mfa/totp/enroll`, `/me/mfa/totp/confirm`) before anything
+else.
+
 ## Secrets
 
 `vault` implements envelope encryption: the master key (32 random bytes, base64, in
-`master_key_file`) wraps per-organization data keys; values are sealed with
-XChaCha20-Poly1305 under a data key, with the owning row id as associated data. M0
-loads and validates the master key at startup; credentials arrive in M2.
+`master_key_file`) wraps data keys; values are sealed with XChaCha20-Poly1305 under a
+data key, with the owning row id as associated data.
+
+- Organization secrets (credentials, M2) will use one data key per organization,
+  wrapped with the organization id as associated data.
+- Secrets that belong to no organization use **instance keys**, one per purpose, in
+  `instance_keys`, wrapped with `papyrus:instance-key:<purpose>` as associated data.
+  `serve` loads (or on first start creates) the `auth` key with
+  `db::instance_keys::load_or_create` and keeps it in `AppState`; the master key is
+  dropped after that. A master key that does not unwrap the stored key stops
+  startup with a message saying the key file does not match the database.
+- Users' TOTP secrets are in `user_totp.secret_sealed`, sealed with the `auth` key
+  and the user id as associated data. Recovery codes are stored only as SHA-256 of
+  their normalized form, login challenge tokens only as SHA-256. No secret, code or
+  `otpauth` URI is written to the audit log, traces or `Debug` output.
 
 ## Build and delivery
 

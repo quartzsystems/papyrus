@@ -47,7 +47,7 @@ Do not use the names "IT Glue" or "Kaseya", their logos or UI assets anywhere.
 ```
 src/core/model       domain types, ids, validation (no I/O)
 src/core/release     VERSION and build id, read at build time
-src/security/authn   argon2id, session and CSRF tokens
+src/security/authn   argon2id, session and CSRF tokens, TOTP, recovery codes
 src/security/authz   authorize(actor, action, resource)
 src/security/vault   envelope encryption (master key, seal/open)
 src/database/db      pool, repositories, migration runner

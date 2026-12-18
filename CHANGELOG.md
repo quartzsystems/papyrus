@@ -86,3 +86,30 @@ All notable changes to Papyrus are recorded here. Add entries under
   Vendors / Support, Configurations; not built yet). Editing moves to
   `/organizations/<short id>/edit`. Sidebar headings collapse with the arrow on
   their right, remembered per browser.
+- Two-factor authentication with an authenticator app (TOTP, RFC 6238). Users
+  with it sign in with their password and then a six-digit code or one of ten
+  single-use recovery codes: `POST /api/v1/auth/login` answers `202` with an
+  `MfaChallenge` and a `papyrus_mfa` cookie, and `POST /api/v1/auth/mfa/verify`
+  starts the session. Users without it sign in exactly as before. Wrong codes
+  end the sign-in after five and lock code entry for 15 minutes after ten in a
+  row. Own account: `GET /api/v1/me/mfa`, `POST /api/v1/me/mfa/totp/enroll`,
+  `/confirm` and `/disable`, and `POST /api/v1/me/mfa/recovery-codes`.
+  `POST /api/v1/users/{id}/mfa/reset` and `papyrus admin reset-mfa --email`
+  turn it off for someone locked out. User records carry `mfa_enabled`; the
+  session carries `mfa_enrollment_required`.
+- Instance settings: `GET`/`PUT /api/v1/settings/security` with `require_mfa`
+  and a password policy (minimum length from 8 to 128, default 12, and
+  optional uppercase, lowercase, digit and symbol). With `require_mfa` on,
+  users without a second factor can only set one up until they have. New
+  passwords (API and `papyrus admin create`) follow the policy;
+  `GET /api/v1/password-policy` lets forms show it.
+- TOTP secrets are sealed with a new instance key (`instance_keys`), wrapped by
+  the master key. `papyrus serve` refuses to start if the master key does not
+  match the database. Keep the server's clock synchronized.
+- Web UI: the sign-in card asks for the code (or a recovery code) after the
+  password, and walks users the instance requires to use two-factor
+  authentication through setting it up: QR code, the key under it, a code to
+  confirm, then the recovery codes. Admin / Settings has a Security tab for the
+  MFA requirement and the password policy. A user's edit page shows whether
+  they use MFA and can reset it; the Users list shows it in the MFA column.
+  The user form checks the first password against the policy.
