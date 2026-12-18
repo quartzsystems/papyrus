@@ -8,17 +8,35 @@
 #
 #   curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo bash
 #
+# A fresh install with no database configured also sets up a local
+# PostgreSQL: it installs the distribution's server (15 or newer) if needed,
+# creates a "papyrus" role with a random password and a "papyrus" database,
+# writes database_url, migrates and starts the service. Updates and re-runs
+# never touch PostgreSQL.
+#
+# Options:
+#   --external-database         do not set up a local PostgreSQL; configure
+#                               database_url yourself (or set PAPYRUS_DATABASE_URL)
+#   --help                      show this help
+#
 # Environment:
+#   PAPYRUS_DATABASE_URL=URL    on a fresh install, use this database instead of
+#                               a local one (sudo PAPYRUS_DATABASE_URL=... bash)
 #   PAPYRUS_VERSION=X.Y.Z       install this release instead of the latest
 #   PAPYRUS_ALLOW_DOWNGRADE=1   allow installing an older version
 #   PAPYRUS_RELEASE_BASE=URL    download from URL instead of GitHub (tests)
 #
-# This script only downloads, verifies and hands the package to apt or dnf.
-# Everything that happens on install or upgrade lives in the package itself.
+# The package itself holds all install and upgrade logic, so apt and dnf used
+# directly behave the same; this script adds the download, the checksum and
+# the first-time database setup.
 
 set -euo pipefail
 
 REPO="quartzsystems/papyrus"
+CONFIG=/etc/papyrus/config.toml
+DB_NAME=papyrus
+DB_ROLE=papyrus
+MIN_PG_MAJOR=15
 
 say() { printf 'papyrus-install: %s\n' "$*"; }
 die() {
@@ -51,6 +69,178 @@ package_family() {
   die "unsupported distribution '$ID' (ID_LIKE='$ID_LIKE'); Papyrus supports Debian- and RHEL-family systems"
 }
 
+usage() {
+  cat <<'EOF'
+Usage: install.sh [--external-database] [--help]
+
+Installs Papyrus, or updates it in place. A fresh install with no database
+configured also sets up a local PostgreSQL (role and database "papyrus"),
+migrates it and starts the service.
+
+  --external-database   do not set up a local PostgreSQL
+  --help                show this help
+
+Environment: PAPYRUS_DATABASE_URL (use this database on a fresh install),
+PAPYRUS_VERSION, PAPYRUS_ALLOW_DOWNGRADE, PAPYRUS_RELEASE_BASE.
+EOF
+}
+
+# Succeeds if the configuration file sets database_url.
+database_configured() {
+  [ -f "$CONFIG" ] && grep -Eq '^[[:space:]]*database_url[[:space:]]*=' "$CONFIG"
+}
+
+# Writes database_url into the configuration, replacing the commented example.
+write_database_url() {
+  local url="$1" tmp
+  [[ "$url" != *[\"\\]* ]] || die "database URL must not contain quotes or backslashes"
+  tmp="$(mktemp "$CONFIG.XXXXXX")"
+  awk -v line="database_url = \"$url\"" '
+    !done && /^#[[:space:]]*database_url[[:space:]]*=/ { print line; done = 1; next }
+    !done && /^\[/ { print line; print ""; done = 1 }
+    { print }
+    END { if (!done) print line }
+  ' "$CONFIG" > "$tmp"
+  chown --reference="$CONFIG" "$tmp"
+  chmod --reference="$CONFIG" "$tmp"
+  mv "$tmp" "$CONFIG"
+}
+
+# psql as the postgres superuser over the local socket.
+psql_super() {
+  (cd / && runuser -u postgres -- psql -X -q -At -v ON_ERROR_STOP=1 -d postgres "$@")
+}
+
+postgres_up() {
+  id postgres >/dev/null 2>&1 && command -v psql >/dev/null 2>&1 &&
+    psql_super -c 'select 1' >/dev/null 2>&1
+}
+
+# The major version the package manager would install, or nothing.
+candidate_pg_major() {
+  if [ "$1" = deb ]; then
+    apt-cache show --no-all-versions postgresql 2>/dev/null |
+      sed -nE 's/^Depends:.*postgresql-([0-9]+).*/\1/p' | head -n 1
+  else
+    rpm -q --qf '%{VERSION}\n' postgresql-server 2>/dev/null | grep -Eo '^[0-9]+' | head -n 1
+  fi
+}
+
+# Installs, initializes and starts the distribution's PostgreSQL server unless
+# one is already running here.
+ensure_postgres() {
+  local family="$1"
+  if postgres_up; then
+    say "using the PostgreSQL server already running on this machine"
+    return
+  fi
+  if [ "$family" = deb ]; then
+    apt-get update -qq </dev/null
+    local major
+    major="$(candidate_pg_major deb)"
+    [ -n "$major" ] || die "this system offers no postgresql package; install PostgreSQL $MIN_PG_MAJOR or newer, or use --external-database"
+    [ "$major" -ge "$MIN_PG_MAJOR" ] || die "this distribution's PostgreSQL is $major, Papyrus needs $MIN_PG_MAJOR or newer.
+  Install a newer PostgreSQL (for example from apt.postgresql.org) and run this again,
+  or use an external database: --external-database"
+    say "installing PostgreSQL $major"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql </dev/null
+  else
+    local pm=dnf
+    command -v dnf >/dev/null 2>&1 || pm=yum
+    if ! rpm -q postgresql-server >/dev/null 2>&1; then
+      # RHEL 8 and 9 default to older streams; ask for 16 where streams exist.
+      local streams
+      streams="$("$pm" module list -q postgresql 2>/dev/null || true)"
+      if grep -qE '^postgresql[[:space:]]+16' <<<"$streams"; then
+        "$pm" module reset -y -q postgresql </dev/null >/dev/null 2>&1 || true
+        "$pm" module enable -y -q postgresql:16 </dev/null
+      fi
+      say "installing PostgreSQL"
+      "$pm" install -y -q postgresql-server </dev/null
+    fi
+    local major
+    major="$(candidate_pg_major rpm)"
+    [ -n "$major" ] && [ "$major" -ge "$MIN_PG_MAJOR" ] || die "the installed PostgreSQL is ${major:-unknown}, Papyrus needs $MIN_PG_MAJOR or newer; use --external-database"
+    if [ ! -f /var/lib/pgsql/data/PG_VERSION ]; then
+      postgresql-setup --initdb
+    fi
+  fi
+  if ! postgres_up && systemd_running; then
+    systemctl enable --now postgresql.service
+  fi
+  local i
+  for i in $(seq 1 30); do
+    postgres_up && break
+    sleep 1
+  done
+  postgres_up || die "PostgreSQL is installed but not running; start it and run this again"
+}
+
+# Lets the papyrus role sign in over TCP on loopback with its password. Some
+# distributions default to ident there.
+allow_password_login() {
+  local hba marker="# papyrus: added by install.sh"
+  hba="$(psql_super -c 'show hba_file')"
+  [ -f "$hba" ] || die "cannot find pg_hba.conf ($hba)"
+  if ! grep -qF "$marker" "$hba"; then
+    sed -i "1i $marker\\nhost    $DB_NAME    $DB_ROLE    127.0.0.1/32    scram-sha-256\\nhost    $DB_NAME    $DB_ROLE    ::1/128         scram-sha-256" "$hba"
+    psql_super -c 'select pg_reload_conf()' >/dev/null
+  fi
+}
+
+# Prepares the papyrus role and database on the local server and prints the
+# URL to use. Refuses a database that already holds data: it would belong to
+# another master key.
+provision_local_database() {
+  local family="$1" version major port password owner tables
+  ensure_postgres "$family"
+  major="$(psql_super -c 'show server_version_num')"
+  [ "$((major / 10000))" -ge "$MIN_PG_MAJOR" ] ||
+    die "the running PostgreSQL is $((major / 10000)), Papyrus needs $MIN_PG_MAJOR or newer; use --external-database"
+  version="$(psql_super -c 'show server_version')"
+  port="$(psql_super -c 'show port')"
+
+  owner="$(psql_super -c "select pg_get_userbyid(datdba) from pg_database where datname = '$DB_NAME'")"
+  if [ -n "$owner" ]; then
+    [ "$owner" = "$DB_ROLE" ] || die "a database named $DB_NAME already exists, owned by $owner; drop it or use --external-database"
+    tables="$(psql_super -d "$DB_NAME" -c "select count(*) from pg_tables where schemaname = 'public'")"
+    [ "$tables" = 0 ] || die "database $DB_NAME already holds data, which this new installation's master key could not read.
+  If it is yours, point Papyrus at it with its original configuration and master.key;
+  otherwise drop it first. Nothing was installed."
+  fi
+
+  password="$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
+  [ "${#password}" -ge 24 ] || die "could not generate a password"
+  # Over stdin, so the password never shows up in the process list.
+  psql_super >/dev/null <<SQL
+\\set pw '$password'
+select 'create role $DB_ROLE login' where not exists (select from pg_roles where rolname = '$DB_ROLE')\\gexec
+alter role $DB_ROLE with login password :'pw';
+select 'create database $DB_NAME owner $DB_ROLE' where not exists (select from pg_database where datname = '$DB_NAME')\\gexec
+SQL
+  allow_password_login
+  say "PostgreSQL $version: role $DB_ROLE and database $DB_NAME are ready on port $port"
+  LOCAL_DATABASE_URL="postgres://$DB_ROLE:$password@127.0.0.1:$port/$DB_NAME"
+}
+
+systemd_running() {
+  [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1
+}
+
+# Migrates the configured database and enables and starts the service.
+start_papyrus() {
+  say "migrating the database"
+  (cd / && runuser -u papyrus -- papyrus --config "$CONFIG" migrate) ||
+    die "migrating the database failed; check database_url in $CONFIG, then run: sudo -u papyrus papyrus migrate && sudo systemctl enable --now papyrus"
+  if systemd_running; then
+    systemctl enable --now papyrus.service
+    SERVICE_STATE="$(systemctl is-active papyrus.service 2>/dev/null || true)"
+    say "papyrus.service is $SERVICE_STATE"
+  else
+    say "systemd is not running here; start Papyrus with: systemctl enable --now papyrus"
+  fi
+}
+
 # Succeeds if version $1 is lower than version $2 (MAJOR.MINOR.PATCH).
 version_lt() {
   local -a a b
@@ -77,6 +267,16 @@ installed_version() {
 }
 
 main() {
+  local external=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --external-database) external=1 ;;
+      -h | --help) usage; return 0 ;;
+      *) usage >&2; die "unknown argument '$1'" ;;
+    esac
+    shift
+  done
+
   [ "$(id -u)" -eq 0 ] || die "run as root, for example: curl -fsSL ... | sudo bash"
   [ "$(uname -m)" = "x86_64" ] || die "only x86_64 is supported (this machine is $(uname -m))"
   command -v systemctl >/dev/null 2>&1 || die "systemd is required"
@@ -137,12 +337,37 @@ main() {
     downgrade=1
   fi
 
+  # How a fresh install gets its database. Updates never touch it.
+  local plan=none db_url=""
+  if [ -z "$current" ]; then
+    if database_configured; then
+      plan=existing
+    elif [ -n "${PAPYRUS_DATABASE_URL:-}" ]; then
+      plan=given
+      db_url="$PAPYRUS_DATABASE_URL"
+    elif [ "$external" = 1 ]; then
+      plan=manual
+    else
+      plan=local
+    fi
+  fi
+  if [ "$plan" = local ] || [ "$plan" = given ]; then
+    command -v runuser >/dev/null 2>&1 || die "runuser (util-linux) is required"
+  fi
+
   say "downloading $file"
   fetch "$base/$file" "$tmp/$file" || die "cannot download $base/$file"
   if ! (cd "$tmp" && printf '%s  %s\n' "$sum" "$file" | sha256sum -c --status); then
     die "checksum mismatch for $file; nothing was installed"
   fi
   say "checksum verified"
+
+  # Before the package: if this fails, nothing is installed and a re-run
+  # starts over.
+  if [ "$plan" = local ]; then
+    provision_local_database "$family"
+    db_url="$LOCAL_DATABASE_URL"
+  fi
 
   if [ "$family" = deb ]; then
     local args=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
@@ -162,26 +387,53 @@ main() {
   now="$(installed_version "$family")"
   [ "$now" = "$version" ] || die "the package manager did not install $version (installed: ${now:-none})"
 
-  if [ -z "$current" ]; then
+  if [ -n "$current" ]; then
+    local state
+    state="$(systemctl is-active papyrus 2>/dev/null || true)"
+    say "updated Papyrus from $current to $version (service: ${state:-unknown})"
+    return 0
+  fi
+
+  if [ "$plan" = manual ]; then
     cat <<EOF
 
 Papyrus $version is installed. Next steps:
 
-  1. Set database_url in /etc/papyrus/config.toml (PostgreSQL 15 or newer).
-  2. Create the first administrator:
+  1. Set database_url in $CONFIG (PostgreSQL $MIN_PG_MAJOR or newer).
+  2. Create the database schema:
+       sudo -u papyrus papyrus migrate
+  3. Create the first administrator:
        sudo -u papyrus papyrus admin create --email you@example.com \\
          --first-name Ada --last-name Lovelace
-     (run 'sudo -u papyrus papyrus migrate' first if the database is empty)
-  3. Start the service:
+  4. Start the service:
        sudo systemctl enable --now papyrus
 
 Back up /etc/papyrus/master.key: without it, stored secrets cannot be decrypted.
 EOF
-  else
-    local state
-    state="$(systemctl is-active papyrus 2>/dev/null || true)"
-    say "updated Papyrus from $current to $version (service: ${state:-unknown})"
+    return 0
   fi
+
+  if [ -n "$db_url" ]; then
+    write_database_url "$db_url"
+  fi
+  SERVICE_STATE=""
+  start_papyrus
+  local headline="Papyrus $version is installed."
+  [ "$SERVICE_STATE" = active ] && headline="Papyrus $version is installed and running on 127.0.0.1:8080."
+  cat <<EOF
+
+$headline
+
+  Create the first administrator:
+    sudo -u papyrus papyrus admin create --email you@example.com \\
+      --first-name Ada --last-name Lovelace
+
+  Then set public_url in $CONFIG to the address users will open, put a
+  TLS-terminating reverse proxy in front of 127.0.0.1:8080, and run
+  sudo systemctl restart papyrus.
+
+Back up /etc/papyrus/master.key: without it, stored secrets cannot be decrypted.
+EOF
 }
 
 main "$@"

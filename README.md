@@ -20,6 +20,9 @@ Papyrus is in early development. Not everything described above is built yet.
 curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo bash
 ```
 
+On a fresh install it also sets up PostgreSQL on the same machine and starts Papyrus;
+[docs/INSTALL.md](docs/INSTALL.md) explains how to use an existing database instead.
+
 Run the same command again at any time to update to the latest release. Your
 configuration and data are kept.
 

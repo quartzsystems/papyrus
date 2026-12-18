@@ -19,3 +19,9 @@ All notable changes to Papyrus are recorded here. Add entries under
   system user. Published with each release and listed in `SHA256SUMS`, as is
   `install.sh`.
 - `papyrus db info`, `papyrus db drop --yes` and `papyrus db wipe --yes`.
+- `install.sh` sets up PostgreSQL on a fresh install with no database
+  configured: installs the distribution's server (15 or newer) if none is
+  running, creates a `papyrus` role and database, writes `database_url`,
+  migrates and starts the service. `PAPYRUS_DATABASE_URL=...` uses another
+  database instead; `--external-database` skips the setup. Updates never touch
+  PostgreSQL.

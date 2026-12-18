@@ -11,15 +11,55 @@ curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/ins
 
 The script downloads `SHA256SUMS` and the package for this distribution from the latest
 release, verifies the checksum, and installs it with `apt-get` or `dnf`. Run it again
-to update; the configuration, the master key and all data are kept.
-`PAPYRUS_VERSION=X.Y.Z` installs a particular release.
+to update; the configuration, the master key and all data are kept, and PostgreSQL is
+not touched. `PAPYRUS_VERSION=X.Y.Z` installs a particular release.
 
-After the first install:
+### The database on a fresh install
+
+On the first install, if `/etc/papyrus/config.toml` has no `database_url`, the script
+sets up PostgreSQL on this machine before it installs the package:
+
+1. If no PostgreSQL server is running here, it installs the distribution's
+   (`postgresql` on Debian and Ubuntu, `postgresql-server` on RHEL and its rebuilds,
+   enabling the `postgresql:16` module stream on RHEL 8 and 9, whose default is older),
+   initializes it where needed and starts it. A server older than 15 is refused.
+2. It creates a `papyrus` role with a random password and a `papyrus` database owned
+   by it, and lets that role sign in with its password over `127.0.0.1` and `::1`
+   (three lines at the top of `pg_hba.conf`, marked `# papyrus: added by install.sh`).
+   If a `papyrus` database already exists and holds tables, or belongs to another role,
+   it stops and installs nothing: that data would belong to another master key.
+3. It installs the package, writes `database_url` into the configuration (mode 640,
+   readable by the `papyrus` group), runs `papyrus migrate` and
+   `systemctl enable --now papyrus`.
+
+The password is written only to `config.toml`; it is never printed. To use a database
+elsewhere instead:
+
+```sh
+# Papyrus connects to this database, migrates it and starts.
+curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo PAPYRUS_DATABASE_URL='postgres://papyrus:PASSWORD@db.example.com:5432/papyrus' bash
+
+# Papyrus is installed only; set database_url yourself, then migrate and start.
+curl -fsSL https://github.com/quartzsystems/papyrus/releases/latest/download/install.sh | sudo bash -s -- --external-database
+```
+
+With `--external-database` the next steps are:
 
 1. Set `database_url` in `/etc/papyrus/config.toml`.
 2. `sudo -u papyrus papyrus migrate`
-3. `sudo -u papyrus papyrus admin create --email you@example.com --first-name Ada --last-name Lovelace`
-4. `sudo systemctl enable --now papyrus`
+3. `sudo systemctl enable --now papyrus`
+
+Either way, create the first administrator once the database is migrated:
+
+```sh
+sudo -u papyrus papyrus admin create --email you@example.com --first-name Ada --last-name Lovelace
+```
+
+Then set `public_url` to the address users will open, put a TLS-terminating reverse
+proxy in front of `127.0.0.1:8080`, and `sudo systemctl restart papyrus`.
+
+Installing `papyrus` with `apt` or `dnf` directly does none of the database setup; it
+behaves like `--external-database`.
 
 Back up `/etc/papyrus/master.key`. Without it, stored secrets cannot be decrypted.
 
@@ -71,8 +111,11 @@ from the terminal even when piped from `curl`. Without a terminal it refuses unl
 
 It ends with a summary of what was removed.
 
-It never drops the PostgreSQL role, never uninstalls PostgreSQL, and never touches any
-database other than the one named in `database_url`. The name must be a plain
+It never drops the PostgreSQL role, never uninstalls PostgreSQL, never edits
+`pg_hba.conf`, and never touches any database other than the one named in
+`database_url`. A PostgreSQL that `install.sh` set up therefore stays installed, with
+the `papyrus` role and its `pg_hba.conf` lines; remove them yourself if you no longer
+need them. The name must be a plain
 identifier, and `postgres`, `template0` and `template1` are refused.
 
 | Flag | Meaning |

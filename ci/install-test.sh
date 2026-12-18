@@ -154,8 +154,8 @@ inside() {
   [ "$up" = 1 ] || fail "local HTTP server did not start: $(cat /tmp/http.log)"
   local base=http://127.0.0.1:8000
 
-  say "fresh install of $v1"
-  PAPYRUS_RELEASE_BASE="$base/v1" bash /repo/install.sh
+  say "fresh install of $v1 (external database)"
+  PAPYRUS_RELEASE_BASE="$base/v1" bash /repo/install.sh --external-database
   expect_version "$v1" "fresh install"
   id papyrus >/dev/null || fail "papyrus user missing"
   [ "$(stat -c '%a %U' /etc/papyrus/master.key)" = "600 papyrus" ] || fail "master.key permissions"
@@ -203,7 +203,7 @@ inside() {
 
   uninstall_tests "$base" "$v2"
 
-  say "PASS on $PRETTY_NAME: install $v1, no-op re-run, update to $v2 with config, key and state kept, every uninstall case"
+  say "PASS on $PRETTY_NAME: install $v1, no-op re-run, update to $v2 with config, key and state kept, local PostgreSQL setup, every uninstall case"
 }
 
 uninstall_tests() {
@@ -233,7 +233,7 @@ uninstall_tests() {
   grep -q "not installed" <<<"$out" || fail "did not say it is not installed"
 
   say "reinstall brings everything back"
-  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh
+  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh --external-database
   expect_version "$v2" "reinstall"
   [ "$(sha256sum /etc/papyrus/master.key)" = "$key_sum" ] || fail "master.key changed on reinstall"
   [ "$(sha256sum /etc/papyrus/config.toml)" = "$config_sum" ] || fail "config.toml changed on reinstall"
@@ -270,29 +270,58 @@ uninstall_tests() {
   bash /repo/uninstall.sh </dev/null || fail "uninstall with nothing installed failed"
   bash /repo/uninstall.sh --delete-data --yes </dev/null || fail "--delete-data with nothing installed failed"
 
-  say "--delete-data drops a database the configured role owns"
+  say "a fresh install sets up the local PostgreSQL"
   start_postgres
-  psql_super -c "create role papyrus login password 'pw-owner'"
-  psql_super -c "create database papyrus owner papyrus"
-  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh >/dev/null
-  set_database_url "postgres://papyrus:pw-owner@127.0.0.1:$PG_PORT/papyrus"
-  papyrus migrate
+  out="$(PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh </dev/null)"
+  echo "$out"
+  expect_version "$v2" "install with a local database"
+  grep -Eq '^database_url = "postgres://papyrus:[A-Za-z0-9]{24,}@127\.0\.0\.1:[0-9]+/papyrus"$' /etc/papyrus/config.toml ||
+    fail "database_url was not written"
+  [ "$(stat -c '%a %G' /etc/papyrus/config.toml)" = "640 papyrus" ] || fail "config.toml permissions changed"
   [ "$(psql_super -d papyrus -c "select count(*) from information_schema.tables where table_name = 'organizations'")" = 1 ] ||
     fail "the database was not migrated"
+  [ "$(psql_super -c "select pg_get_userbyid(datdba) from pg_database where datname = 'papyrus'")" = papyrus ] ||
+    fail "database papyrus is not owned by role papyrus"
+  grep -q "papyrus: added by install.sh" "$(psql_super -c 'show hba_file')" || fail "pg_hba.conf was not updated"
+  ! grep -Eq 'postgres://papyrus:[A-Za-z0-9]{24,}' <<<"$out" || fail "the database password was printed"
+  grep -q "admin create" <<<"$out" || fail "the next step was not printed"
+
+  say "a re-run leaves PostgreSQL and the configuration alone"
+  config_sum="$(sha256sum /etc/papyrus/config.toml)"
+  out="$(PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh </dev/null)"
+  grep -q "up to date" <<<"$out" || fail "re-run did not report up to date"
+  [ "$(sha256sum /etc/papyrus/config.toml)" = "$config_sum" ] || fail "re-run changed config.toml"
+
+  say "--delete-data drops a database the configured role owns"
   out="$(bash /repo/uninstall.sh --delete-data --yes </dev/null)"
   echo "$out"
   expect_everything_gone "--delete-data"
   ! database_exists papyrus || fail "database papyrus still exists"
   [ "$(psql_super -c "select count(*) from pg_roles where rolname = 'papyrus'")" = 1 ] ||
     fail "the PostgreSQL role was dropped"
-  ! grep -q pw-owner <<<"$out" || fail "the database password was printed"
+
+  say "a fresh install refuses a papyrus database that already holds data"
+  psql_super -c "create database papyrus owner papyrus"
+  psql_super -d papyrus -c "create table leftover (id int)" -c "alter table leftover owner to papyrus"
+  if PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh </dev/null; then
+    fail "install.sh reused a database that holds data"
+  fi
+  ! command -v papyrus >/dev/null || fail "the package was installed although the database was refused"
+  [ "$(psql_super -d papyrus -c "select count(*) from pg_tables where tablename = 'leftover'")" = 1 ] ||
+    fail "the existing data was touched"
+  psql_super -c "drop database papyrus"
 
   say "--delete-data drops a database the role does not own, as the local superuser"
+  psql_super -c "alter role papyrus password 'pw-given'"
   psql_super -c "create database papyrus"
   psql_super -d papyrus -c "grant all on database papyrus to papyrus" -c "alter schema public owner to papyrus"
-  PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh >/dev/null
-  set_database_url "postgres://papyrus:pw-owner@127.0.0.1:$PG_PORT/papyrus"
-  papyrus migrate
+  # PAPYRUS_DATABASE_URL: use this database instead of setting one up.
+  PAPYRUS_DATABASE_URL="postgres://papyrus:pw-given@127.0.0.1:$PG_PORT/papyrus" \
+    PAPYRUS_RELEASE_BASE="$base/v2" bash /repo/install.sh </dev/null >/dev/null
+  grep -q "^database_url = \"postgres://papyrus:pw-given@127.0.0.1:$PG_PORT/papyrus\"$" /etc/papyrus/config.toml ||
+    fail "PAPYRUS_DATABASE_URL was not written"
+  [ "$(psql_super -d papyrus -c "select count(*) from information_schema.tables where table_name = 'organizations'")" = 1 ] ||
+    fail "the given database was not migrated"
   out="$(bash /repo/uninstall.sh --delete-data --yes </dev/null)"
   echo "$out"
   expect_everything_gone "--delete-data (not owner)"
