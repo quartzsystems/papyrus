@@ -38,6 +38,7 @@ pub(crate) struct UserRow {
     pub last_login_at: Option<OffsetDateTime>,
     pub organization_ids: Vec<Uuid>,
     pub group_ids: Vec<Uuid>,
+    pub mfa_enabled: bool,
 }
 
 impl UserRow {
@@ -63,6 +64,7 @@ impl UserRow {
                 .map(OrganizationId::from_uuid)
                 .collect(),
             group_ids: self.group_ids.into_iter().map(GroupId::from_uuid).collect(),
+            mfa_enabled: self.mfa_enabled,
         })
     }
 }
@@ -86,6 +88,7 @@ macro_rules! user_row {
             last_login_at: $r.last_login_at,
             organization_ids: $r.organization_ids,
             group_ids: $r.group_ids,
+            mfa_enabled: $r.mfa_enabled,
         }
         .into_user()
     };
@@ -158,7 +161,9 @@ pub async fn find_credentials<'e>(
                   array(select uo.organization_id from user_organizations uo
                         where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
                   array(select gm.group_id from group_members gm
-                        where gm.user_id = u.id order by gm.group_id) as "group_ids!", u.password_hash
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!",
+                  exists(select 1 from user_totp t
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!", u.password_hash
            from users u left join user_avatars a on a.user_id = u.id
            where u.email = $1 and u.archived_at is null"#,
         email.as_str(),
@@ -184,7 +189,9 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: UserId) -> Result<User, Error>
                   array(select uo.organization_id from user_organizations uo
                         where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
                   array(select gm.group_id from group_members gm
-                        where gm.user_id = u.id order by gm.group_id) as "group_ids!"
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!",
+                  exists(select 1 from user_totp t
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!"
            from users u left join user_avatars a on a.user_id = u.id
            where u.id = $1"#,
         id.as_uuid(),
@@ -206,7 +213,9 @@ pub async fn get_active_for_update<'e>(ex: impl PgExecutor<'e>, id: UserId) -> R
                   array(select uo.organization_id from user_organizations uo
                         where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
                   array(select gm.group_id from group_members gm
-                        where gm.user_id = u.id order by gm.group_id) as "group_ids!"
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!",
+                  exists(select 1 from user_totp t
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!"
            from users u
            where u.id = $1 and u.archived_at is null
            for update"#,
@@ -227,7 +236,9 @@ pub async fn list_active<'e>(ex: impl PgExecutor<'e>) -> Result<Vec<User>, Error
                   array(select uo.organization_id from user_organizations uo
                         where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
                   array(select gm.group_id from group_members gm
-                        where gm.user_id = u.id order by gm.group_id) as "group_ids!"
+                        where gm.user_id = u.id order by gm.group_id) as "group_ids!",
+                  exists(select 1 from user_totp t
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!"
            from users u left join user_avatars a on a.user_id = u.id
            where u.archived_at is null
            order by lower(u.last_name), lower(u.first_name), u.email"#,

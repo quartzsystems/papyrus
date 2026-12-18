@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\"\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.id = $1",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\"\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.archived_at is null\n           order by lower(u.last_name), lower(u.first_name), u.email",
   "describe": {
     "columns": [
       {
@@ -157,12 +157,16 @@
         "name": "group_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "mfa_enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -176,11 +180,12 @@
       false,
       false,
       true,
+      false,
       true,
-      true,
+      null,
       null,
       null
     ]
   },
-  "hash": "7516c9e384f6e72dc4ee7354229151d9f6682262283a8c03cd3e9c90af0503e3"
+  "hash": "4ad78e4f851204f159e7007f0d38bb83651e8cde263ca69f7d56fd0cb1cc3d43"
 }

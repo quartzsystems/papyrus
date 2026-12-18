@@ -70,6 +70,8 @@ pub struct User {
     pub organization_ids: Vec<OrganizationId>,
     /// The groups the user belongs to.
     pub group_ids: Vec<GroupId>,
+    /// Signs in with a second factor (a confirmed TOTP authenticator).
+    pub mfa_enabled: bool,
 }
 
 impl User {

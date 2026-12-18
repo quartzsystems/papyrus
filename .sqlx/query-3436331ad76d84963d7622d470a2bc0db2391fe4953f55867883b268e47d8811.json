@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update user_recovery_codes set used_at = now()\n         where user_id = $1 and code_hash = $2 and used_at is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3436331ad76d84963d7622d470a2bc0db2391fe4953f55867883b268e47d8811"
+}

@@ -13,11 +13,14 @@ pub mod audit;
 pub mod avatars;
 mod error;
 pub mod groups;
+pub mod instance_keys;
 pub mod maintenance;
+pub mod mfa;
 pub mod migrate;
 pub mod organizations;
 pub mod roles;
 pub mod sessions;
+pub mod settings;
 pub mod users;
 
 use std::time::Duration;

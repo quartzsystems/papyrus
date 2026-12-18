@@ -12,9 +12,9 @@ use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 use crate::config::Config;
 
 pub async fn run(config: Config) -> Result<()> {
-    // Loaded and validated now so a missing or broken key stops startup. Secrets
-    // (milestone M2) will be sealed with data keys wrapped by this key.
-    let _master_key = crate::keys::load_master_key(&config.master_key_file)?;
+    // Loaded and validated now so a missing or broken key stops startup. It
+    // wraps the data keys that seal secrets.
+    let master_key = crate::keys::load_master_key(&config.master_key_file)?;
 
     let pool = db::connect(config.database_url()?)
         .await
@@ -24,9 +24,19 @@ pub async fn run(config: Config) -> Result<()> {
         anyhow::bail!("{schema}; refusing to serve");
     }
 
-    tokio::spawn(purge_expired_sessions(pool.clone()));
+    let auth_key = db::instance_keys::load_or_create(&pool, &master_key, db::instance_keys::AUTH)
+        .await
+        .with_context(|| {
+            format!(
+                "loading the instance keys with {}",
+                config.master_key_file.display()
+            )
+        })?;
+    drop(master_key);
 
-    let app = crate::ui::attach(api::app(api::AppState::new(pool)))
+    tokio::spawn(purge_expired(pool.clone()));
+
+    let app = crate::ui::attach(api::app(api::AppState::new(pool, auth_key)))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http());
 
@@ -51,8 +61,8 @@ pub async fn run(config: Config) -> Result<()> {
     Ok(())
 }
 
-/// Deletes expired sessions once an hour.
-async fn purge_expired_sessions(pool: db::PgPool) {
+/// Deletes expired sessions and sign-in challenges once an hour.
+async fn purge_expired(pool: db::PgPool) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
     loop {
         tick.tick().await;
@@ -60,6 +70,11 @@ async fn purge_expired_sessions(pool: db::PgPool) {
             Ok(0) => {}
             Ok(n) => tracing::info!(removed = n, "purged expired sessions"),
             Err(e) => tracing::warn!(error = %e, "purging expired sessions failed"),
+        }
+        match db::mfa::delete_expired_challenges(&pool).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(removed = n, "purged expired sign-in challenges"),
+            Err(e) => tracing::warn!(error = %e, "purging expired sign-in challenges failed"),
         }
     }
 }

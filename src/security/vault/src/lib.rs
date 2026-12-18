@@ -8,6 +8,10 @@
 //!   only wraps data keys.
 //! - Each organization has a **data key**, stored wrapped by the master key with
 //!   the organization id as associated data.
+//! - Secrets that belong to no organization, such as users' TOTP secrets, are
+//!   sealed with an **instance key**: a data key per purpose (for example
+//!   `auth`), wrapped with `papyrus:instance-key:<purpose>` as associated data
+//!   (see [`instance_key_owner`]).
 //! - Secret values are sealed with a data key, using the owning row id as
 //!   associated data, so a ciphertext copied to another row does not open.
 //!
@@ -93,6 +97,12 @@ fn open(key: &[u8; KEY_LEN], sealed: &[u8], aad: &[u8]) -> Result<Zeroizing<Vec<
         .map_err(|_| Error::Open)
 }
 
+/// The associated data an instance key for `purpose` is wrapped with, so a
+/// wrapped key stored for one purpose does not unwrap as another.
+pub fn instance_key_owner(purpose: &str) -> Vec<u8> {
+    format!("papyrus:instance-key:{purpose}").into_bytes()
+}
+
 /// The instance master key. Never used to seal secret values directly.
 pub struct MasterKey(Zeroizing<[u8; KEY_LEN]>);
 
@@ -141,7 +151,8 @@ impl MasterKey {
     }
 }
 
-/// A per-organization data key that seals secret values.
+/// A data key that seals secret values: one per organization, or an instance
+/// key for secrets that belong to no organization.
 pub struct DataKey(Zeroizing<[u8; KEY_LEN]>);
 
 impl std::fmt::Debug for DataKey {
@@ -229,6 +240,36 @@ mod tests {
             reloaded.unwrap_key(&wrapped, b"org-2").unwrap_err(),
             Error::Open
         );
+    }
+
+    #[test]
+    fn instance_keys_are_bound_to_purpose_and_master_key() {
+        let (mk, _) = MasterKey::generate().unwrap();
+        let (other, _) = MasterKey::generate().unwrap();
+        let dk = DataKey::generate().unwrap();
+        let sealed = dk.seal(b"totp secret", b"user-1").unwrap();
+        let wrapped = mk.wrap(&dk, &instance_key_owner("auth")).unwrap();
+
+        let back = mk
+            .unwrap_key(&wrapped, &instance_key_owner("auth"))
+            .unwrap();
+        assert_eq!(
+            back.open(&sealed, b"user-1").unwrap().as_slice(),
+            b"totp secret"
+        );
+        assert_eq!(
+            mk.unwrap_key(&wrapped, &instance_key_owner("other"))
+                .unwrap_err(),
+            Error::Open
+        );
+        assert_eq!(
+            other
+                .unwrap_key(&wrapped, &instance_key_owner("auth"))
+                .unwrap_err(),
+            Error::Open
+        );
+        // An organization id that happens to read like the purpose is no match.
+        assert_eq!(mk.unwrap_key(&wrapped, b"auth").unwrap_err(), Error::Open);
     }
 
     #[test]

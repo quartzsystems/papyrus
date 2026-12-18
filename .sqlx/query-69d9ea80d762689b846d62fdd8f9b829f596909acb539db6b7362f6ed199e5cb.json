@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into instance_keys (purpose, wrapped_key) values ($1, $2)\n         on conflict (purpose) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "69d9ea80d762689b846d62fdd8f9b829f596909acb539db6b7362f6ed199e5cb"
+}

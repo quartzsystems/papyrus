@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  (select a.updated_at from user_avatars a where a.user_id = u.id)\n                      as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\"\n           from users u\n           where u.id = $1 and u.archived_at is null\n           for update",
+  "query": "select u.id, u.short_id, u.email, u.first_name, u.last_name, u.role, u.custom_role_id,\n                  u.all_organizations, u.created_at, u.updated_at, u.archived_at,\n                  a.updated_at as \"avatar_updated_at?\", u.last_login_at,\n                  array(select uo.organization_id from user_organizations uo\n                        where uo.user_id = u.id order by uo.organization_id) as \"organization_ids!\",\n                  array(select gm.group_id from group_members gm\n                        where gm.user_id = u.id order by gm.group_id) as \"group_ids!\",\n                  exists(select 1 from user_totp t\n                         where t.user_id = u.id and t.confirmed_at is not null) as \"mfa_enabled!\", u.password_hash\n           from users u left join user_avatars a on a.user_id = u.id\n           where u.email = $1 and u.archived_at is null",
   "describe": {
     "columns": [
       {
@@ -128,7 +128,12 @@
         "ordinal": 11,
         "name": "avatar_updated_at?",
         "type_info": "Timestamptz",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "user_avatars",
+            "name": "updated_at"
+          }
+        }
       },
       {
         "ordinal": 12,
@@ -152,11 +157,28 @@
         "name": "group_ids!",
         "type_info": "UuidArray",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "mfa_enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_hash"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -171,11 +193,13 @@
       false,
       false,
       true,
-      null,
+      true,
       true,
       null,
-      null
+      null,
+      null,
+      false
     ]
   },
-  "hash": "c9b2edb60cbdca0809736cf8ce10bce79138dceddba57160c566e31d859dd704"
+  "hash": "53e27157287a106aeebfea3250b36d1ad757c585baa2f9882053dcd40c1b7da5"
 }

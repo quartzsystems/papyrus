@@ -82,6 +82,19 @@ pub enum Action {
     OrganizationLabelManage,
     /// Add an organization to, or take it from, one's own favorites.
     OrganizationFavorite,
+    /// See one's own second-factor status.
+    MfaRead,
+    /// Set up, confirm or turn off one's own second factor, or get new
+    /// recovery codes.
+    MfaManage,
+    /// Turn off someone else's second factor, for a user who lost theirs.
+    UserMfaReset,
+    /// Read the instance settings.
+    SettingsRead,
+    /// Change the instance settings.
+    SettingsUpdate,
+    /// Read the password policy, to check a new password before sending it.
+    PasswordPolicyRead,
 }
 
 /// What the action applies to.
@@ -150,6 +163,10 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (OrganizationLabelCreate, Resource::Instance) => actor.can(P::OrganizationsCreate),
         (OrganizationLabelManage, Resource::Instance) => actor.can(P::SettingsManage),
         (OrganizationFavorite, Resource::Organization(org)) => actor.in_organization(org),
+        (MfaRead | MfaManage, Resource::User(user)) => user == actor.user_id,
+        (UserMfaReset, Resource::User(_)) => actor.can(P::UsersManage),
+        (SettingsRead | SettingsUpdate, Resource::Instance) => actor.can(P::SettingsManage),
+        (PasswordPolicyRead, Resource::Instance) => true,
         // Any other pairing is a programming error; deny it.
         _ => false,
     };
@@ -439,6 +456,53 @@ mod tests {
             Action::UserAvatarUpdate,
             Resource::User(m.user_id)
         ));
+    }
+
+    #[test]
+    fn second_factor_is_ones_own_and_reset_needs_user_management() {
+        let other = Resource::User(UserId::new());
+        for role in [
+            Role::Admin,
+            Role::Manager,
+            Role::Editor,
+            Role::Creator,
+            Role::ReadOnly,
+        ] {
+            let a = all(role);
+            let a = actor(role, &a);
+            let own = Resource::User(a.user_id);
+            assert!(ok(&a, Action::MfaRead, own), "{role:?}");
+            assert!(ok(&a, Action::MfaManage, own), "{role:?}");
+            // Nobody, an administrator included, manages someone else's factor.
+            assert!(!ok(&a, Action::MfaRead, other), "{role:?}");
+            assert!(!ok(&a, Action::MfaManage, other), "{role:?}");
+            assert_eq!(
+                ok(&a, Action::UserMfaReset, other),
+                matches!(role, Role::Admin | Role::Manager),
+                "{role:?}"
+            );
+            assert_eq!(
+                ok(&a, Action::SettingsRead, Resource::Instance),
+                role == Role::Admin,
+                "{role:?}"
+            );
+            assert_eq!(
+                ok(&a, Action::SettingsUpdate, Resource::Instance),
+                role == Role::Admin,
+                "{role:?}"
+            );
+            assert!(ok(&a, Action::PasswordPolicyRead, Resource::Instance));
+        }
+        let custom = Access {
+            permissions: PermissionSet::of(&[Permission::UsersManage]),
+            organizations: OrganizationAccess::All,
+            groups: BTreeSet::new(),
+        };
+        let c = actor(Role::Custom(RoleId::new()), &custom);
+        assert!(ok(&c, Action::UserMfaReset, other));
+        assert!(!ok(&c, Action::SettingsRead, Resource::Instance));
+        assert!(!ok(&c, Action::MfaRead, Resource::Instance));
+        assert!(!ok(&c, Action::SettingsUpdate, other));
     }
 
     #[test]

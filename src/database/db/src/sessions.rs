@@ -31,6 +31,16 @@ pub struct ActiveSession {
     pub user: User,
     /// What the user may do, as of this request.
     pub access: Access,
+    /// The instance requires a second factor of everyone (read with the session).
+    pub require_mfa: bool,
+}
+
+impl ActiveSession {
+    /// The instance requires MFA and this user has not set it up yet: until
+    /// they do, the session reaches only the enrollment routes.
+    pub fn mfa_enrollment_required(&self) -> bool {
+        self.require_mfa && !self.user.mfa_enabled
+    }
 }
 
 pub async fn create<'e>(ex: impl PgExecutor<'e>, s: &NewSession<'_>) -> Result<SessionId, Error> {
@@ -65,6 +75,10 @@ pub async fn find_active<'e>(
                         where uo.user_id = u.id order by uo.organization_id) as "organization_ids!",
                   array(select gm.group_id from group_members gm
                         where gm.user_id = u.id order by gm.group_id) as "group_ids!",
+                  exists(select 1 from user_totp t
+                         where t.user_id = u.id and t.confirmed_at is not null) as "mfa_enabled!",
+                  coalesce((select (st.value ->> 'require_mfa')::boolean from settings st
+                            where st.key = 'security'), false) as "require_mfa!",
                   r.permissions as "custom_permissions?",
                   array(select go.organization_id
                         from group_members gm join group_organizations go on go.group_id = gm.group_id
@@ -87,6 +101,7 @@ pub async fn find_active<'e>(
         .map(OrganizationId::from_uuid)
         .collect();
     let (id, csrf_token, expires_at) = (r.session_id, r.csrf_token.clone(), r.expires_at);
+    let require_mfa = r.require_mfa;
     let user = user_row!(r)?;
     let access = Access::for_user(&user, custom, group_organizations);
     Ok(Some(ActiveSession {
@@ -95,6 +110,7 @@ pub async fn find_active<'e>(
         expires_at,
         user,
         access,
+        require_mfa,
     }))
 }
 
@@ -104,6 +120,22 @@ pub async fn delete<'e>(ex: impl PgExecutor<'e>, id: SessionId) -> Result<(), Er
         .execute(ex)
         .await?;
     Ok(())
+}
+
+/// Ends a user's sessions other than `keep`; returns how many.
+pub async fn delete_others<'e>(
+    ex: impl PgExecutor<'e>,
+    user: UserId,
+    keep: SessionId,
+) -> Result<u64, Error> {
+    let r = sqlx::query!(
+        "delete from sessions where user_id = $1 and id <> $2",
+        user.as_uuid(),
+        keep.as_uuid()
+    )
+    .execute(ex)
+    .await?;
+    Ok(r.rows_affected())
 }
 
 /// Ends all of a user's sessions; returns how many.

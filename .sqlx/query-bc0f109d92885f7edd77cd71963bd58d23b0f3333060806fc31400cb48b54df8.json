@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update user_totp set confirmed_at = now(), last_used_step = $2, failed_attempts = 0\n           where user_id = $1 and confirmed_at is null\n             and created_at > now() - make_interval(mins => $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc0f109d92885f7edd77cd71963bd58d23b0f3333060806fc31400cb48b54df8"
+}

@@ -32,13 +32,16 @@ pub use error::{ApiError, Problem};
 pub struct AppState {
     pub pool: db::PgPool,
     pub login_limiter: Arc<rate_limit::LoginLimiter>,
+    /// The `auth` instance key: seals users' TOTP secrets.
+    pub auth_key: Arc<vault::DataKey>,
 }
 
 impl AppState {
-    pub fn new(pool: db::PgPool) -> Self {
+    pub fn new(pool: db::PgPool, auth_key: vault::DataKey) -> Self {
         Self {
             pool,
             login_limiter: Arc::new(rate_limit::LoginLimiter::new(rate_limit::Limits::default())),
+            auth_key: Arc::new(auth_key),
         }
     }
 }

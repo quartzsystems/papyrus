@@ -9,6 +9,7 @@ mod avatar;
 mod error;
 mod id;
 mod organization;
+mod settings;
 mod user;
 
 pub use access::{
@@ -25,6 +26,10 @@ pub use organization::{
     Address, AddressInput, Location, MAX_ORGANIZATION_DESCRIPTION_CHARS,
     MAX_ORGANIZATION_LABEL_CHARS, NewOrganization, Organization, OrganizationLabel,
     OrganizationPatch, OrganizationStatus, OrganizationType, organization_label_name,
+};
+pub use settings::{
+    DEFAULT_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PasswordPolicy,
+    SecuritySettings,
 };
 pub use time::OffsetDateTime;
 pub use user::{Email, MAX_NAME_CHARS, NewUser, PersonName, User};

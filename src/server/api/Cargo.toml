@@ -27,6 +27,7 @@ tracing = "0.1.45"
 utoipa = { version = "6.0.0", features = ["axum_extras", "uuid", "time"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["serde"] }
+vault = { path = "../../security/vault" }
 
 [dev-dependencies]
 authn = { path = "../../security/authn" }
@@ -37,3 +38,4 @@ serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
 tower = { version = "0.5.3", features = ["util"] }
 uuid = "1.29.3"
+vault = { path = "../../security/vault" }
