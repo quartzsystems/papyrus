@@ -27,6 +27,14 @@
   }
 }
 
+/* The box being dragged out with the left button, in the Quartz green. */
+.selection {
+  position: absolute;
+  pointer-events: none;
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
+  background-color: var(--mantine-primary-color-light);
+}
+
 /* The canvas's title, over the grid in the top left. */
 .title {
   position: absolute;

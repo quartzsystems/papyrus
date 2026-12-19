@@ -86,3 +86,33 @@ export function gridSpacing(zoom: number, min = 12): number {
   while (spacing < min) spacing *= 2;
   return spacing;
 }
+
+/** A point on the canvas, in its own units. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Where on the canvas a point of the screen, relative to it, falls. */
+export function toWorld(v: Viewport, px: number, py: number): Point {
+  return { x: (px - v.x) / v.zoom, y: (py - v.y) / v.zoom };
+}
+
+/**
+ * The box on the screen between two corners on the canvas, whichever way it
+ * was dragged.
+ */
+export function screenBox(
+  v: Viewport,
+  a: Point,
+  b: Point,
+): { left: number; top: number; width: number; height: number } {
+  const left = Math.min(a.x, b.x) * v.zoom + v.x;
+  const top = Math.min(a.y, b.y) * v.zoom + v.y;
+  return {
+    left,
+    top,
+    width: Math.abs(a.x - b.x) * v.zoom,
+    height: Math.abs(a.y - b.y) * v.zoom,
+  };
+}

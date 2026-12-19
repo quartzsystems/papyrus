@@ -243,5 +243,7 @@ All notable changes to Papyrus are recorded here. Add entries under
   left in that browser, and has Edit (the title renames while editing) and
   Archive top right; an archived canvas offers Restore. Its grid dots are
   darker and sit on whole pixels.
+- Dragging with the left button on a canvas draws a selection box in the
+  Quartz green; there is nothing on a canvas to select yet.
 - Buttons hover alike: neutral ones light up gray, and Delete and Archive fill
   with the red of the tables' Delete.

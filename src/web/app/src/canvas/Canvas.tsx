@@ -5,7 +5,17 @@
 import { Button, Tooltip } from "@mantine/core";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import classes from "./Canvas.module.css";
-import { gridSpacing, HOME, pan, parseView, wheel, type Viewport } from "./viewport";
+import {
+  gridSpacing,
+  HOME,
+  pan,
+  parseView,
+  screenBox,
+  toWorld,
+  wheel,
+  type Point,
+  type Viewport,
+} from "./viewport";
 
 const PERCENT = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
 
@@ -22,7 +32,8 @@ function savedView(id: string): Viewport {
 /**
  * An endless dot grid, without scrollbars. Scroll moves it up and down,
  * Shift+scroll sideways, Ctrl+scroll (or a pinch) zooms around the pointer,
- * and dragging with the middle or right button moves it around. Where it was
+ * dragging with the middle or right button moves it around, and dragging with
+ * the left one draws a selection box. Where it was
  * left is kept in this browser, by `id`. `children` float above it, such as
  * the title and the toolbar.
  */
@@ -52,6 +63,15 @@ export function Canvas({
     };
   }, [id, view]);
   const [drag, setDrag] = useState<{ pointer: number; x: number; y: number } | null>(null);
+  // Its corners are on the canvas, so it stays put if the view moves under it.
+  const [selecting, setSelecting] = useState<{ pointer: number; from: Point; to: Point } | null>(
+    null,
+  );
+
+  const pointAt = (e: { clientX: number; clientY: number }, view: Viewport): Point => {
+    const box = surface.current?.getBoundingClientRect();
+    return toWorld(view, e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0));
+  };
 
   // React's wheel listener is passive: the page would scroll, or the browser
   // zoom, as well. This one is not.
@@ -89,6 +109,14 @@ export function Canvas({
       style={style}
       data-panning={drag !== null ? true : undefined}
       onPointerDown={(e) => {
+        // Left button on the grid itself, not on what floats over it: select.
+        if (e.button === 0) {
+          if (e.target !== e.currentTarget) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const at = pointAt(e, view);
+          setSelecting({ pointer: e.pointerId, from: at, to: at });
+          return;
+        }
         // Middle or right button: move the canvas.
         if (e.button !== 1 && e.button !== 2) return;
         // No autoscroll from the middle button.
@@ -97,6 +125,10 @@ export function Canvas({
         setDrag({ pointer: e.pointerId, x: e.clientX, y: e.clientY });
       }}
       onPointerMove={(e) => {
+        if (selecting?.pointer === e.pointerId) {
+          setSelecting({ ...selecting, to: pointAt(e, view) });
+          return;
+        }
         if (drag?.pointer !== e.pointerId) return;
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
@@ -105,14 +137,23 @@ export function Canvas({
       }}
       onPointerUp={(e) => {
         if (drag?.pointer === e.pointerId) setDrag(null);
+        if (selecting?.pointer === e.pointerId) setSelecting(null);
       }}
       onPointerCancel={() => {
         setDrag(null);
+        setSelecting(null);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
       }}
     >
+      {selecting !== null && (
+        <div
+          className={classes.selection}
+          data-testid="canvas-selection"
+          style={screenBox(view, selecting.from, selecting.to)}
+        />
+      )}
       {children}
       <div className={classes.zoom}>
         <Tooltip label="Back to 100%" openDelay={400}>

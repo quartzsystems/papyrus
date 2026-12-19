@@ -3,7 +3,17 @@
 // root directory of this project.
 
 import { describe, expect, it } from "vitest";
-import { gridSpacing, HOME, MAX_ZOOM, MIN_ZOOM, parseView, wheel, zoomAt } from "./viewport";
+import {
+  gridSpacing,
+  HOME,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  parseView,
+  screenBox,
+  toWorld,
+  wheel,
+  zoomAt,
+} from "./viewport";
 
 const e = (deltaY: number, extra: Partial<WheelEvent> = {}) => ({
   deltaX: 0,
@@ -49,5 +59,16 @@ describe("canvas viewport", () => {
     expect(parseView(null)).toEqual(HOME);
     expect(parseView("not json")).toEqual(HOME);
     expect(parseView(JSON.stringify({ x: "1", y: 0, zoom: 1 }))).toEqual(HOME);
+  });
+
+  it("draws a selection between two canvas points, dragged either way", () => {
+    const v = { x: 10, y: 20, zoom: 2 };
+    const a = toWorld(v, 50, 60);
+    expect(a).toEqual({ x: 20, y: 20 });
+    const b = toWorld(v, 30, 100);
+    expect(screenBox(v, a, b)).toEqual({ left: 30, top: 60, width: 20, height: 40 });
+    // The same box from the other corner, and it follows the view.
+    expect(screenBox(v, b, a)).toEqual(screenBox(v, a, b));
+    expect(screenBox({ ...v, x: 0 }, a, b).left).toBe(20);
   });
 });
