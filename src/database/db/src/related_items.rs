@@ -25,6 +25,13 @@ impl ItemRef {
             id,
         }
     }
+
+    pub const fn document(id: Uuid) -> Self {
+        Self {
+            kind: ItemType::Document,
+            id,
+        }
+    }
 }
 
 /// A stored link.

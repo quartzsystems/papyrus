@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into document_revisions (id, document_id, version, name, content, created_by)\n           select $1, $2, coalesce(max(version), 0) + 1, $3, $4, $5\n           from document_revisions where document_id = $2\n           returning version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "document_revisions",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "122c91b684a082f6a438c756ad5764296304fc0a5bc061cf3fb1c5c3d67a9c69"
+}

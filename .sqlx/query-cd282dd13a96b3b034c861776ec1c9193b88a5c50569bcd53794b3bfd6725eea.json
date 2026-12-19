@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with items as (\n               select 'password' as kind, p.id, p.updated_at as changed_at\n               from passwords p\n               where $4 and p.organization_id = $1 and p.archived_at is null\n                 and ($3 or p.access = 'organization' or p.created_by = $2\n                      or (p.access = 'specific'\n                          and (exists (select 1 from password_access_users au\n                                       where au.password_id = p.id and au.user_id = $2)\n                               or exists (select 1 from password_access_groups ag\n                                          join group_members gm on gm.group_id = ag.group_id\n                                          where ag.password_id = p.id and gm.user_id = $2))))\n               union all\n               select 'document', d.id, coalesce(d.updated_at, d.created_at)\n               from documents d\n               where $5 and d.organization_id = $1 and d.archived_at is null\n                 and document_visible(d, $2, $3)\n           )\n           select count(*) filter (where not exists (\n                      select 1 from item_views v\n                      where v.organization_id = $1 and v.item_type = i.kind and v.item_id = i.id))\n                      as \"not_viewed!\",\n                  count(*) filter (where i.changed_at < now() - interval '1 year') as \"stale!\"\n           from items i",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "not_viewed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "stale!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "cd282dd13a96b3b034c861776ec1c9193b88a5c50569bcd53794b3bfd6725eea"
+}

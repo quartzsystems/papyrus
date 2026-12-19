@@ -10,6 +10,7 @@ mod document;
 mod error;
 mod id;
 mod item;
+mod markdown;
 mod organization;
 mod password;
 mod settings;
@@ -30,6 +31,7 @@ pub use id::{
     SessionId, UserId,
 };
 pub use item::{ItemType, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_NAME_CHARS, attachment_name};
+pub use markdown::{MAX_CONTENT_CHARS, clean as clean_markdown, document_content};
 pub use organization::{
     Address, AddressInput, Location, MAX_ORGANIZATION_DESCRIPTION_CHARS,
     MAX_ORGANIZATION_LABEL_CHARS, NewOrganization, Organization, OrganizationLabel,

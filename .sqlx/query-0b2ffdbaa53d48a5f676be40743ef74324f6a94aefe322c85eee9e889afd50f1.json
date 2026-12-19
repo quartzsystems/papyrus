@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into document_access_groups (document_id, group_id)\n         select $1, g.id from groups g where g.id = any($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0b2ffdbaa53d48a5f676be40743ef74324f6a94aefe322c85eee9e889afd50f1"
+}

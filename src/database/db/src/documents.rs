@@ -4,11 +4,11 @@
 
 //! Documents of organizations and their folders.
 
-use model::{OffsetDateTime, OrganizationId, UserId};
+use model::{GroupId, OffsetDateTime, OrganizationId, PasswordAccess, UserId};
 use sqlx::{PgConnection, PgExecutor};
 use uuid::Uuid;
 
-use crate::Error;
+use crate::{Error, passwords::Viewer};
 
 /// A document, with the names of who made it and who last changed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +33,12 @@ pub struct Document {
     pub updated_by: Option<UserId>,
     pub updated_by_name: Option<String>,
     pub archived_at: Option<OffsetDateTime>,
+    /// Who may see it, on top of access to its organization.
+    pub access: PasswordAccess,
+    /// When its text was last published; `None` until it is.
+    pub published_at: Option<OffsetDateTime>,
+    /// Whether a draft not yet published is being edited.
+    pub has_draft: bool,
 }
 
 impl Document {
@@ -104,14 +110,19 @@ macro_rules! document {
             updated_by: r.updated_by.map(UserId::from_uuid),
             updated_by_name: r.updated_by_name.or(r.updated_by_email),
             archived_at: r.archived_at,
+            access: PasswordAccess::parse(&r.access).unwrap_or(PasswordAccess::Private),
+            published_at: r.published_at,
+            has_draft: r.has_draft,
         }
     }};
 }
 
-/// `organization`'s documents, archived ones included, by name.
+/// `organization`'s documents that `viewer` may see, archived ones included,
+/// by name.
 pub async fn list<'e>(
     ex: impl PgExecutor<'e>,
     organization: OrganizationId,
+    viewer: Viewer,
 ) -> Result<Vec<Document>, Error> {
     let rows = sqlx::query!(
         r#"select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,
@@ -122,15 +133,18 @@ pub async fn list<'e>(
                   u.email as "updated_by_email?",
                   d.status_id, s.name as "status_name?", s.color as "status_color?",
                   f.id as "file_id?", f.file_type as "file_type?", f.name as "file_name?",
-                  f.size as "file_size?"
+                  f.size as "file_size?",
+                  d.access, d.published_at, d.draft is not null as "has_draft!"
            from documents d
            left join users c on c.id = d.created_by
            left join users u on u.id = d.updated_by
            left join document_statuses s on s.id = d.status_id
            left join document_files f on f.document_id = d.id
-           where d.organization_id = $1
+           where d.organization_id = $1 and document_visible(d, $2, $3)
            order by lower(d.name), d.id"#,
         organization.as_uuid(),
+        viewer.user.as_uuid(),
+        viewer.admin,
     )
     .fetch_all(ex)
     .await?;
@@ -147,7 +161,8 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Document, Erro
                   u.email as "updated_by_email?",
                   d.status_id, s.name as "status_name?", s.color as "status_color?",
                   f.id as "file_id?", f.file_type as "file_type?", f.name as "file_name?",
-                  f.size as "file_size?"
+                  f.size as "file_size?",
+                  d.access, d.published_at, d.draft is not null as "has_draft!"
            from documents d
            left join users c on c.id = d.created_by
            left join users u on u.id = d.updated_by
@@ -313,6 +328,337 @@ pub async fn set_archived<'e>(
     )
     .execute(ex)
     .await?;
+    Ok(())
+}
+
+// Text, drafts and revisions.
+
+/// What a written document says: its published text and the draft being
+/// edited, if there is one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Content {
+    /// The published text, in Markdown; empty until something is published.
+    pub content: String,
+    pub published_at: Option<OffsetDateTime>,
+    pub published_by: Option<UserId>,
+    pub published_by_name: Option<String>,
+    /// The number of the last revision; `None` until the first publish.
+    pub version: Option<i32>,
+    pub draft: Option<String>,
+    pub draft_saved_at: Option<OffsetDateTime>,
+    pub draft_saved_by: Option<UserId>,
+    pub draft_saved_by_name: Option<String>,
+}
+
+pub async fn content<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Content, Error> {
+    let r = sqlx::query!(
+        r#"select d.content, d.published_at, d.published_by, d.draft, d.draft_saved_at,
+                  d.draft_saved_by,
+                  coalesce(nullif(btrim(p.first_name || ' ' || p.last_name), ''), p.email)
+                      as published_by_name,
+                  coalesce(nullif(btrim(s.first_name || ' ' || s.last_name), ''), s.email)
+                      as draft_saved_by_name,
+                  (select max(version) from document_revisions r where r.document_id = d.id)
+                      as version
+           from documents d
+           left join users p on p.id = d.published_by
+           left join users s on s.id = d.draft_saved_by
+           where d.id = $1"#,
+        id,
+    )
+    .fetch_optional(ex)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Ok(Content {
+        content: r.content,
+        published_at: r.published_at,
+        published_by: r.published_by.map(UserId::from_uuid),
+        published_by_name: r.published_by_name,
+        version: r.version,
+        draft: r.draft,
+        draft_saved_at: r.draft_saved_at,
+        draft_saved_by: r.draft_saved_by.map(UserId::from_uuid),
+        draft_saved_by_name: r.draft_saved_by_name,
+    })
+}
+
+/// Keeps `text` as the document's draft. Not a change to the document until
+/// it is published.
+pub async fn save_draft<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    text: &str,
+    by: UserId,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "update documents set draft = $2, draft_saved_at = clock_timestamp(), draft_saved_by = $3
+         where id = $1",
+        id,
+        text,
+        by.as_uuid(),
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Throws the draft away; the published text stays.
+pub async fn discard_draft<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<(), Error> {
+    sqlx::query!(
+        "update documents set draft = null, draft_saved_at = null, draft_saved_by = null
+         where id = $1",
+        id,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Publishes the draft, or the text as it is when there is none: it becomes
+/// what readers see and a new revision. A change to the document, made by
+/// `by`. Returns the revision's number. The caller locks the document.
+pub async fn publish(conn: &mut PgConnection, id: Uuid, by: UserId) -> Result<i32, Error> {
+    let r = sqlx::query!(
+        r#"update documents
+           set content = coalesce(draft, content), draft = null, draft_saved_at = null,
+               draft_saved_by = null, published_at = now(), published_by = $2,
+               updated_at = now(), updated_by = $2
+           where id = $1
+           returning name, content"#,
+        id,
+        by.as_uuid(),
+    )
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(Error::NotFound)?;
+    let version = sqlx::query_scalar!(
+        r#"insert into document_revisions (id, document_id, version, name, content, created_by)
+           select $1, $2, coalesce(max(version), 0) + 1, $3, $4, $5
+           from document_revisions where document_id = $2
+           returning version"#,
+        Uuid::now_v7(),
+        id,
+        r.name,
+        r.content,
+        by.as_uuid(),
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(version)
+}
+
+/// A published version of a document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revision {
+    pub version: i32,
+    /// The document's name when it was published.
+    pub name: String,
+    pub created_at: OffsetDateTime,
+    pub created_by: Option<UserId>,
+    pub created_by_name: Option<String>,
+    /// Its text; empty in [`revisions`].
+    pub content: String,
+}
+
+/// A document's revisions, newest first, without their text.
+pub async fn revisions<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Vec<Revision>, Error> {
+    let rows = sqlx::query!(
+        r#"select r.version, r.name, r.created_at, r.created_by,
+                  coalesce(nullif(btrim(u.first_name || ' ' || u.last_name), ''), u.email)
+                      as created_by_name
+           from document_revisions r
+           left join users u on u.id = r.created_by
+           where r.document_id = $1
+           order by r.version desc"#,
+        id,
+    )
+    .fetch_all(ex)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| Revision {
+            version: r.version,
+            name: r.name,
+            created_at: r.created_at,
+            created_by: r.created_by.map(UserId::from_uuid),
+            created_by_name: r.created_by_name,
+            content: String::new(),
+        })
+        .collect())
+}
+
+/// Revision `version` of a document, with its text.
+pub async fn revision<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    version: i32,
+) -> Result<Revision, Error> {
+    let r = sqlx::query!(
+        r#"select r.version, r.name, r.created_at, r.created_by, r.content,
+                  coalesce(nullif(btrim(u.first_name || ' ' || u.last_name), ''), u.email)
+                      as created_by_name
+           from document_revisions r
+           left join users u on u.id = r.created_by
+           where r.document_id = $1 and r.version = $2"#,
+        id,
+        version,
+    )
+    .fetch_optional(ex)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Ok(Revision {
+        version: r.version,
+        name: r.name,
+        created_at: r.created_at,
+        created_by: r.created_by.map(UserId::from_uuid),
+        created_by_name: r.created_by_name,
+        content: r.content,
+    })
+}
+
+// Who may see a document.
+
+/// Whether `viewer` may see document `id`, beside access to its organization.
+pub async fn visible<'e>(ex: impl PgExecutor<'e>, id: Uuid, viewer: Viewer) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"select document_visible(d, $2, $3) as "visible!" from documents d where d.id = $1"#,
+        id,
+        viewer.user.as_uuid(),
+        viewer.admin,
+    )
+    .fetch_optional(ex)
+    .await?
+    .unwrap_or(false))
+}
+
+/// The users and groups a `specific` document names.
+pub async fn access_lists(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<(Vec<UserId>, Vec<GroupId>), Error> {
+    let users = sqlx::query_scalar!(
+        "select user_id from document_access_users where document_id = $1 order by user_id",
+        id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let groups = sqlx::query_scalar!(
+        "select group_id from document_access_groups where document_id = $1 order by group_id",
+        id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok((
+        users.into_iter().map(UserId::from_uuid).collect(),
+        groups.into_iter().map(GroupId::from_uuid).collect(),
+    ))
+}
+
+/// Sets who may see a document. The lists are kept only for `specific`. Not a
+/// change to the document.
+pub async fn set_access(
+    conn: &mut PgConnection,
+    id: Uuid,
+    access: PasswordAccess,
+    users: &[UserId],
+    groups: &[GroupId],
+) -> Result<(), Error> {
+    sqlx::query!(
+        "update documents set access = $2 where id = $1",
+        id,
+        access.as_str()
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "delete from document_access_users where document_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "delete from document_access_groups where document_id = $1",
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
+    if access != PasswordAccess::Specific {
+        return Ok(());
+    }
+    let users: Vec<Uuid> = users.iter().map(UserId::as_uuid).collect();
+    let groups: Vec<Uuid> = groups.iter().map(GroupId::as_uuid).collect();
+    sqlx::query!(
+        "insert into document_access_users (document_id, user_id)
+         select $1, u.id from users u where u.id = any($2) and u.archived_at is null",
+        id,
+        &users,
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!(
+        "insert into document_access_groups (document_id, group_id)
+         select $1, g.id from groups g where g.id = any($2)",
+        id,
+        &groups,
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+// Embedded passwords.
+
+/// The passwords shown in a document, in the order they were added. The
+/// caller keeps those the reader may see.
+pub async fn embedded_passwords<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Vec<Uuid>, Error> {
+    Ok(sqlx::query_scalar!(
+        "select password_id from document_passwords where document_id = $1
+         order by created_at, password_id",
+        id
+    )
+    .fetch_all(ex)
+    .await?)
+}
+
+/// Shows `password` in the document. Both must be of one organization, which
+/// the caller checks.
+pub async fn embed_password<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    password: Uuid,
+    by: UserId,
+) -> Result<(), Error> {
+    let added = sqlx::query!(
+        "insert into document_passwords (document_id, password_id, created_by)
+         values ($1, $2, $3) on conflict do nothing",
+        id,
+        password,
+        by.as_uuid(),
+    )
+    .execute(ex)
+    .await?;
+    if added.rows_affected() == 0 {
+        return Err(Error::Conflict("already_embedded"));
+    }
+    Ok(())
+}
+
+/// Stops showing `password` in the document; the password stays.
+pub async fn remove_password<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    password: Uuid,
+) -> Result<(), Error> {
+    let removed = sqlx::query!(
+        "delete from document_passwords where document_id = $1 and password_id = $2",
+        id,
+        password,
+    )
+    .execute(ex)
+    .await?;
+    if removed.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
     Ok(())
 }
 
@@ -656,8 +1002,12 @@ mod tests {
             delete_folder(&mut conn, folder.id).await,
             Err(Error::NotFound)
         ));
-        assert_eq!(list(&mut *conn, org).await.unwrap().len(), 1);
-        assert!(list(&mut *conn, other).await.unwrap().is_empty());
+        let viewer = Viewer {
+            user: bob,
+            admin: false,
+        };
+        assert_eq!(list(&mut *conn, org, viewer).await.unwrap().len(), 1);
+        assert!(list(&mut *conn, other, viewer).await.unwrap().is_empty());
     }
 
     #[sqlx::test(migrator = "crate::MIGRATOR")]

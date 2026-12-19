@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update documents set draft = $2, draft_saved_at = clock_timestamp(), draft_saved_by = $3\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c898a026c1df756fb6d4a1aa758e1672e0320f9332b267e1332d095ce7e10371"
+}

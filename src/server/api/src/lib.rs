@@ -235,6 +235,21 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::documents::file))
         .routes(routes!(routes::documents::archive))
         .routes(routes!(routes::documents::restore))
+        .routes(routes!(routes::document_content::get))
+        .routes(routes!(
+            routes::document_content::save_draft,
+            routes::document_content::discard_draft
+        ))
+        .routes(routes!(routes::document_content::publish))
+        .routes(routes!(routes::document_content::revisions))
+        .routes(routes!(routes::document_content::revision))
+        .routes(routes!(routes::document_content::restore_revision))
+        .routes(routes!(routes::document_content::access))
+        .routes(routes!(
+            routes::document_content::passwords,
+            routes::document_content::embed_password
+        ))
+        .routes(routes!(routes::document_content::remove_password))
         .routes(routes!(routes::documents::create_folder))
         .routes(routes!(
             routes::documents::update_folder,
@@ -246,6 +261,14 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(
             routes::items::list_password_attachments,
             routes::items::attach_to_password
+        ))
+        .routes(routes!(
+            routes::items::list_document_attachments,
+            routes::items::attach_to_document
+        ))
+        .routes(routes!(
+            routes::items::list_document_related,
+            routes::items::add_document_related
         ))
         .routes(routes!(routes::items::download))
         .routes(routes!(routes::items::delete_attachment))

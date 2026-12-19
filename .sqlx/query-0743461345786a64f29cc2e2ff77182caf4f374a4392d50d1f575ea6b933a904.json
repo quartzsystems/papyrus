@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update documents\n           set content = coalesce(draft, content), draft = null, draft_saved_at = null,\n               draft_saved_by = null, published_at = now(), published_by = $2,\n               updated_at = now(), updated_by = $2\n           where id = $1\n           returning name, content",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "content"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0743461345786a64f29cc2e2ff77182caf4f374a4392d50d1f575ea6b933a904"
+}

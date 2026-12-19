@@ -20,7 +20,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use db::PgConnection;
-use model::{OffsetDateTime, OrganizationId};
+use model::{GroupId, OffsetDateTime, OrganizationId, PasswordAccess, UserId};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -35,7 +35,7 @@ use crate::{
     routes::{
         folders::{self, NewFolder, UpdateFolder},
         organizations::{authorize_in, resolve as resolve_organization},
-        passwords::{audit, missing, present},
+        passwords::{AccessLevel, audit, missing, present, viewer},
     },
     session::{ClientIp, CurrentSession},
 };
@@ -120,6 +120,14 @@ pub struct DocumentView {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true)]
     pub archived_at: Option<OffsetDateTime>,
+    /// Who may see it, on top of access to its organization.
+    pub access: AccessLevel,
+    /// When its text was last published; `null` until it is.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    pub published_at: Option<OffsetDateTime>,
+    /// Whether a draft not yet published is being edited.
+    pub has_draft: bool,
 }
 
 impl From<db::documents::Document> for DocumentView {
@@ -157,6 +165,9 @@ impl From<db::documents::Document> for DocumentView {
             updated_by: d.updated_by.map(Uuid::from),
             updated_by_name: d.updated_by_name,
             archived_at: d.archived_at,
+            access: d.access.into(),
+            published_at: d.published_at,
+            has_draft: d.has_draft,
         }
     }
 }
@@ -240,10 +251,16 @@ pub struct UpdateDocument {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<Uuid>)]
     pub status_id: Option<Option<Uuid>>,
+    /// Who may see it. Not a change to the document.
+    pub access: Option<AccessLevel>,
+    /// With `specific` access: users who may see it.
+    pub access_user_ids: Option<Vec<Uuid>>,
+    /// With `specific` access: groups whose members may see it.
+    pub access_group_ids: Option<Vec<Uuid>>,
 }
 
 /// Reads a document id from the path: its id or its short id.
-async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Uuid> {
+pub(crate) async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Uuid> {
     if let Ok(uuid) = id.parse::<Uuid>() {
         return Ok(uuid);
     }
@@ -255,9 +272,9 @@ async fn resolve(conn: &mut PgConnection, id: &str) -> ApiResult<Uuid> {
         .map_err(|e| missing(e, "No such document."))
 }
 
-/// The document's organization, if the actor may read it; otherwise it does
-/// not exist for them.
-async fn readable(
+/// The document's organization, if the actor may read it and its access lets
+/// them see it; otherwise it does not exist for them.
+pub(crate) async fn readable(
     conn: &mut PgConnection,
     current: &CurrentSession,
     id: Uuid,
@@ -268,11 +285,14 @@ async fn readable(
     current
         .authorize(Action::DocumentRead, Resource::Organization(org))
         .map_err(|_| ApiError::not_found("No such document."))?;
+    if !db::documents::visible(&mut *conn, id, viewer(current)).await? {
+        return Err(ApiError::not_found("No such document."));
+    }
     Ok(org)
 }
 
 /// Documents of archived organizations are read-only.
-async fn writable(conn: &mut PgConnection, org: OrganizationId) -> ApiResult<()> {
+pub(crate) async fn writable(conn: &mut PgConnection, org: OrganizationId) -> ApiResult<()> {
     if db::organizations::get(&mut *conn, org).await?.is_archived() {
         return Err(ApiError::conflict(
             "archived",
@@ -315,7 +335,7 @@ pub async fn list(
     let org = resolve_organization(&mut conn, &id).await?;
     authorize_in(&current, Action::DocumentRead, org)?;
     let folders = db::documents::folders(&mut *conn, org).await?;
-    let documents = db::documents::list(&mut *conn, org).await?;
+    let documents = db::documents::list(&mut *conn, org, viewer(&current)).await?;
     let statuses = db::document_statuses::list(&mut *conn).await?;
     Ok(axum::Json(DocumentList {
         folders: folders.into_iter().map(DocumentFolderView::from).collect(),
@@ -732,6 +752,29 @@ pub async fn update(
             "folder_id".into(),
             serde_json::json!({ "from": before.folder_id, "to": folder }),
         );
+    }
+    if body.access.is_some() || body.access_user_ids.is_some() || body.access_group_ids.is_some() {
+        let (old_users, old_groups) = db::documents::access_lists(&mut tx, id).await?;
+        let access = body.access.map_or(before.access, PasswordAccess::from);
+        let users = body.access_user_ids.as_deref().map_or_else(
+            || old_users.clone(),
+            |ids| ids.iter().copied().map(UserId::from_uuid).collect(),
+        );
+        let groups = body.access_group_ids.as_deref().map_or_else(
+            || old_groups.clone(),
+            |ids| ids.iter().copied().map(GroupId::from_uuid).collect(),
+        );
+        db::documents::set_access(&mut tx, id, access, &users, &groups).await?;
+        let (new_users, new_groups) = db::documents::access_lists(&mut tx, id).await?;
+        if access != before.access || new_users != old_users || new_groups != old_groups {
+            changes.insert(
+                "access".into(),
+                serde_json::json!({
+                    "from": { "level": before.access.as_str(), "users": old_users, "groups": old_groups },
+                    "to": { "level": access.as_str(), "users": new_users, "groups": new_groups },
+                }),
+            );
+        }
     }
     if !changes.is_empty() {
         db::audit::record(

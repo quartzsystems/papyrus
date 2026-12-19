@@ -1,0 +1,109 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select d.content, d.published_at, d.published_by, d.draft, d.draft_saved_at,\n                  d.draft_saved_by,\n                  coalesce(nullif(btrim(p.first_name || ' ' || p.last_name), ''), p.email)\n                      as published_by_name,\n                  coalesce(nullif(btrim(s.first_name || ' ' || s.last_name), ''), s.email)\n                      as draft_saved_by_name,\n                  (select max(version) from document_revisions r where r.document_id = d.id)\n                      as version\n           from documents d\n           left join users p on p.id = d.published_by\n           left join users s on s.id = d.draft_saved_by\n           where d.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "published_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_by"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "draft",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "draft"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "draft_saved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "draft_saved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "draft_saved_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "draft_saved_by"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "published_by_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "draft_saved_by_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "235f39753b505d5a05eb3524eb93e8e4d3f8fe7a00e3d1d968ae5a8bdeaa5fcd"
+}

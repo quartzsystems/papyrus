@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with items as (\n               select 'password' as kind, p.id, p.short_id, p.name\n               from passwords p\n               where $4 and p.organization_id = $1 and p.archived_at is null\n                 and ($3 or p.access = 'organization' or p.created_by = $2\n                      or (p.access = 'specific'\n                          and (exists (select 1 from password_access_users au\n                                       where au.password_id = p.id and au.user_id = $2)\n                               or exists (select 1 from password_access_groups ag\n                                          join group_members gm on gm.group_id = ag.group_id\n                                          where ag.password_id = p.id and gm.user_id = $2))))\n               union all\n               select 'document', d.id, d.short_id, d.name\n               from documents d\n               where $5 and d.organization_id = $1 and d.archived_at is null\n                 and document_visible(d, $2, $3)\n           )\n           select i.kind as \"kind!\", i.id as \"id!\", i.short_id as \"short_id!\", i.name as \"name!\"\n           from items i\n           join item_views v on v.item_type = i.kind and v.item_id = i.id and v.user_id = $2\n           order by v.viewed_at desc, i.id\n           limit $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "short_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d05c02fadb73dc2edcaf6ec4af1a98f78e7ed15e62e29e759bb946b6e5c72cfd"
+}

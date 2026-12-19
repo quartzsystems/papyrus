@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select password_id from document_passwords where document_id = $1\n         order by created_at, password_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "password_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "document_passwords",
+            "name": "password_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "985bc342f38fa55769ef3b60ba8607f687aa4d74b2ae7e132bee44992bb3f640"
+}

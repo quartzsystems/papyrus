@@ -33,6 +33,7 @@ import {
   IconDownload,
   IconInfoCircle,
   IconKey,
+  IconFileText,
   IconMapPin,
   IconPaperclip,
   IconPencil,
@@ -774,6 +775,11 @@ const ITEM_KINDS: Record<
     plural: "Locations",
     icon: <IconMapPin aria-hidden size="1rem" stroke={1.5} />,
   },
+  document: {
+    singular: "Document",
+    plural: "Documents",
+    icon: <IconFileText aria-hidden size="1rem" stroke={1.5} />,
+  },
 };
 
 /** A related item's name: a link to its page, for items that have one. */
@@ -796,6 +802,25 @@ function RelatedName({
           <Link
             to="/organizations/$shortId/passwords/$passwordId"
             params={{ shortId: organization, passwordId: String(r.short_id) }}
+            {...props}
+          />
+        )}
+      >
+        {name}
+      </Anchor>
+    );
+  }
+  if (r.item_type === "document" && r.short_id !== null) {
+    return (
+      <Anchor
+        size="sm"
+        truncate
+        display="block"
+        c={r.archived ? "dimmed" : undefined}
+        renderRoot={(props) => (
+          <Link
+            to="/organizations/$shortId/documents/$documentId"
+            params={{ shortId: organization, documentId: String(r.short_id) }}
             {...props}
           />
         )}

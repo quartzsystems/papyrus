@@ -264,6 +264,23 @@ export interface paths {
         patch: operations["updateDocument"];
         trace?: never;
     };
+    "/api/v1/documents/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who may see a document. Change it with `updateDocument`. */
+        get: operations["getDocumentAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/archive": {
         parameters: {
             query?: never;
@@ -276,6 +293,65 @@ export interface paths {
         /** Archive a document: kept, hidden unless asked for, and read-only. */
         post: operations["archiveDocument"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document's attachments, oldest first. */
+        get: operations["listDocumentAttachments"];
+        put?: never;
+        /**
+         * Attach a file to a document. The body is the file itself, any type, at
+         *     most 512 MiB; its name is the `name` parameter.
+         */
+        post: operations["attachToDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document's text, and its draft for those who may change it. */
+        get: operations["getDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Keep the draft of a written document. Readers do not see it until it is
+         *     published. The same text again changes nothing.
+         */
+        put: operations["saveDocumentDraft"];
+        post?: never;
+        /** Throw a document's draft away; the published text stays. */
+        delete: operations["discardDocumentDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -301,6 +377,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{id}/passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The passwords a document shows that the reader may see, in the order they
+         *     were added.
+         */
+        get: operations["listDocumentPasswords"];
+        put?: never;
+        /** Show a password of the same organization in a document. */
+        post: operations["embedDocumentPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/passwords/{password_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop showing a password in a document; the password stays. */
+        delete: operations["removeDocumentPassword"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a written document's draft: readers see it from now on, and it is
+         *     kept as a new revision. Without a draft, only a document never published
+         *     can be published (as it is).
+         */
+        post: operations["publishDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/related-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document's related items that the user may see, oldest link first. */
+        get: operations["listDocumentRelatedItems"];
+        put?: never;
+        /**
+         * Relate another item of the same organization to a document. The link shows
+         *     on both.
+         */
+        post: operations["addDocumentRelatedItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/restore": {
         parameters: {
             query?: never;
@@ -312,6 +468,57 @@ export interface paths {
         put?: never;
         /** Restore an archived document. */
         post: operations["restoreDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document's revisions, newest first. */
+        get: operations["listDocumentRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/revisions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One revision of a document, with its text. */
+        get: operations["getDocumentRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{id}/revisions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a revision's text into the draft, to publish again. */
+        post: operations["restoreDocumentRevision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -890,7 +1097,8 @@ export interface paths {
         };
         /**
          * Every item of an organization the user may see, archived ones included:
-         *     passwords, then locations, each by name. What related items are picked from.
+         *     passwords, then locations, then documents, each by name. What related items
+         *     are picked from.
          */
         get: operations["listOrganizationItems"];
         put?: never;
@@ -1687,6 +1895,48 @@ export interface components {
              */
             user_count: number;
         };
+        /** @description Who may see a document. */
+        DocumentAccessView: {
+            access: components["schemas"]["AccessLevel"];
+            /** @description With `specific` access: the groups whose members may see it. */
+            access_group_ids: string[];
+            /** @description With `specific` access: the users who may see it. */
+            access_user_ids: string[];
+        };
+        /** @description A document's text. */
+        DocumentContentView: {
+            /**
+             * @description The published text, in Markdown with cleaned HTML; empty until
+             *     something is published.
+             */
+            content: string;
+            /**
+             * @description The draft being edited; `null` without one, and for those who may not
+             *     change the document.
+             */
+            draft: string | null;
+            /** Format: date-time */
+            draft_saved_at: string | null;
+            draft_saved_by_name: string | null;
+            /**
+             * @description Whether the reader may edit it: change it, in an organization not
+             *     archived, while it is not archived itself.
+             */
+            editable: boolean;
+            /** Format: date-time */
+            published_at: string | null;
+            published_by_name: string | null;
+            /**
+             * Format: int32
+             * @description The number of the last revision; `null` until the first publish.
+             */
+            version: number | null;
+        };
+        /** @description Text to keep as the draft. */
+        DocumentDraft: {
+            /** @description Markdown, with HTML where needed; at most 1,000,000 characters. */
+            content: string;
+        };
         /**
          * @description What an uploaded file is.
          * @enum {string}
@@ -1738,6 +1988,26 @@ export interface components {
             /** @description The statuses a document can be given, by name. */
             statuses: components["schemas"]["DocumentStatusRef"][];
         };
+        /** @description A published version of a document, with its text. */
+        DocumentRevisionContent: {
+            content: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by_name: string | null;
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
+        /** @description A published version of a document. */
+        DocumentRevisionView: {
+            /** Format: date-time */
+            created_at: string;
+            created_by_name: string | null;
+            /** @description The document's name when it was published. */
+            name: string;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description A document's status, as a document shows it. */
         DocumentStatusRef: {
             /** @description A palette color name, such as `green`. */
@@ -1761,6 +2031,8 @@ export interface components {
         };
         /** @description A document of an organization. */
         DocumentView: {
+            /** @description Who may see it, on top of access to its organization. */
+            access: components["schemas"]["AccessLevel"];
             /** Format: date-time */
             archived_at: string | null;
             /** Format: date-time */
@@ -1774,12 +2046,19 @@ export interface components {
             file: components["schemas"]["DocumentFileView"] | null;
             /** Format: uuid */
             folder_id: string | null;
+            /** @description Whether a draft not yet published is being edited. */
+            has_draft: boolean;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["DocumentKind"];
             name: string;
             /** Format: uuid */
             organization_id: string;
+            /**
+             * Format: date-time
+             * @description When its text was last published; `null` until it is.
+             */
+            published_at: string | null;
             /**
              * Format: int64
              * @description A shorter id for addresses, such as `/documents/123456789`.
@@ -1798,6 +2077,27 @@ export interface components {
              */
             updated_by: string | null;
             updated_by_name: string | null;
+        };
+        /** @description A password to show in a document. */
+        EmbedPassword: {
+            /** Format: uuid */
+            password_id: string;
+        };
+        /** @description A password a document shows. */
+        EmbeddedPasswordView: {
+            archived: boolean;
+            category: string;
+            /** @description Whether it has a one-time code. */
+            has_otp: boolean;
+            /** @description Whether it has a value to reveal. */
+            has_password: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            short_id: number;
+            url: string;
+            username: string;
         };
         /** @description Your current password, to start setting up an authenticator. */
         EnrollRequest: {
@@ -1906,7 +2206,7 @@ export interface components {
          * @description A kind of documented item.
          * @enum {string}
          */
-        ItemKind: "password" | "location";
+        ItemKind: "password" | "location" | "document";
         /** @description A documented item of an organization. */
         ItemView: {
             archived: boolean;
@@ -2524,6 +2824,11 @@ export interface components {
         };
         /** @description Changes to a document. Absent fields stay as they are. */
         UpdateDocument: {
+            access?: components["schemas"]["AccessLevel"] | null;
+            /** @description With `specific` access: groups whose members may see it. */
+            access_group_ids?: string[] | null;
+            /** @description With `specific` access: users who may see it. */
+            access_user_ids?: string[] | null;
             /**
              * Format: uuid
              * @description Another folder; `null` takes it out of its folder. Not a change to the
@@ -3400,6 +3705,38 @@ export interface operations {
             };
         };
     };
+    getDocumentAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentAccessView"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     archiveDocument: {
         parameters: {
             query?: never;
@@ -3450,6 +3787,259 @@ export interface operations {
             };
         };
     };
+    listDocumentAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attachments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentView"][];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    attachToDocument: {
+        parameters: {
+            query: {
+                /** @description The file's name; any folders in it are dropped. */
+                name: string;
+            };
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The file */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Attached */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The document or its organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is larger than 512 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No usable file name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDocumentContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentView"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saveDocumentDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentDraft"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Archived, or not a written document */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discardDocumentDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Archived, or there is no draft */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     readDocumentFile: {
         parameters: {
             query?: never;
@@ -3473,6 +4063,287 @@ export interface operations {
             };
             /** @description No such document, or it is not a file */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDocumentPasswords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The passwords */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddedPasswordView"][];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    embedDocumentPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbedPassword"];
+            };
+        };
+        responses: {
+            /** @description Shown */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddedPasswordView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document or password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already shown, or archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeDocumentPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+                /** @description Password id */
+                password_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document, or it does not show the password */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publishDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Archived, not a written document, or nothing to publish */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDocumentRelatedItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The related items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedItemView"][];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addDocumentRelatedItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRelatedItem"];
+            };
+        };
+        responses: {
+            /** @description Related */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedItemView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document or item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already related, or archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The item is this document itself */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3522,6 +4393,124 @@ export interface operations {
                 };
             };
             /** @description Not archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDocumentRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentRevisionView"][];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDocumentRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+                /** @description Revision number */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentRevisionContent"];
+                };
+            };
+            /** @description No such document or revision */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restoreDocumentRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+                /** @description Revision number */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In the draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentContentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document or revision */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Archived */
             409: {
                 headers: {
                     [name: string]: unknown;

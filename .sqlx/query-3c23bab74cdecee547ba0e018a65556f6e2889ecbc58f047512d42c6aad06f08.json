@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\",\n                  f.id as \"file_id?\", f.file_type as \"file_type?\", f.name as \"file_name?\",\n                  f.size as \"file_size?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           left join document_files f on f.document_id = d.id\n           where d.id = $1",
+  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\",\n                  f.id as \"file_id?\", f.file_type as \"file_type?\", f.name as \"file_name?\",\n                  f.size as \"file_size?\",\n                  d.access, d.published_at, d.draft is not null as \"has_draft!\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           left join document_files f on f.document_id = d.id\n           where d.id = $1",
   "describe": {
     "columns": [
       {
@@ -234,6 +234,34 @@
             "name": "size"
           }
         }
+      },
+      {
+        "ordinal": 22,
+        "name": "access",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "access"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "has_draft!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -263,8 +291,11 @@
       true,
       true,
       true,
-      true
+      true,
+      false,
+      true,
+      null
     ]
   },
-  "hash": "0a07e8920c958862b5a810ea8df3ce1b69a8bb56c358047b333b2808c3c77b42"
+  "hash": "3c23bab74cdecee547ba0e018a65556f6e2889ecbc58f047512d42c6aad06f08"
 }

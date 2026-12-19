@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into document_passwords (document_id, password_id, created_by)\n         values ($1, $2, $3) on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8968fdab49aa3cb75643e65582cfdbbdf10ef2c313234b9fbba94f59c7c1b31c"
+}

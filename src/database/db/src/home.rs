@@ -152,6 +152,7 @@ pub async fn recently_viewed<'e>(
                select 'document', d.id, d.short_id, d.name
                from documents d
                where $5 and d.organization_id = $1 and d.archived_at is null
+                 and document_visible(d, $2, $3)
            )
            select i.kind as "kind!", i.id as "id!", i.short_id as "short_id!", i.name as "name!"
            from items i
@@ -195,6 +196,7 @@ pub async fn recently_updated<'e>(
                select 'document', d.id, d.short_id, d.name, coalesce(d.updated_at, d.created_at)
                from documents d
                where $5 and d.organization_id = $1 and d.archived_at is null
+                 and document_visible(d, $2, $3)
            )
            select kind as "kind!", id as "id!", short_id as "short_id!", name as "name!"
            from items
@@ -323,6 +325,7 @@ pub async fn health<'e>(
                select 'document', d.id, coalesce(d.updated_at, d.created_at)
                from documents d
                where $5 and d.organization_id = $1 and d.archived_at is null
+                 and document_visible(d, $2, $3)
            )
            select count(*) filter (where not exists (
                       select 1 from item_views v
@@ -376,6 +379,8 @@ pub const ACTIVITY_ACTIONS: &[&str] = &[
     "document.update",
     "document.archive",
     "document.restore",
+    "document.publish",
+    "document.revision_restore",
     "organization.create",
     "organization.update",
     "organization.quick_notes_update",
@@ -428,7 +433,8 @@ pub async fn activity<'e>(
                                     or exists (select 1 from password_access_groups ag
                                                join group_members gm on gm.group_id = ag.group_id
                                                where ag.password_id = p.id and gm.user_id = $2))))))
-             and (a.resource_type <> 'document' or ($5 and d.id is not null))
+             and (a.resource_type <> 'document'
+                  or ($5 and d.id is not null and document_visible(d, $2, $3)))
            order by a.at desc, a.id desc
            limit $6"#,
         organization.as_uuid(),

@@ -5,6 +5,7 @@
 pub mod activity_log;
 pub mod admin;
 pub mod auth;
+pub mod document_content;
 pub mod document_statuses;
 pub mod documents;
 pub mod folders;

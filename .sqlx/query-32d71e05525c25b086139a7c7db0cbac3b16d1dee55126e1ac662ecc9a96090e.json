@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with items as (\n               select 'password' as kind, p.id, p.short_id, p.name, p.updated_at as changed_at\n               from passwords p\n               where $4 and p.organization_id = $1 and p.archived_at is null\n                 and ($3 or p.access = 'organization' or p.created_by = $2\n                      or (p.access = 'specific'\n                          and (exists (select 1 from password_access_users au\n                                       where au.password_id = p.id and au.user_id = $2)\n                               or exists (select 1 from password_access_groups ag\n                                          join group_members gm on gm.group_id = ag.group_id\n                                          where ag.password_id = p.id and gm.user_id = $2))))\n               union all\n               select 'document', d.id, d.short_id, d.name, coalesce(d.updated_at, d.created_at)\n               from documents d\n               where $5 and d.organization_id = $1 and d.archived_at is null\n                 and document_visible(d, $2, $3)\n           )\n           select kind as \"kind!\", id as \"id!\", short_id as \"short_id!\", name as \"name!\"\n           from items\n           order by changed_at desc, id\n           limit $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "short_id!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "32d71e05525c25b086139a7c7db0cbac3b16d1dee55126e1ac662ecc9a96090e"
+}

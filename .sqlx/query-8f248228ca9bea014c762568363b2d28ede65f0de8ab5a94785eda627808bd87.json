@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update documents set draft = null, draft_saved_at = null, draft_saved_by = null\n         where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f248228ca9bea014c762568363b2d28ede65f0de8ab5a94785eda627808bd87"
+}

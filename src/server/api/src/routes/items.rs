@@ -3,8 +3,8 @@
 // root directory of this project.
 
 //! What every documented item has beside its own fields: attachments and
-//! related items. Only passwords exist so far, so only their routes do; the
-//! checks below take any [`ItemRef`].
+//! related items. Passwords and documents have routes for them; the checks
+//! below take any [`ItemRef`].
 //!
 //! Attachments are any file up to 512 MiB. Their contents are sealed on disk
 //! (see [`crate::attachment_store`]) with a key of their own, wrapped by the
@@ -40,6 +40,7 @@ use crate::{
 pub enum ItemKind {
     Password,
     Location,
+    Document,
 }
 
 impl From<ItemType> for ItemKind {
@@ -47,6 +48,7 @@ impl From<ItemType> for ItemKind {
         match t {
             ItemType::Password => Self::Password,
             ItemType::Location => Self::Location,
+            ItemType::Document => Self::Document,
         }
     }
 }
@@ -56,6 +58,7 @@ impl From<ItemKind> for ItemType {
         match k {
             ItemKind::Password => Self::Password,
             ItemKind::Location => Self::Location,
+            ItemKind::Document => Self::Document,
         }
     }
 }
@@ -69,6 +72,7 @@ async fn item_readable(
 ) -> ApiResult<OrganizationId> {
     match item.kind {
         ItemType::Password => readable(conn, current, item.id).await,
+        ItemType::Document => crate::routes::documents::readable(conn, current, item.id).await,
         // A location is the organization's: whoever reads it reads them.
         ItemType::Location => {
             let org = db::items::organization_of(&mut *conn, item)
@@ -91,6 +95,7 @@ fn authorize_change(
     let action = match kind {
         ItemType::Password => Action::PasswordUpdate,
         ItemType::Location => Action::OrganizationUpdate,
+        ItemType::Document => Action::DocumentUpdate,
     };
     current.authorize(action, Resource::Organization(org))
 }
@@ -184,7 +189,39 @@ pub async fn list_password_attachments(
 ) -> ApiResult<axum::Json<Vec<AttachmentView>>> {
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let item = ItemRef::password(resolve(&mut conn, &id).await?);
-    item_readable(&mut conn, &current, item).await?;
+    list_attachments(&mut conn, &current, item).await
+}
+
+/// A document's attachments, oldest first.
+#[utoipa::path(
+    get,
+    path = "/documents/{id}/attachments",
+    tag = "items",
+    operation_id = "listDocumentAttachments",
+    params(("id" = String, Path, description = "Document id or short id")),
+    security(("session" = [])),
+    responses(
+        (status = OK, description = "The attachments", body = Vec<AttachmentView>),
+        (status = NOT_FOUND, description = "No such document",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list_document_attachments(
+    State(state): State<AppState>,
+    current: CurrentSession,
+    Path(id): Path<String>,
+) -> ApiResult<axum::Json<Vec<AttachmentView>>> {
+    let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
+    let item = ItemRef::document(crate::routes::documents::resolve(&mut conn, &id).await?);
+    list_attachments(&mut conn, &current, item).await
+}
+
+async fn list_attachments(
+    conn: &mut PgConnection,
+    current: &CurrentSession,
+    item: ItemRef,
+) -> ApiResult<axum::Json<Vec<AttachmentView>>> {
+    item_readable(&mut *conn, current, item).await?;
     let list = db::attachments::of(&mut *conn, item).await?;
     Ok(axum::Json(
         list.into_iter().map(AttachmentView::from).collect(),
@@ -235,6 +272,73 @@ pub async fn attach_to_password(
     headers: HeaderMap,
     body: Body,
 ) -> ApiResult<impl IntoResponse> {
+    attach(
+        &state,
+        ip,
+        &current,
+        ItemRef::password(id),
+        &query,
+        &headers,
+        body,
+    )
+    .await
+}
+
+/// Attach a file to a document. The body is the file itself, any type, at
+/// most 512 MiB; its name is the `name` parameter.
+#[utoipa::path(
+    post,
+    path = "/documents/{id}/attachments",
+    tag = "items",
+    operation_id = "attachToDocument",
+    params(("id" = Uuid, Path, description = "Document id"), UploadQuery),
+    request_body(description = "The file", content((Vec<u8> = "application/octet-stream"))),
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = CREATED, description = "Attached", body = AttachmentView),
+        (status = NOT_FOUND, description = "No such document",
+            body = Problem, content_type = "application/problem+json"),
+        (status = FORBIDDEN, description = "Not allowed",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "The document or its organization is archived",
+            body = Problem, content_type = "application/problem+json"),
+        (status = PAYLOAD_TOO_LARGE, description = "The file is larger than 512 MiB",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "No usable file name",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn attach_to_document(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+    Query(query): Query<UploadQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<impl IntoResponse> {
+    attach(
+        &state,
+        ip,
+        &current,
+        ItemRef::document(id),
+        &query,
+        &headers,
+        body,
+    )
+    .await
+}
+
+async fn attach(
+    state: &AppState,
+    ip: Option<std::net::IpAddr>,
+    current: &CurrentSession,
+    item: ItemRef,
+    query: &UploadQuery,
+    headers: &HeaderMap,
+    body: Body,
+) -> ApiResult<(StatusCode, axum::Json<AttachmentView>)> {
+    let current = current.clone();
     let name = model::attachment_name(&query.name)?;
     let declared = headers
         .get(header::CONTENT_LENGTH)
@@ -251,7 +355,6 @@ pub async fn attach_to_password(
         .filter(|c| !c.is_control())
         .take(255)
         .collect();
-    let item = ItemRef::password(id);
 
     // Checked before the upload, and again in the transaction that records it:
     // no connection is held while the file streams in.
@@ -282,7 +385,7 @@ pub async fn attach_to_password(
         let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
         let org_now = item_editable(&mut tx, &current, item).await?;
         if org_now != org {
-            return Err(ApiError::not_found("No such password."));
+            return Err(ApiError::not_found("No such item."));
         }
         let size = i64::try_from(size).map_err(ApiError::internal)?;
         db::attachments::create(
@@ -543,9 +646,12 @@ async fn related_view(
     of: ItemRef,
 ) -> ApiResult<Option<RelatedItemView>> {
     let other = link.other(of);
-    if other.kind == ItemType::Password
-        && !db::passwords::visible(&mut *conn, other.id, viewer).await?
-    {
+    let hidden = match other.kind {
+        ItemType::Password => !db::passwords::visible(&mut *conn, other.id, viewer).await?,
+        ItemType::Document => !db::documents::visible(&mut *conn, other.id, viewer).await?,
+        ItemType::Location => false,
+    };
+    if hidden {
         return Ok(None);
     }
     let i = match db::items::get(&mut *conn, other).await {
@@ -565,7 +671,8 @@ async fn related_view(
 }
 
 /// Every item of an organization the user may see, archived ones included:
-/// passwords, then locations, each by name. What related items are picked from.
+/// passwords, then locations, then documents, each by name. What related items
+/// are picked from.
 #[utoipa::path(
     get,
     path = "/organizations/{id}/items",
@@ -596,6 +703,12 @@ pub async fn list_organization_items(
     {
         items.retain(|i| i.item.kind != ItemType::Password);
     }
+    if current
+        .authorize(Action::DocumentRead, Resource::Organization(org))
+        .is_err()
+    {
+        items.retain(|i| i.item.kind != ItemType::Document);
+    }
     Ok(axum::Json(items.into_iter().map(ItemView::from).collect()))
 }
 
@@ -620,11 +733,43 @@ pub async fn list_password_related(
 ) -> ApiResult<axum::Json<Vec<RelatedItemView>>> {
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let item = ItemRef::password(resolve(&mut conn, &id).await?);
-    item_readable(&mut conn, &current, item).await?;
-    let viewer = crate::routes::passwords::viewer(&current);
+    list_related(&mut conn, &current, item).await
+}
+
+/// A document's related items that the user may see, oldest link first.
+#[utoipa::path(
+    get,
+    path = "/documents/{id}/related-items",
+    tag = "items",
+    operation_id = "listDocumentRelatedItems",
+    params(("id" = String, Path, description = "Document id or short id")),
+    security(("session" = [])),
+    responses(
+        (status = OK, description = "The related items", body = Vec<RelatedItemView>),
+        (status = NOT_FOUND, description = "No such document",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list_document_related(
+    State(state): State<AppState>,
+    current: CurrentSession,
+    Path(id): Path<String>,
+) -> ApiResult<axum::Json<Vec<RelatedItemView>>> {
+    let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
+    let item = ItemRef::document(crate::routes::documents::resolve(&mut conn, &id).await?);
+    list_related(&mut conn, &current, item).await
+}
+
+async fn list_related(
+    conn: &mut PgConnection,
+    current: &CurrentSession,
+    item: ItemRef,
+) -> ApiResult<axum::Json<Vec<RelatedItemView>>> {
+    item_readable(&mut *conn, current, item).await?;
+    let viewer = crate::routes::passwords::viewer(current);
     let mut out = Vec::new();
     for link in db::related_items::of(&mut *conn, item).await? {
-        if let Some(view) = related_view(&mut conn, viewer, &link, item).await? {
+        if let Some(view) = related_view(&mut *conn, viewer, &link, item).await? {
             out.push(view);
         }
     }
@@ -660,7 +805,49 @@ pub async fn add_password_related(
     Path(id): Path<Uuid>,
     Json(body): Json<AddRelatedItem>,
 ) -> ApiResult<impl IntoResponse> {
-    let source = ItemRef::password(id);
+    add_related(&state, ip, &current, ItemRef::password(id), &body).await
+}
+
+/// Relate another item of the same organization to a document. The link shows
+/// on both.
+#[utoipa::path(
+    post,
+    path = "/documents/{id}/related-items",
+    tag = "items",
+    operation_id = "addDocumentRelatedItem",
+    params(("id" = Uuid, Path, description = "Document id")),
+    request_body = AddRelatedItem,
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = CREATED, description = "Related", body = RelatedItemView),
+        (status = NOT_FOUND, description = "No such document or item",
+            body = Problem, content_type = "application/problem+json"),
+        (status = FORBIDDEN, description = "Not allowed",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "Already related, or archived",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "The item is this document itself",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn add_document_related(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<Uuid>,
+    Json(body): Json<AddRelatedItem>,
+) -> ApiResult<impl IntoResponse> {
+    add_related(&state, ip, &current, ItemRef::document(id), &body).await
+}
+
+async fn add_related(
+    state: &AppState,
+    ip: Option<std::net::IpAddr>,
+    current: &CurrentSession,
+    source: ItemRef,
+    body: &AddRelatedItem,
+) -> ApiResult<(StatusCode, axum::Json<RelatedItemView>)> {
+    let current = current.clone();
     let target = ItemRef {
         kind: body.item_type.into(),
         id: body.item_id,

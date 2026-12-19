@@ -13,6 +13,7 @@ publish = false
 workspace = true
 
 [dependencies]
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["serde"] }

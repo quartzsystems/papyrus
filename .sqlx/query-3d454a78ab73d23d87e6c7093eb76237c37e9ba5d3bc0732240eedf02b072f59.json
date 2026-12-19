@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select document_visible(d, $2, $3) as \"visible!\" from documents d where d.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visible!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3d454a78ab73d23d87e6c7093eb76237c37e9ba5d3bc0732240eedf02b072f59"
+}

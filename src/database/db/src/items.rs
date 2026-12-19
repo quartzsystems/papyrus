@@ -18,7 +18,8 @@ pub struct ItemSummary {
     /// The nine-digit id of an item with its own page; locations have none.
     pub short_id: Option<i64>,
     pub name: String,
-    /// A word about it: a password's category, a location's city.
+    /// A word about it: a password's category, a location's city, a
+    /// document's status.
     pub detail: String,
     pub archived: bool,
 }
@@ -51,6 +52,12 @@ pub async fn in_organization<'e>(
                       l.archived_at is not null, 2
                from organization_locations l
                where l.organization_id = $1
+               union all
+               select 'document', d.id, d.short_id, d.name, coalesce(s.name, ''),
+                      d.archived_at is not null, 3
+               from documents d
+               left join document_statuses s on s.id = d.status_id
+               where d.organization_id = $1 and document_visible(d, $2, $3)
            ) items
            order by rank, lower(name), id"#,
         organization.as_uuid(),
@@ -91,6 +98,17 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, item: ItemRef) -> Result<ItemSumma
                 detail: p.category,
             })
         }
+        ItemType::Document => {
+            let d = crate::documents::get(ex, item.id).await?;
+            Ok(ItemSummary {
+                item,
+                organization_id: d.organization_id,
+                short_id: Some(d.short_id),
+                archived: d.is_archived(),
+                name: d.name,
+                detail: d.status.map(|s| s.name).unwrap_or_default(),
+            })
+        }
         ItemType::Location => {
             let r = sqlx::query!(
                 "select organization_id, name, city, address_1, archived_at
@@ -123,6 +141,7 @@ pub async fn organization_of<'e>(
 ) -> Result<OrganizationId, Error> {
     match item.kind {
         ItemType::Password => crate::passwords::organization_of(ex, item.id).await,
+        ItemType::Document => crate::documents::organization_of(ex, item.id).await,
         ItemType::Location => sqlx::query_scalar!(
             "select organization_id from organization_locations where id = $1",
             item.id
