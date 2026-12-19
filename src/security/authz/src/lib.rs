@@ -118,6 +118,14 @@ pub enum Action {
     PasswordUpdate,
     /// Archive or restore a stored password.
     PasswordArchive,
+    /// List and read an organization's documents and their folders.
+    DocumentRead,
+    /// Add a document or a folder of documents to an organization.
+    DocumentCreate,
+    /// Change or move a document, or rename a folder of documents.
+    DocumentUpdate,
+    /// Archive or restore a document, or delete a folder of documents.
+    DocumentArchive,
 }
 
 /// What the action applies to.
@@ -209,6 +217,16 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
             actor.can(P::DocumentationEdit) && actor.in_organization(org)
         }
         (PasswordArchive, Resource::Organization(org)) => {
+            actor.can(P::DocumentationDelete) && actor.in_organization(org)
+        }
+        (DocumentRead, Resource::Organization(org)) => actor.in_organization(org),
+        (DocumentCreate, Resource::Organization(org)) => {
+            actor.can(P::DocumentationCreate) && actor.in_organization(org)
+        }
+        (DocumentUpdate, Resource::Organization(org)) => {
+            actor.can(P::DocumentationEdit) && actor.in_organization(org)
+        }
+        (DocumentArchive, Resource::Organization(org)) => {
             actor.can(P::DocumentationDelete) && actor.in_organization(org)
         }
         // Any other pairing is a programming error; deny it.
@@ -409,6 +427,33 @@ mod tests {
                 ] {
                     assert!(!ok(&a, action, there), "{role:?} {action:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn documents_follow_documentation_permissions() {
+        let acme = OrganizationId::new();
+        let other = OrganizationId::new();
+        let only_acme = OrganizationAccess::Only([acme].into());
+        let cases = [
+            (Role::Admin, true, true, true),
+            (Role::Editor, true, true, true),
+            (Role::Creator, true, true, false),
+            (Role::ReadOnly, false, false, false),
+        ];
+        for (role, create, update, archive) in cases {
+            let a = access(role, only_acme.clone());
+            let a = actor(role, &a);
+            let here = Resource::Organization(acme);
+            assert!(ok(&a, Action::DocumentRead, here), "{role:?}");
+            assert_eq!(ok(&a, Action::DocumentCreate, here), create, "{role:?}");
+            assert_eq!(ok(&a, Action::DocumentUpdate, here), update, "{role:?}");
+            assert_eq!(ok(&a, Action::DocumentArchive, here), archive, "{role:?}");
+            if role != Role::Admin {
+                let there = Resource::Organization(other);
+                assert!(!ok(&a, Action::DocumentRead, there), "{role:?}");
+                assert!(!ok(&a, Action::DocumentCreate, there), "{role:?}");
             }
         }
     }

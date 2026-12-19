@@ -105,6 +105,7 @@ impl AppState {
         (name = "groups", description = "Groups of users and their organizations"),
         (name = "organizations", description = "Client organizations"),
         (name = "passwords", description = "Passwords stored for organizations"),
+        (name = "documents", description = "Documents of organizations and their folders"),
         (name = "items", description = "Attachments and related items of documented items"),
         (name = "admin", description = "Instance administration"),
     )
@@ -217,6 +218,15 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::passwords::delete_folder
         ))
         .routes(routes!(routes::passwords::access_options))
+        .routes(routes!(routes::documents::list, routes::documents::create))
+        .routes(routes!(routes::documents::get, routes::documents::update))
+        .routes(routes!(routes::documents::archive))
+        .routes(routes!(routes::documents::restore))
+        .routes(routes!(routes::documents::create_folder))
+        .routes(routes!(
+            routes::documents::rename_folder,
+            routes::documents::delete_folder
+        ))
         .routes(routes!(routes::password_revisions::list))
         .routes(routes!(routes::password_revisions::get))
         .routes(routes!(routes::password_revisions::restore))

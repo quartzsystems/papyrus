@@ -24,6 +24,7 @@ export function OrganizationSidebar() {
   // What each section holds, for the ones that exist so far.
   const counts: Partial<Record<OrganizationSection["to"], number>> = {
     "/organizations/$shortId/passwords": organization.data?.password_count,
+    "/organizations/$shortId/documents": organization.data?.document_count,
   };
   const link = ({ label, to, icon }: OrganizationSection) => {
     const path = to.replace("$shortId", shortId);

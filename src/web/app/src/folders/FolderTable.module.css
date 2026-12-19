@@ -10,7 +10,7 @@
   margin-top: calc(0.125rem * var(--mantine-scale));
 }
 
-/* A password row that can be dragged onto a folder. */
+/* An item row that can be dragged onto a folder. */
 .draggable {
   cursor: grab;
 
@@ -19,7 +19,7 @@
   }
 }
 
-/* A folder while passwords are dragged over it. */
+/* A folder while items are dragged over it. */
 .folderRow[data-drop-target] {
   background-color: var(--mantine-primary-color-light);
   outline: calc(0.125rem * var(--mantine-scale)) dashed var(--mantine-primary-color-filled);

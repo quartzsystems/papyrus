@@ -88,6 +88,9 @@ types (`src/web/app/src/api/schema.d.ts`) are generated from it.
 
 - Primary keys are UUIDv7 generated in the application.
 - `created_at`/`updated_at` on every table, `archived_at` instead of deletes.
+  `documents` is the exception: its `updated_at` and `updated_by` stay null
+  until someone changes the document, so the list can tell "never changed"
+  from "changed"; moving or archiving one does not count.
 - Tenant-owned tables carry `organization_id uuid not null` with an index.
 - `audit_log` is append-only (a trigger rejects `UPDATE` and `DELETE`).
 - Session tokens are stored only as SHA-256 hashes; passwords as argon2id PHC strings.

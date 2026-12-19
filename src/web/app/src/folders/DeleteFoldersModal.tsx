@@ -4,22 +4,25 @@
 
 import { Alert, Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
-import { useDeleteFolders, type Folder } from "./queries";
+import type { UseMutationResult } from "@tanstack/react-query";
+import type { FolderLike } from "./FolderModal";
 
 interface Props {
-  /** The folders to delete, with how many passwords each holds; `null` while closed. */
-  folders: readonly { folder: Folder; count: number }[] | null;
+  /** The folders to delete, with how many items each holds; `null` while closed. */
+  folders: readonly { folder: FolderLike; count: number }[] | null;
+  /** Deletes folders by id. */
+  remove: UseMutationResult<unknown, Error, readonly string[]>;
+  /** What the folders hold, such as "password" and "passwords". */
+  noun: { one: string; many: string };
   onClose: () => void;
   onDeleted: () => void;
 }
 
-const passwords = (n: number) => (n === 1 ? "1 password" : `${String(n)} passwords`);
-
-/** Confirms deleting folders. Their passwords are kept. */
-export function DeleteFoldersModal({ folders, onClose, onDeleted }: Props) {
-  const remove = useDeleteFolders();
+/** Confirms deleting folders. What is in them is kept. */
+export function DeleteFoldersModal({ folders, remove, noun, onClose, onDeleted }: Props) {
   const one = folders?.length === 1 ? folders[0] : undefined;
   const held = folders?.reduce((n, f) => n + f.count, 0) ?? 0;
+  const items = held === 1 ? `1 ${noun.one}` : `${String(held)} ${noun.many}`;
   return (
     <Modal
       opened={folders !== null}
@@ -47,7 +50,7 @@ export function DeleteFoldersModal({ folders, onClose, onDeleted }: Props) {
             )}{" "}
             {held === 0
               ? "Nothing is in them."
-              : `The ${passwords(held)} in ${one === undefined ? "them" : "it"} move to the top level; none are deleted.`}
+              : `The ${items} in ${one === undefined ? "them" : "it"} move to the top level; none are deleted.`}
           </Text>
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} data-autofocus>

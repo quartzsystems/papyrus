@@ -21,7 +21,7 @@ import { useCan } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
 import { CopyButton } from "./CopyButton";
 import { oneTimeCode, openableUrl, revealPassword, type Folder, type PasswordView } from "./queries";
-import classes from "./PasswordsTable.module.css";
+import classes from "../folders/FolderTable.module.css";
 
 /** A row: a folder (with how many passwords it holds) or a password. */
 export type Row =

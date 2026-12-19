@@ -6,6 +6,7 @@
 
 mod access;
 mod avatar;
+mod document;
 mod error;
 mod id;
 mod item;
@@ -19,6 +20,7 @@ pub use access::{
     OrganizationAccess, Permission, PermissionSet, Role, RoleInput,
 };
 pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
+pub use document::{MAX_DOCUMENT_NAME_CHARS, document_name};
 pub use error::ValidationError;
 pub use id::{
     AuditId, GroupId, LocationId, OrganizationId, OrganizationStatusId, OrganizationTypeId, RoleId,

@@ -163,6 +163,9 @@ pub struct OrganizationDetail {
     /// How many of its passwords you can see, archived ones left out: for the
     /// sidebar.
     pub password_count: i64,
+    /// How many of its documents there are, archived ones left out: for the
+    /// sidebar.
+    pub document_count: i64,
 }
 
 /// One page of organizations.
@@ -331,10 +334,12 @@ async fn detail(
     let password_count =
         db::passwords::count_visible(&mut *conn, id, crate::routes::passwords::viewer(current))
             .await?;
+    let document_count = db::documents::count(&mut *conn, id).await?;
     Ok(OrganizationDetail {
         organization: OrganizationView::from(row),
         primary_location: location.as_ref().map(|l| LocationBody::from(&l.address)),
         password_count,
+        document_count,
     })
 }
 

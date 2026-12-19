@@ -34,12 +34,14 @@ import { useState } from "react";
 import { useCan } from "../../../../../auth/guards";
 import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../../organizations/OrganizationPage";
 import { ArchivePasswordsModal } from "../../../../../passwords/ArchivePasswordsModal";
-import { DeleteFoldersModal } from "../../../../../passwords/DeleteFoldersModal";
-import { FolderModal } from "../../../../../passwords/FolderModal";
+import { DeleteFoldersModal } from "../../../../../folders/DeleteFoldersModal";
+import { FolderModal } from "../../../../../folders/FolderModal";
 import { PasswordsTable, rowKey, type Row } from "../../../../../passwords/PasswordsTable";
 import {
   passwordListQueryOptions,
+  useDeleteFolders,
   useMovePasswords,
+  useSaveFolder,
   useSetArchived,
   type Folder,
   type PasswordView,
@@ -74,6 +76,8 @@ function PasswordsPage() {
   const list = useQuery(passwordListQueryOptions(shortId));
   const restore = useSetArchived();
   const move = useMovePasswords();
+  const saveFolder = useSaveFolder(shortId);
+  const deleteFolders = useDeleteFolders();
 
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -350,14 +354,16 @@ function PasswordsPage() {
       </Stack>
 
       <FolderModal
-        organization={shortId}
         folder={editingFolder}
+        save={saveFolder}
         onClose={() => {
           setEditingFolder(null);
         }}
       />
       <DeleteFoldersModal
         folders={deletingFolders}
+        remove={deleteFolders}
+        noun={{ one: "password", many: "passwords" }}
         onClose={() => {
           setDeletingFolders(null);
         }}

@@ -212,3 +212,12 @@ All notable changes to Papyrus are recorded here. Add entries under
   category stays free text. Renaming one renames it on every password that has
   it, in every organization. The list starts empty (migration 0023 removes the
   defaults 0022 added).
+- Documents page for each organization, laid out like Passwords: folders
+  (create, rename, delete), drag and drop into and out of them, search,
+  archive and restore, and a sidebar count. Its columns are Name, Updated,
+  Updated By and Owner, plus an empty flag column for later. New offers
+  Document, Folder, File Upload and Canvas; only Folder works so far.
+  `/api/v1/organizations/{id}/documents`, `/api/v1/documents/{id}` and
+  `/api/v1/document-folders/{id}`; organization details carry
+  `document_count`. Renaming a document records who changed it and when;
+  moving or archiving it does not.

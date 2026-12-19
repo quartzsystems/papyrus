@@ -1,0 +1,107 @@
+// Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+// licensed under the terms of the MIT license which can be found in the
+// root directory of this project.
+
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api, type Schemas } from "../api/client";
+import { ApiProblem } from "../api/problem";
+import { queryKeys } from "../api/queryKeys";
+
+export type DocumentView = Schemas["DocumentView"];
+export type DocumentList = Schemas["DocumentList"];
+export type DocumentFolder = Schemas["DocumentFolderView"];
+
+/** Every document and folder of the organization with this short id. */
+export const documentListQueryOptions = (organization: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentLists, organization],
+    queryFn: async (): Promise<DocumentList> => {
+      const { data, error, response } = await api.GET("/api/v1/organizations/{id}/documents", {
+        params: { path: { id: organization } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Reloads the documents, and the organization for its sidebar count. */
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.organizationDetails }),
+    ]);
+}
+
+/** Archives (or with `restore`, restores) documents one after another. */
+export function useSetDocumentsArchived() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ ids, restore }: { ids: readonly string[]; restore?: boolean }) => {
+      for (const id of ids) {
+        const params = { params: { path: { id } } };
+        const { error, response } = restore
+          ? await api.POST("/api/v1/documents/{id}/restore", params)
+          : await api.POST("/api/v1/documents/{id}/archive", params);
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Moves documents into a folder, or with `null` out of their folder. */
+export function useMoveDocuments() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ ids, folder }: { ids: readonly string[]; folder: string | null }) => {
+      for (const id of ids) {
+        const { error, response } = await api.PATCH("/api/v1/documents/{id}", {
+          params: { path: { id } },
+          body: { folder_id: folder },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Creates (`id` null) or renames a folder of documents. */
+export function useSaveDocumentFolder(organization: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: string | null; name: string }): Promise<DocumentFolder> => {
+      const { data, error, response } =
+        id === null
+          ? await api.POST("/api/v1/organizations/{id}/document-folders", {
+              params: { path: { id: organization } },
+              body: { name },
+            })
+          : await api.PATCH("/api/v1/document-folders/{id}", {
+              params: { path: { id } },
+              body: { name },
+            });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: refresh,
+  });
+}
+
+/** Deletes folders of documents; their documents move to the top level. */
+export function useDeleteDocumentFolders() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      for (const id of ids) {
+        const { error, response } = await api.DELETE("/api/v1/document-folders/{id}", {
+          params: { path: { id } },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
+  });
+}

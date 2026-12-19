@@ -5,43 +5,54 @@
 import { Alert, Button, Group, Modal, Stack, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { IconAlertCircle } from "@tabler/icons-react";
+import type { UseMutationResult } from "@tanstack/react-query";
 import { ApiProblem } from "../api/problem";
-import { useSaveFolder, type Folder } from "./queries";
+
+/** What a folder list shows of a folder: passwords' and documents' alike. */
+export interface FolderLike {
+  id: string;
+  name: string;
+}
+
+/** Creates (`id` null) or renames a folder. */
+export type SaveFolder = UseMutationResult<unknown, Error, { id: string | null; name: string }>;
 
 interface Props {
-  /** The organization's short id. */
-  organization: string;
   /** `null` while closed; "new" for a new folder; else the folder to rename. */
-  folder: Folder | "new" | null;
+  folder: FolderLike | "new" | null;
+  save: SaveFolder;
   onClose: () => void;
 }
 
 /** New folder, or rename one. */
-export function FolderModal({ organization, folder, onClose }: Props) {
+export function FolderModal({ folder, save, onClose }: Props) {
+  const close = () => {
+    save.reset();
+    onClose();
+  };
   return (
     <Modal
       opened={folder !== null}
-      onClose={onClose}
+      onClose={close}
       title={folder === "new" ? "New Folder" : "Rename Folder"}
       centered
     >
       {folder !== null && (
-        <FolderForm organization={organization} folder={folder === "new" ? null : folder} onClose={onClose} />
+        <FolderForm folder={folder === "new" ? null : folder} save={save} onClose={close} />
       )}
     </Modal>
   );
 }
 
 function FolderForm({
-  organization,
   folder,
+  save,
   onClose,
 }: {
-  organization: string;
-  folder: Folder | null;
+  folder: FolderLike | null;
+  save: SaveFolder;
   onClose: () => void;
 }) {
-  const save = useSaveFolder(organization);
   const form = useForm({
     mode: "controlled",
     initialValues: { name: folder?.name ?? "" },

@@ -1,0 +1,176 @@
+// Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+// licensed under the terms of the MIT license which can be found in the
+// root directory of this project.
+
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { respond, respondWith, resetApi, result } from "../test/apiMock";
+import { ADA, organization, renderApp, signIn } from "../test/render";
+import { formatUpdated } from "./DocumentsTable";
+
+vi.mock("../api/client", () => import("../test/apiMock"));
+
+const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp");
+const ORG = String(ACME.short_id);
+const NETWORK = {
+  id: "0192f0c4-0000-7000-8000-0000000000f1",
+  name: "Network",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+function doc(id: string, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    short_id: 400000000 + Number.parseInt(id.slice(-4), 16),
+    organization_id: ACME.id,
+    folder_id: null,
+    name,
+    created_by: ADA.id,
+    created_by_name: "Ada Lovelace",
+    created_at: "2026-08-17T09:46:00Z",
+    updated_at: null,
+    updated_by: null,
+    updated_by_name: null,
+    archived_at: null,
+    ...extra,
+  };
+}
+
+const SHARES = doc("0192f0c4-0000-7000-8000-0000000000d1", "File Shares", {
+  updated_at: "2026-09-10T16:55:00Z",
+  updated_by: "0192f0c4-0000-7000-8000-0000000000c2",
+  updated_by_name: "Grace Hopper",
+});
+const SUBS = doc("0192f0c4-0000-7000-8000-0000000000d2", "Subscriptions");
+const VLANS = doc("0192f0c4-0000-7000-8000-0000000000d3", "VLANs", { folder_id: NETWORK.id });
+const OLD = doc("0192f0c4-0000-7000-8000-0000000000d4", "Old Runbook", {
+  archived_at: "2026-03-01T00:00:00Z",
+});
+
+beforeEach(() => {
+  resetApi();
+  respond("GET", "/api/v1/organizations/{id}", 200, {
+    ...ACME,
+    primary_location: null,
+    password_count: 0,
+    document_count: 3,
+  });
+  respond("GET", "/api/v1/organizations/{id}/documents", 200, {
+    folders: [NETWORK],
+    documents: [SHARES, OLD, SUBS, VLANS],
+  });
+});
+
+describe("Documents", () => {
+  it("lists folders and documents with who changed them, and who owns them", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    renderApp(`/organizations/${ORG}/documents`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Acme Corp" })).toBeNull();
+
+    const table = within(await screen.findByRole("table", { name: "Documents" }));
+    expect(table.getByText("1 Document")).toBeTruthy();
+    const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+    expect(sidebar.getByRole("link", { name: /^Documents\s*3$/ })).toBeTruthy();
+
+    // Changed: when and by whom. Never changed: when it was made, and no one.
+    const shares = within(table.getByText("File Shares").closest("tr") ?? document.body);
+    expect(shares.getByText(formatUpdated("2026-09-10T16:55:00Z"))).toBeTruthy();
+    expect(shares.getByText("Grace Hopper")).toBeTruthy();
+    expect(shares.getByText("Ada Lovelace")).toBeTruthy();
+    const subs = within(table.getByText("Subscriptions").closest("tr") ?? document.body);
+    expect(subs.getByText(formatUpdated(SUBS.created_at))).toBeTruthy();
+    expect(subs.queryByText("Grace Hopper")).toBeNull();
+    expect(subs.getByText("Ada Lovelace")).toBeTruthy();
+
+    // In its folder, and archived: neither at the top.
+    expect(table.queryByText("VLANs")).toBeNull();
+    expect(table.queryByText("Old Runbook")).toBeNull();
+    expect(screen.getByText("2 of 4")).toBeTruthy();
+    await user.click(screen.getByRole("checkbox", { name: "Include Archived" }));
+    expect(table.getByText("Old Runbook")).toBeTruthy();
+    expect(table.getByRole("button", { name: "Restore Old Runbook" })).toBeTruthy();
+
+    await user.type(screen.getByRole("textbox", { name: "Search documents" }), "vlan");
+    expect(table.getByText("VLANs")).toBeTruthy();
+  });
+
+  it("offers Document, Folder, File Upload and Canvas under New", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    respondWith("POST", "/api/v1/organizations/{id}/document-folders", (body) => {
+      sent.push(body);
+      return result(201, { ...NETWORK, id: "0192f0c4-0000-7000-8000-0000000000f2", name: "Servers" });
+    });
+    renderApp(`/organizations/${ORG}/documents`);
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    for (const name of ["Document", "Folder", "File Upload", "Canvas"]) {
+      expect(await screen.findByRole("menuitem", { name })).toBeTruthy();
+    }
+    await user.click(screen.getByRole("menuitem", { name: "Folder" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "New Folder" }));
+    await user.type(dialog.getByRole("textbox", { name: "Name" }), "Servers");
+    await user.click(dialog.getByRole("button", { name: "Create Folder" }));
+    await waitFor(() => {
+      expect(sent).toEqual([{ name: "Servers" }]);
+    });
+  });
+
+  it("archives a document and deletes a folder, keeping its documents", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    let archived: string | undefined;
+    let deleted: string | undefined;
+    respondWith("POST", "/api/v1/documents/{id}/archive", (_body, request) => {
+      archived = request.params?.path?.id;
+      return result(200, SUBS);
+    });
+    respondWith("DELETE", "/api/v1/document-folders/{id}", (_body, request) => {
+      deleted = request.params?.path?.id;
+      return result(204);
+    });
+    renderApp(`/organizations/${ORG}/documents`);
+    const table = within(await screen.findByRole("table", { name: "Documents" }));
+    await user.click(table.getByRole("button", { name: "Archive Subscriptions" }));
+    const archive = within(await screen.findByRole("dialog", { name: "Archive Document" }));
+    await user.click(archive.getByRole("button", { name: "Archive" }));
+    await waitFor(() => {
+      expect(archived).toBe(SUBS.id);
+    });
+
+    await user.click(table.getByRole("button", { name: "Delete folder Network" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete Folder" }));
+    expect(dialog.getByText(/The 1 document in it move to the top level/)).toBeTruthy();
+    await user.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(deleted).toBe(NETWORK.id);
+    });
+  });
+
+  it("moves documents into a folder by dragging them onto it", async () => {
+    signIn(ADA);
+    const moved: unknown[] = [];
+    respondWith("PATCH", "/api/v1/documents/{id}", (body, request) => {
+      moved.push({ id: request.params?.path?.id, ...(body as object) });
+      return result(200, SUBS);
+    });
+    renderApp(`/organizations/${ORG}/documents`);
+    const table = within(await screen.findByRole("table", { name: "Documents" }));
+    const subs = table.getByText("Subscriptions").closest("tr");
+    const folder = table.getByText("Network").closest("tr");
+    if (subs === null || folder === null) throw new Error("rows not found");
+    expect(subs.getAttribute("draggable")).toBe("true");
+    const dataTransfer = { setData: () => undefined, effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(subs, { dataTransfer });
+    fireEvent.dragOver(folder, { dataTransfer });
+    expect(folder.hasAttribute("data-drop-target")).toBe(true);
+    fireEvent.drop(folder, { dataTransfer });
+    await waitFor(() => {
+      expect(moved).toEqual([{ id: SUBS.id, folder_id: NETWORK.id }]);
+    });
+  });
+});
