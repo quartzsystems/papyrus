@@ -98,6 +98,25 @@ describe("Documents", () => {
     expect(table.getByText("VLANs")).toBeTruthy();
   });
 
+  it("names the open folder in the breadcrumb bar, not the heading", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    renderApp(`/organizations/${ORG}/documents?folder=${NETWORK.id}`);
+    const crumbs = within(await screen.findByRole("navigation", { name: "Breadcrumb" }));
+    const folder = await crumbs.findByRole("link", { name: "Network" });
+    expect(folder.getAttribute("aria-current")).toBe("page");
+    expect(crumbs.getByRole("link", { name: "Documents" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Documents" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /Network/ })).toBeNull();
+    expect(await screen.findByText("VLANs")).toBeTruthy();
+
+    // Back to the top level from the crumb: no folder crumb.
+    await user.click(crumbs.getByRole("link", { name: "Documents" }));
+    expect(await screen.findByText("Subscriptions")).toBeTruthy();
+    expect(crumbs.queryByRole("link", { name: "Network" })).toBeNull();
+    expect(crumbs.getByRole("link", { name: "Documents" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("offers Document, Folder, File Upload and Canvas under New", async () => {
     signIn(ADA);
     const user = userEvent.setup();

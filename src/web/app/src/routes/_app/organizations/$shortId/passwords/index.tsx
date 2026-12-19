@@ -4,7 +4,6 @@
 
 import {
   Alert,
-  Anchor,
   Button,
   Center,
   Checkbox,
@@ -22,14 +21,13 @@ import {
   IconAlertCircle,
   IconArchive,
   IconChevronDown,
-  IconChevronRight,
   IconFolderPlus,
   IconKey,
   IconPlus,
   IconSearch,
   IconTrash,
 } from "@tabler/icons-react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCan } from "../../../../../auth/guards";
 import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../../organizations/OrganizationPage";
@@ -145,51 +143,33 @@ function PasswordsPage() {
   return (
     <Stack gap="lg">
       <Group justify="space-between" wrap="nowrap">
-        {folder === undefined ? (
-          <Title order={1}>Passwords</Title>
-        ) : (
-          <Group gap="xs" wrap="nowrap" miw={0}>
-            <Title
-              order={1}
-              // Dropping passwords here takes them out of the folder.
-              px={4}
-              bdrs="xs"
-              bg={overTop ? "var(--mantine-primary-color-light)" : undefined}
-              onDragOver={(e) => {
-                if (dragging === null) return;
-                e.preventDefault();
-                setOverTop(true);
-              }}
-              onDragLeave={() => {
-                setOverTop(false);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOverTop(false);
-                if (dragging !== null) {
-                  move.mutate({ ids: dragging, folder: null });
-                  clear();
-                }
-                setDragging(null);
-              }}
-            >
-              <Anchor
-                inherit
-                c="dimmed"
-                underline="hover"
-                renderRoot={(props) => (
-                  <Link to="/organizations/$shortId/passwords" params={{ shortId }} {...props} />
-                )}
-              >
-                Passwords
-              </Anchor>
-            </Title>
-            <IconChevronRight aria-hidden size="1.5rem" color="var(--mantine-color-dimmed)" />
-            <Title order={1} style={{ overflowWrap: "anywhere" }}>
-              {folder.name}
-            </Title>
-          </Group>
-        )}
+        <Title
+          order={1}
+          // In a folder, dropping passwords here takes them out of it.
+          px={4}
+          mx={-4}
+          bdrs="xs"
+          bg={overTop ? "var(--mantine-primary-color-light)" : undefined}
+          onDragOver={(e) => {
+            if (dragging === null || folderId === undefined) return;
+            e.preventDefault();
+            setOverTop(true);
+          }}
+          onDragLeave={() => {
+            setOverTop(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOverTop(false);
+            if (dragging !== null && folderId !== undefined) {
+              move.mutate({ ids: dragging, folder: null });
+              clear();
+            }
+            setDragging(null);
+          }}
+        >
+          Passwords
+        </Title>
         {canCreate && (
           <Menu position="bottom-end" width="12rem">
             <Menu.Target>

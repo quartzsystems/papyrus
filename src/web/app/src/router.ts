@@ -5,6 +5,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 import type { ComponentType } from "react";
+import type { TrailCrumb } from "./layout/Breadcrumbs";
 import type { SidebarName } from "./layout/sidebars";
 import { routeTree } from "./routeTree.gen";
 
@@ -44,6 +45,11 @@ declare module "@tanstack/react-router" {
      * that depends on data, such as the organization's name.
      */
     crumb?: string | ComponentType;
+    /**
+     * A hook naming crumbs this page adds after its own while it is the
+     * current page, such as the folder it shows.
+     */
+    useCrumbTrail?: () => TrailCrumb[];
     /**
      * Below an organization: `false` leaves out the organization's name and
      * logo above the page, for pages with their own heading, such as Passwords.

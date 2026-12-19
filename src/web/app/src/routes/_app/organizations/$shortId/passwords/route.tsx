@@ -2,10 +2,24 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Outlet, useParams, useSearch } from "@tanstack/react-router";
+import type { TrailCrumb } from "../../../../../layout/Breadcrumbs";
+import { passwordListQueryOptions } from "../../../../../passwords/queries";
+
+/** The folder the list shows, after "Passwords" in the breadcrumb bar. */
+function useFolderCrumb(): TrailCrumb[] {
+  const { shortId } = useParams({ strict: false });
+  const { folder: id }: { folder?: string } = useSearch({ strict: false });
+  const list = useQuery({ ...passwordListQueryOptions(shortId ?? ""), enabled: id !== undefined });
+  const folder = list.data?.folders.find((f) => f.id === id);
+  return folder === undefined ? [] : [{ label: folder.name, search: { folder: folder.id } }];
+}
 
 // An organization's passwords: their own headings, without the organization's.
+// The list adds the folder it shows to the breadcrumbs; a password's pages
+// name the password instead.
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords")({
-  staticData: { crumb: "Passwords", organizationHeader: false },
+  staticData: { crumb: "Passwords", organizationHeader: false, useCrumbTrail: useFolderCrumb },
   component: Outlet,
 });

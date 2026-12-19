@@ -152,7 +152,10 @@ describe("Passwords", () => {
     renderApp(`/organizations/${ORG}/passwords`);
     const table = within(await screen.findByRole("table", { name: "Passwords" }));
     await user.click(table.getByRole("link", { name: "Network" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Network" })).toBeTruthy();
+    // The folder is named in the breadcrumb bar; the heading stays.
+    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+    expect((await crumbs.findByRole("link", { name: "Network" })).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("heading", { level: 1, name: "Passwords" })).toBeTruthy();
     const inFolder = within(screen.getByRole("table", { name: "Passwords" }));
     expect(inFolder.getByText("Core Router")).toBeTruthy();
     expect(inFolder.queryByText("Guest Wi-Fi")).toBeNull();

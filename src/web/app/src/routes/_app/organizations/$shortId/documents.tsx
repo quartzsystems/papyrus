@@ -4,7 +4,6 @@
 
 import {
   Alert,
-  Anchor,
   Button,
   Center,
   Checkbox,
@@ -22,7 +21,6 @@ import {
   IconAlertCircle,
   IconArchive,
   IconChevronDown,
-  IconChevronRight,
   IconFileText,
   IconFileUpload,
   IconFolderPlus,
@@ -31,7 +29,7 @@ import {
   IconTrash,
   IconVectorTriangle,
 } from "@tabler/icons-react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, useParams, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCan } from "../../../../auth/guards";
 import { ArchiveDocumentsModal } from "../../../../documents/ArchiveDocumentsModal";
@@ -47,6 +45,7 @@ import {
 } from "../../../../documents/queries";
 import { DeleteFoldersModal } from "../../../../folders/DeleteFoldersModal";
 import { FolderModal } from "../../../../folders/FolderModal";
+import type { TrailCrumb } from "../../../../layout/Breadcrumbs";
 import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../organizations/OrganizationPage";
 
 interface DocumentsSearch {
@@ -56,11 +55,20 @@ interface DocumentsSearch {
 
 // An organization's documents: their own headings, without the organization's.
 export const Route = createFileRoute("/_app/organizations/$shortId/documents")({
-  staticData: { crumb: "Documents", organizationHeader: false },
+  staticData: { crumb: "Documents", organizationHeader: false, useCrumbTrail: useFolderCrumb },
   validateSearch: (search: Record<string, unknown>): DocumentsSearch =>
     typeof search.folder === "string" && search.folder !== "" ? { folder: search.folder } : {},
   component: DocumentsPage,
 });
+
+/** The folder being shown, after "Documents" in the breadcrumb bar. */
+function useFolderCrumb(): TrailCrumb[] {
+  const { shortId } = useParams({ strict: false });
+  const { folder: id }: DocumentsSearch = useSearch({ strict: false });
+  const list = useQuery({ ...documentListQueryOptions(shortId ?? ""), enabled: id !== undefined });
+  const folder = list.data?.folders.find((f) => f.id === id);
+  return folder === undefined ? [] : [{ label: folder.name, search: { folder: folder.id } }];
+}
 
 const COUNT = new Intl.NumberFormat();
 
@@ -142,51 +150,33 @@ function DocumentsPage() {
   return (
     <Stack gap="lg">
       <Group justify="space-between" wrap="nowrap">
-        {folder === undefined ? (
-          <Title order={1}>Documents</Title>
-        ) : (
-          <Group gap="xs" wrap="nowrap" miw={0}>
-            <Title
-              order={1}
-              // Dropping documents here takes them out of the folder.
-              px={4}
-              bdrs="xs"
-              bg={overTop ? "var(--mantine-primary-color-light)" : undefined}
-              onDragOver={(e) => {
-                if (dragging === null) return;
-                e.preventDefault();
-                setOverTop(true);
-              }}
-              onDragLeave={() => {
-                setOverTop(false);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOverTop(false);
-                if (dragging !== null) {
-                  move.mutate({ ids: dragging, folder: null });
-                  clear();
-                }
-                setDragging(null);
-              }}
-            >
-              <Anchor
-                inherit
-                c="dimmed"
-                underline="hover"
-                renderRoot={(props) => (
-                  <Link to="/organizations/$shortId/documents" params={{ shortId }} {...props} />
-                )}
-              >
-                Documents
-              </Anchor>
-            </Title>
-            <IconChevronRight aria-hidden size="1.5rem" color="var(--mantine-color-dimmed)" />
-            <Title order={1} style={{ overflowWrap: "anywhere" }}>
-              {folder.name}
-            </Title>
-          </Group>
-        )}
+        <Title
+          order={1}
+          // In a folder, dropping documents here takes them out of it.
+          px={4}
+          mx={-4}
+          bdrs="xs"
+          bg={overTop ? "var(--mantine-primary-color-light)" : undefined}
+          onDragOver={(e) => {
+            if (dragging === null || folderId === undefined) return;
+            e.preventDefault();
+            setOverTop(true);
+          }}
+          onDragLeave={() => {
+            setOverTop(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOverTop(false);
+            if (dragging !== null && folderId !== undefined) {
+              move.mutate({ ids: dragging, folder: null });
+              clear();
+            }
+            setDragging(null);
+          }}
+        >
+          Documents
+        </Title>
         {canCreate && (
           <Menu position="bottom-end" width="12rem">
             <Menu.Target>
