@@ -62,12 +62,7 @@ export function BrandingTab() {
   }
   if (settings.isError) {
     return (
-      <Alert
-        color="red"
-        variant="light"
-        icon={<IconAlertCircle aria-hidden />}
-        maw="40rem"
-      >
+      <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
         The settings could not be loaded. {settings.error.message}
       </Alert>
     );
@@ -92,9 +87,7 @@ function LogoSection({ saved }: { saved: BrandingSettings }) {
         setLogo.mutate(image);
       },
       (e: unknown) => {
-        setError(
-          e instanceof Error ? e.message : "The image could not be read.",
-        );
+        setError(e instanceof Error ? e.message : "The image could not be read.");
       },
     );
   };
@@ -106,9 +99,8 @@ function LogoSection({ saved }: { saved: BrandingSettings }) {
           Logo
         </Title>
         <Text size="sm" c="dimmed">
-          Shown in the header and on the sign-in page in place of the{" "}
-          {PRODUCT_NAME} logo. A wide logo on a transparent background looks
-          best.
+          Shown in the header and on the sign-in page in place of the {PRODUCT_NAME} logo. A wide
+          logo on a transparent background looks best.
         </Text>
         <Paper bg="var(--mantine-color-body)" withBorder px="md" py="sm">
           <Image
@@ -120,11 +112,7 @@ function LogoSection({ saved }: { saved: BrandingSettings }) {
           />
         </Paper>
         {problem !== null && (
-          <Alert
-            color="red"
-            variant="light"
-            icon={<IconAlertCircle aria-hidden />}
-          >
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             {problem}
           </Alert>
         )}
@@ -159,8 +147,8 @@ function LogoSection({ saved }: { saved: BrandingSettings }) {
           )}
         </Group>
         <Text size="xs" c="dimmed">
-          PNG, JPEG, WebP, GIF or SVG, up to 10 MB. It is stored as a PNG at
-          most {INSTANCE_LOGO_SIZE} pixels on its longer side.
+          PNG, JPEG, WebP, GIF or SVG, up to 10 MB. It is stored as a PNG at most{" "}
+          {INSTANCE_LOGO_SIZE} pixels on its longer side.
         </Text>
       </Stack>
     </Paper>
@@ -222,11 +210,7 @@ function LookForm({ saved }: { saved: BrandingSettings }) {
     <form onSubmit={submit} noValidate>
       <Stack gap="md">
         {update.isError && (
-          <Alert
-            color="red"
-            variant="light"
-            icon={<IconAlertCircle aria-hidden />}
-          >
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             {update.error.message}
           </Alert>
         )}
@@ -237,8 +221,8 @@ function LookForm({ saved }: { saved: BrandingSettings }) {
               Theme
             </Title>
             <Text size="sm" c="dimmed">
-              The accent colour of buttons, links, switches and selections, and
-              how round corners are. Everyone sees it once it is saved.
+              The accent colour of buttons, links, switches and selections, and how round corners
+              are. Everyone sees it once it is saved.
             </Text>
             <Stack gap={6}>
               <Text size="sm" fw={500} id="accent-label">
@@ -257,14 +241,8 @@ function LookForm({ saved }: { saved: BrandingSettings }) {
                           form.setFieldValue("accent", a.color);
                         }}
                       >
-                        <ColorSwatch
-                          color={a.color}
-                          size="1.75rem"
-                          withShadow={false}
-                        >
-                          {chosen && (
-                            <CheckIcon width="0.75rem" color="white" />
-                          )}
+                        <ColorSwatch color={a.color} size="1.75rem" withShadow={false}>
+                          {chosen && <CheckIcon width="0.75rem" color="white" />}
                         </ColorSwatch>
                       </UnstyledButton>
                     </Tooltip>
@@ -299,10 +277,7 @@ function LookForm({ saved }: { saved: BrandingSettings }) {
                   Preview
                 </Text>
                 <Group gap="sm">
-                  <Button
-                    color={accent}
-                    radius={values.radius === "none" ? 0 : values.radius}
-                  >
+                  <Button color={accent} radius={values.radius === "none" ? 0 : values.radius}>
                     Button
                   </Button>
                   <Button
@@ -312,18 +287,10 @@ function LookForm({ saved }: { saved: BrandingSettings }) {
                   >
                     Light Button
                   </Button>
-                  <Badge
-                    color={accent}
-                    radius={values.radius === "none" ? 0 : values.radius}
-                  >
+                  <Badge color={accent} radius={values.radius === "none" ? 0 : values.radius}>
                     Active
                   </Badge>
-                  <Switch
-                    color={accent}
-                    defaultChecked
-                    label="On"
-                    aria-label="Preview switch"
-                  />
+                  <Switch color={accent} defaultChecked label="On" aria-label="Preview switch" />
                   <Text size="sm" c={accent} td="underline">
                     A link
                   </Text>
@@ -365,11 +332,7 @@ function LookForm({ saved }: { saved: BrandingSettings }) {
         </Paper>
 
         <Group gap="sm">
-          <Button
-            type="submit"
-            loading={update.isPending}
-            disabled={!form.isDirty()}
-          >
+          <Button type="submit" loading={update.isPending} disabled={!form.isDirty()}>
             Save
           </Button>
           <Button

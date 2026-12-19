@@ -3,11 +3,7 @@
 // root directory of this project.
 
 import { MantineProvider } from "@mantine/core";
-import {
-  QueryClientProvider,
-  useQuery,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { QueryClientProvider, useQuery, type QueryClient } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
 import { sessionQueryOptions } from "./auth/session";

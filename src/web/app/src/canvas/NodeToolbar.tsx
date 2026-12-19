@@ -64,9 +64,7 @@ import {
 import classes from "./CanvasNodes.module.css";
 
 /** What the toolbar changes on every selected node. */
-export type NodePatch = Partial<
-  Pick<CanvasNode, "color" | "align" | "shape" | "outline">
->;
+export type NodePatch = Partial<Pick<CanvasNode, "color" | "align" | "shape" | "outline">>;
 
 const ALIGNS: readonly { align: NodeAlign; label: string; icon: Icon }[] = [
   { align: "left", label: "Align left", icon: IconAlignLeft },
@@ -74,13 +72,12 @@ const ALIGNS: readonly { align: NodeAlign; label: string; icon: Icon }[] = [
   { align: "right", label: "Align right", icon: IconAlignRight },
 ];
 
-const OUTLINES: readonly { outline: NodeOutline; label: string; icon: Icon }[] =
-  [
-    { outline: "solid", label: "Solid outline", icon: IconLine },
-    { outline: "dashed", label: "Dashed outline", icon: IconLineDashed },
-    { outline: "dotted", label: "Dotted outline", icon: IconLineDotted },
-    { outline: "none", label: "No outline", icon: IconEyeOff },
-  ];
+const OUTLINES: readonly { outline: NodeOutline; label: string; icon: Icon }[] = [
+  { outline: "solid", label: "Solid outline", icon: IconLine },
+  { outline: "dashed", label: "Dashed outline", icon: IconLineDashed },
+  { outline: "dotted", label: "Dotted outline", icon: IconLineDotted },
+  { outline: "none", label: "No outline", icon: IconEyeOff },
+];
 
 const COLOR_NAMES: Record<(typeof COLORS)[number], string> = {
   red: "Red",
@@ -205,12 +202,7 @@ export function NodeToolbar({
         <Menu position="bottom-start" shadow="md" width="17rem" withinPortal>
           <Menu.Target>
             <Tooltip label="Arrange" openDelay={300}>
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                size="lg"
-                aria-label="Arrange"
-              >
+              <ActionIcon variant="subtle" color="gray" size="lg" aria-label="Arrange">
                 {icon(IconLayoutAlignLeft)}
               </ActionIcon>
             </Tooltip>
@@ -222,9 +214,7 @@ export function NodeToolbar({
                 {section.map((a) => (
                   <Menu.Item
                     key={a.how}
-                    leftSection={
-                      <a.icon aria-hidden size="1rem" stroke={1.5} />
-                    }
+                    leftSection={<a.icon aria-hidden size="1rem" stroke={1.5} />}
                     onClick={() => {
                       onArrange(a.how);
                     }}
@@ -277,12 +267,7 @@ export function NodeToolbar({
                     close();
                   }}
                 >
-                  <svg
-                    viewBox="-2 -2 28 20"
-                    width="1.375rem"
-                    height="1.125rem"
-                    aria-hidden
-                  >
+                  <svg viewBox="-2 -2 28 20" width="1.375rem" height="1.125rem" aria-hidden>
                     <path
                       d={shapePath(s.shape, 24, 16)}
                       fill="none"
@@ -369,13 +354,7 @@ function Picker({
     setOpened(false);
   };
   return (
-    <Popover
-      opened={opened}
-      onChange={setOpened}
-      position="bottom"
-      shadow="md"
-      withinPortal
-    >
+    <Popover opened={opened} onChange={setOpened} position="bottom" shadow="md" withinPortal>
       <Popover.Target>
         <Tooltip label={label} openDelay={300} disabled={opened}>
           <ActionIcon
@@ -478,9 +457,7 @@ const eyeDropper = (): (new () => EyeDropperApi) | undefined =>
 
 /** Red, green and blue, 0 to 255, of a colour. */
 function rgbOf(c: HsvaColor): { r: number; g: number; b: number } {
-  const [r = 0, g = 0, b = 0] = (
-    convertHsvaTo("rgb", c).match(/\d+/g) ?? []
-  ).map(Number);
+  const [r = 0, g = 0, b = 0] = (convertHsvaTo("rgb", c).match(/\d+/g) ?? []).map(Number);
   return { r, g, b };
 }
 
@@ -577,9 +554,7 @@ function CustomColor({
                 if (!Number.isFinite(n)) return;
                 const next = { ...rgb, [c.key]: n };
                 set(
-                  parseColor(
-                    `rgb(${String(next.r)}, ${String(next.g)}, ${String(next.b)})`,
-                  ),
+                  parseColor(`rgb(${String(next.r)}, ${String(next.g)}, ${String(next.b)})`),
                   true,
                 );
               }}

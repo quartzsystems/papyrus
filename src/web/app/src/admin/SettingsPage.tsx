@@ -56,22 +56,13 @@ function Settings() {
       <Title order={1}>Settings</Title>
       <Tabs defaultValue="branding" keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab
-            value="branding"
-            leftSection={<IconPalette size="1rem" aria-hidden />}
-          >
+          <Tabs.Tab value="branding" leftSection={<IconPalette size="1rem" aria-hidden />}>
             Branding
           </Tabs.Tab>
-          <Tabs.Tab
-            value="security"
-            leftSection={<IconShieldLock size="1rem" aria-hidden />}
-          >
+          <Tabs.Tab value="security" leftSection={<IconShieldLock size="1rem" aria-hidden />}>
             Security
           </Tabs.Tab>
-          <Tabs.Tab
-            value="email"
-            leftSection={<IconMail size="1rem" aria-hidden />}
-          >
+          <Tabs.Tab value="email" leftSection={<IconMail size="1rem" aria-hidden />}>
             Email
           </Tabs.Tab>
         </Tabs.List>
@@ -100,12 +91,7 @@ function SecurityTab() {
   }
   if (settings.isError) {
     return (
-      <Alert
-        color="red"
-        variant="light"
-        icon={<IconAlertCircle aria-hidden />}
-        maw="40rem"
-      >
+      <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
         The settings could not be loaded. {settings.error.message}
       </Alert>
     );
@@ -129,9 +115,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
     validate: {
       password_policy: {
         min_length: (v) =>
-          Number.isInteger(v) &&
-          v >= MIN_LENGTH_RANGE.min &&
-          v <= MIN_LENGTH_RANGE.max
+          Number.isInteger(v) && v >= MIN_LENGTH_RANGE.min && v <= MIN_LENGTH_RANGE.max
             ? null
             : `Enter a number from ${String(MIN_LENGTH_RANGE.min)} to ${String(MIN_LENGTH_RANGE.max)}.`,
       },
@@ -145,8 +129,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
     },
   });
   const values = form.getValues();
-  const policyKey = (k: keyof SecuritySettings["password_policy"]) =>
-    `password_policy.${k}`;
+  const policyKey = (k: keyof SecuritySettings["password_policy"]) => `password_policy.${k}`;
 
   const submit = form.onSubmit((v) => {
     update.mutate(v, {
@@ -155,10 +138,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
         form.setValues(s);
         setJustSaved(true);
         // Requiring MFA applies to whoever saved it, too.
-        if (
-          queryClient.getQueryData(sessionQueryOptions.queryKey)
-            ?.mfa_enrollment_required
-        ) {
+        if (queryClient.getQueryData(sessionQueryOptions.queryKey)?.mfa_enrollment_required) {
           void navigate({
             to: "/login",
             search: { redirect: "/admin/settings" },
@@ -173,11 +153,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
     <form onSubmit={submit} noValidate>
       <Stack gap="md" maw="40rem">
         {update.isError && (
-          <Alert
-            color="red"
-            variant="light"
-            icon={<IconAlertCircle aria-hidden />}
-          >
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             {update.error.message}
           </Alert>
         )}
@@ -194,13 +170,9 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
               {...form.getInputProps("require_mfa", { type: "checkbox" })}
             />
             {values.require_mfa && !saved.require_mfa && !me.mfa_enabled && (
-              <Alert
-                color="yellow"
-                variant="light"
-                icon={<IconAlertCircle aria-hidden />}
-              >
-                You have not set up two-factor authentication yourself. After
-                saving, you will set it up before you can continue.
+              <Alert color="yellow" variant="light" icon={<IconAlertCircle aria-hidden />}>
+                You have not set up two-factor authentication yourself. After saving, you will set
+                it up before you can continue.
               </Alert>
             )}
           </Stack>
@@ -257,9 +229,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
               />
             </Stack>
             {Number.isInteger(values.password_policy.min_length) && (
-              <Text size="sm">
-                New passwords: {describePolicy(values.password_policy)}
-              </Text>
+              <Text size="sm">New passwords: {describePolicy(values.password_policy)}</Text>
             )}
           </Stack>
         </Paper>
@@ -285,11 +255,7 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
         </Paper>
 
         <Group gap="sm">
-          <Button
-            type="submit"
-            loading={update.isPending}
-            disabled={!form.isDirty()}
-          >
+          <Button type="submit" loading={update.isPending} disabled={!form.isDirty()}>
             Save
           </Button>
           <Button

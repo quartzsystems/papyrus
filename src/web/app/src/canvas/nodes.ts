@@ -26,14 +26,7 @@ export const CARD_SIZE = { width: 260, height: 60 } as const;
 export const MIN_SIDE = 20;
 
 /** The named colours, in the order the palette shows them. */
-export const COLORS = [
-  "red",
-  "orange",
-  "yellow",
-  "green",
-  "cyan",
-  "purple",
-] as const;
+export const COLORS = ["red", "orange", "yellow", "green", "cyan", "purple"] as const;
 
 /** A card's shape when it has none set. */
 export const DEFAULT_SHAPE: NodeShape = "rounded";
@@ -77,10 +70,7 @@ export function bounds(rects: readonly Rect[]): Rect | null {
 }
 
 export const intersects = (a: Rect, b: Rect) =>
-  a.x < b.x + b.width &&
-  b.x < a.x + a.width &&
-  a.y < b.y + b.height &&
-  b.y < a.y + a.height;
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 export const inside = (inner: Rect, outer: Rect) =>
   inner.x >= outer.x &&
@@ -100,10 +90,7 @@ export const between = (a: Point, b: Point): Rect => ({
  * What moves when `ids` are dragged: those nodes, and everything lying wholly
  * inside a group among them.
  */
-export function moving(
-  nodes: readonly CanvasNode[],
-  ids: ReadonlySet<string>,
-): Set<string> {
+export function moving(nodes: readonly CanvasNode[], ids: ReadonlySet<string>): Set<string> {
   const out = new Set(ids);
   for (const g of nodes) {
     if (g.kind !== "group" || !ids.has(g.id)) continue;
@@ -139,10 +126,7 @@ export function snapMove(
       for (const edge of [start, start + size / 2, start + size]) {
         for (const line of lines) {
           const d = line - edge;
-          if (
-            Math.abs(d) <= options.reach &&
-            (best === null || Math.abs(d) < Math.abs(best))
-          ) {
+          if (Math.abs(d) <= options.reach && (best === null || Math.abs(d) < Math.abs(best))) {
             best = d;
           }
         }
@@ -162,25 +146,10 @@ export function snapMove(
 
 /** Which side or corner a resize handle drags. */
 export type Handle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-export const HANDLES: readonly Handle[] = [
-  "nw",
-  "n",
-  "ne",
-  "e",
-  "se",
-  "s",
-  "sw",
-  "w",
-];
+export const HANDLES: readonly Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 /** The box after dragging `handle` by (dx, dy), no smaller than MIN_SIDE. */
-export function resize(
-  start: Rect,
-  handle: Handle,
-  dx: number,
-  dy: number,
-  grid: boolean,
-): Rect {
+export function resize(start: Rect, handle: Handle, dx: number, dy: number, grid: boolean): Rect {
   let left = start.x;
   let top = start.y;
   let right = start.x + start.width;
@@ -208,11 +177,7 @@ export function newCard(at: Point, grid: boolean): CanvasNode {
 const GROUP_PAD = 40;
 
 /** A group around `rects`, or an empty one at `at` when there are none. */
-export function newGroup(
-  rects: readonly Rect[],
-  at: Point,
-  grid: boolean,
-): CanvasNode {
+export function newGroup(rects: readonly Rect[], at: Point, grid: boolean): CanvasNode {
   const box = bounds(rects);
   const g = (v: number) => (grid ? snap(v) : v);
   const frame = box
@@ -228,10 +193,7 @@ export function newGroup(
 
 /** Groups are drawn first, under everything else, in their own order. */
 export function drawOrder(nodes: readonly CanvasNode[]): CanvasNode[] {
-  return [
-    ...nodes.filter((n) => n.kind === "group"),
-    ...nodes.filter((n) => n.kind !== "group"),
-  ];
+  return [...nodes.filter((n) => n.kind === "group"), ...nodes.filter((n) => n.kind !== "group")];
 }
 
 // Copy and paste: what the clipboard holds is marked, so plain text is not
@@ -255,11 +217,7 @@ export function copiedNodes(text: string): CanvasNode[] | null {
 }
 
 /** Copies placed with their top left at `at`, each with a new id. */
-export function pasted(
-  nodes: readonly CanvasNode[],
-  at: Point,
-  grid: boolean,
-): CanvasNode[] {
+export function pasted(nodes: readonly CanvasNode[], at: Point, grid: boolean): CanvasNode[] {
   const box = bounds(nodes);
   if (box === null) return [];
   const dx = (grid ? snap(at.x) : at.x) - box.x;
@@ -302,11 +260,7 @@ export function shapePath(shape: NodeShape, w: number, h: number): string {
 }
 
 /** Lines drawn inside a shape besides its outline: the process's bars, the cylinder's rim. */
-export function shapeDetail(
-  shape: NodeShape,
-  w: number,
-  h: number,
-): string | null {
+export function shapeDetail(shape: NodeShape, w: number, h: number): string | null {
   if (shape === "process") {
     const b = Math.min(14, w * 0.1);
     return `M${String(b)} 0V${String(h)}M${String(w - b)} 0V${String(h)}`;
@@ -383,12 +337,7 @@ export function alignGuides(box: Rect, others: readonly Rect[]): Guide[] {
           { at: r.y + r.height, edge: true },
         ];
   // Where a line meets a box: both ends of a side, the middle of a middle.
-  const marks = (
-    r: Rect,
-    axis: "x" | "y",
-    at: number,
-    edge: boolean,
-  ): Point[] => {
+  const marks = (r: Rect, axis: "x" | "y", at: number, edge: boolean): Point[] => {
     const start = axis === "x" ? r.y : r.x;
     const size = axis === "x" ? r.height : r.width;
     const along = edge ? [start, start + size] : [start + size / 2];
@@ -399,18 +348,12 @@ export function alignGuides(box: Rect, others: readonly Rect[]): Guide[] {
       for (const a of lines(box, axis)) {
         for (const b of lines(o, axis)) {
           if (Math.abs(a.at - b.at) > 0.5) continue;
-          const points = [
-            ...marks(box, axis, a.at, a.edge),
-            ...marks(o, axis, a.at, b.edge),
-          ];
+          const points = [...marks(box, axis, a.at, a.edge), ...marks(o, axis, a.at, b.edge)];
           const along = points.map((p) => (axis === "x" ? p.y : p.x));
           const from = Math.min(...along);
           const to = Math.max(...along);
-          const same = out.find(
-            (g) => g.axis === axis && Math.abs(g.at - a.at) <= 0.5,
-          );
-          if (same === undefined)
-            out.push({ axis, at: a.at, from, to, points });
+          const same = out.find((g) => g.axis === axis && Math.abs(g.at - a.at) <= 0.5);
+          if (same === undefined) out.push({ axis, at: a.at, from, to, points });
           else {
             same.from = Math.min(same.from, from);
             same.to = Math.max(same.to, to);
@@ -437,15 +380,9 @@ export function hiddenIds(nodes: readonly CanvasNode[]): Set<string> {
  * What a group holds directly: the nodes wholly inside it that are not
  * inside another group it holds.
  */
-export function directMembers(
-  nodes: readonly CanvasNode[],
-  group: CanvasNode,
-): CanvasNode[] {
+export function directMembers(nodes: readonly CanvasNode[], group: CanvasNode): CanvasNode[] {
   const all = nodes.filter((n) => n.id !== group.id && inside(n, group));
-  return all.filter(
-    (n) =>
-      !all.some((g) => g.kind === "group" && g.id !== n.id && inside(n, g)),
-  );
+  return all.filter((n) => !all.some((g) => g.kind === "group" && g.id !== n.id && inside(n, g)));
 }
 
 /** The ways a selection, or what a group holds, can be laid out. */
@@ -496,8 +433,7 @@ export function arrange(
       for (const r of rects) put(r, { y: box.y });
       break;
     case "middle":
-      for (const r of rects)
-        put(r, { y: box.y + box.height / 2 - r.height / 2 });
+      for (const r of rects) put(r, { y: box.y + box.height / 2 - r.height / 2 });
       break;
     case "bottom":
       for (const r of rects) put(r, { y: box.y + box.height - r.height });
@@ -530,8 +466,7 @@ export function arrange(
     }
     case "spread-x": {
       const gap =
-        (box.width - rects.reduce((s, r) => s + r.width, 0)) /
-        Math.max(1, rects.length - 1);
+        (box.width - rects.reduce((s, r) => s + r.width, 0)) / Math.max(1, rects.length - 1);
       let x = box.x;
       for (const r of byX) {
         put(r, { x });
@@ -541,8 +476,7 @@ export function arrange(
     }
     case "spread-y": {
       const gap =
-        (box.height - rects.reduce((s, r) => s + r.height, 0)) /
-        Math.max(1, rects.length - 1);
+        (box.height - rects.reduce((s, r) => s + r.height, 0)) / Math.max(1, rects.length - 1);
       let y = box.y;
       for (const r of byY) {
         put(r, { y });

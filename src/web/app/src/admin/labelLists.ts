@@ -32,11 +32,7 @@ import {
   useRenamePasswordCategory,
   type PasswordCategorySummary,
 } from "../passwords/categories";
-import {
-  LABEL_KIND_TEXT,
-  type AdminLabelKind,
-  type LabelKindText,
-} from "./labelKinds";
+import { LABEL_KIND_TEXT, type AdminLabelKind, type LabelKindText } from "./labelKinds";
 
 /** One entry of a list, with how many things have it. */
 export interface LabelRow {
@@ -62,11 +58,7 @@ export interface LabelList {
   withColor?: boolean;
   useRows: () => UseQueryResult<LabelRow[]>;
   useCreate: () => UseMutationResult<unknown, Error, LabelInput>;
-  useRename: () => UseMutationResult<
-    unknown,
-    Error,
-    LabelInput & { id: string }
-  >;
+  useRename: () => UseMutationResult<unknown, Error, LabelInput & { id: string }>;
   useArchive: () => UseMutationResult<void, Error, string>;
 }
 
@@ -77,21 +69,11 @@ const categoryRows = (categories: PasswordCategorySummary[]): LabelRow[] =>
   categories.map((c) => ({ id: c.id, name: c.name, count: c.password_count }));
 
 const statusRows = (statuses: DocumentStatusSummary[]): LabelRow[] =>
-  statuses.map((s) => ({
-    id: s.id,
-    name: s.name,
-    count: s.document_count,
-    color: s.color,
-  }));
+  statuses.map((s) => ({ id: s.id, name: s.name, count: s.document_count, color: s.color }));
 
 /** Takes the form's input for a mutation that wants only a name (and an id). */
-function useByName<I, V>(
-  mutation: UseMutationResult<unknown, Error, V>,
-  of: (input: I) => V,
-) {
-  return useMutation({
-    mutationFn: (input: I) => mutation.mutateAsync(of(input)),
-  });
+function useByName<I, V>(mutation: UseMutationResult<unknown, Error, V>, of: (input: I) => V) {
+  return useMutation({ mutationFn: (input: I) => mutation.mutateAsync(of(input)) });
 }
 
 function useDocumentStatusRows() {
@@ -101,8 +83,7 @@ function useDocumentStatusRows() {
 function useCreateStatus() {
   const create = useCreateDocumentStatus();
   return useMutation({
-    mutationFn: ({ name, color }: LabelInput) =>
-      create.mutateAsync({ name, color: color ?? "gray" }),
+    mutationFn: ({ name, color }: LabelInput) => create.mutateAsync({ name, color: color ?? "gray" }),
   });
 }
 
@@ -111,10 +92,7 @@ function useTypeRows() {
 }
 
 function useStatusRows() {
-  return useQuery({
-    ...labelsQueryOptions("status"),
-    select: organizationRows,
-  });
+  return useQuery({ ...labelsQueryOptions("status"), select: organizationRows });
 }
 
 function useCategoryRows() {
@@ -127,10 +105,8 @@ export const LABEL_LISTS: Record<AdminLabelKind, LabelList> = {
     text: LABEL_KIND_TEXT.type,
     tableId: "organization-types",
     useRows: useTypeRows,
-    useCreate: () =>
-      useByName(useCreateLabel("type"), (i: LabelInput) => i.name),
-    useRename: () =>
-      useByName(useRenameLabel("type"), (i: LabelInput & { id: string }) => i),
+    useCreate: () => useByName(useCreateLabel("type"), (i: LabelInput) => i.name),
+    useRename: () => useByName(useRenameLabel("type"), (i: LabelInput & { id: string }) => i),
     useArchive: () => useArchiveLabel("type"),
   },
   status: {
@@ -138,13 +114,8 @@ export const LABEL_LISTS: Record<AdminLabelKind, LabelList> = {
     text: LABEL_KIND_TEXT.status,
     tableId: "organization-statuses",
     useRows: useStatusRows,
-    useCreate: () =>
-      useByName(useCreateLabel("status"), (i: LabelInput) => i.name),
-    useRename: () =>
-      useByName(
-        useRenameLabel("status"),
-        (i: LabelInput & { id: string }) => i,
-      ),
+    useCreate: () => useByName(useCreateLabel("status"), (i: LabelInput) => i.name),
+    useRename: () => useByName(useRenameLabel("status"), (i: LabelInput & { id: string }) => i),
     useArchive: () => useArchiveLabel("status"),
   },
   category: {
@@ -152,13 +123,8 @@ export const LABEL_LISTS: Record<AdminLabelKind, LabelList> = {
     text: LABEL_KIND_TEXT.category,
     tableId: "password-categories",
     useRows: useCategoryRows,
-    useCreate: () =>
-      useByName(useCreatePasswordCategory(), (i: LabelInput) => i.name),
-    useRename: () =>
-      useByName(
-        useRenamePasswordCategory(),
-        (i: LabelInput & { id: string }) => i,
-      ),
+    useCreate: () => useByName(useCreatePasswordCategory(), (i: LabelInput) => i.name),
+    useRename: () => useByName(useRenamePasswordCategory(), (i: LabelInput & { id: string }) => i),
     useArchive: useArchivePasswordCategory,
   },
   documentStatus: {
@@ -168,11 +134,7 @@ export const LABEL_LISTS: Record<AdminLabelKind, LabelList> = {
     withColor: true,
     useRows: useDocumentStatusRows,
     useCreate: useCreateStatus,
-    useRename: () =>
-      useByName(
-        useUpdateDocumentStatus(),
-        (i: LabelInput & { id: string }) => i,
-      ),
+    useRename: () => useByName(useUpdateDocumentStatus(), (i: LabelInput & { id: string }) => i),
     useArchive: useArchiveDocumentStatus,
   },
 };

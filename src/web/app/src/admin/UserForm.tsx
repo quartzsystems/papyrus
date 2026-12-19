@@ -105,9 +105,7 @@ export function UserForm({
       password: (v) => {
         if (!isNew) return null;
         if (v === "") return "Enter a password.";
-        return policy.data === undefined
-          ? null
-          : passwordProblem(policy.data, v);
+        return policy.data === undefined ? null : passwordProblem(policy.data, v);
       },
     },
   });
@@ -280,21 +278,17 @@ export function UserForm({
             {...form.getInputProps("password")}
           />
         )}
-        {user !== null &&
-          !isMe &&
-          !(user.role === "admin" && !canManageAdmins) && (
-            <UserPasswordField user={user} />
-          )}
+        {user !== null && !isMe && !(user.role === "admin" && !canManageAdmins) && (
+          <UserPasswordField user={user} />
+        )}
         <UserMfaField
           user={user}
           isMe={isMe}
           blocked={user?.role === "admin" && !canManageAdmins}
-          required={
-            form.getInputProps("mfa_required", { type: "checkbox" }) as {
-              checked: boolean;
-              onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-            }
-          }
+          required={form.getInputProps("mfa_required", { type: "checkbox" }) as {
+            checked: boolean;
+            onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+          }}
           key={form.key("mfa_required")}
         />
         <Group justify="flex-end" gap="sm">

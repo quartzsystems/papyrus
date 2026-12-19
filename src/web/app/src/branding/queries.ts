@@ -4,11 +4,7 @@
 
 // The instance's look, and the branding and e-mail settings behind it.
 
-import {
-  queryOptions,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
@@ -34,9 +30,7 @@ export const brandingQueryOptions = queryOptions({
 export const brandingSettingsQueryOptions = queryOptions({
   queryKey: queryKeys.brandingSettings,
   queryFn: async (): Promise<BrandingSettings> => {
-    const { data, error, response } = await api.GET(
-      "/api/v1/settings/branding",
-    );
+    const { data, error, response } = await api.GET("/api/v1/settings/branding");
     if (data === undefined) throw new ApiProblem(response.status, error);
     return data;
   },
@@ -69,10 +63,7 @@ export function useUpdateBranding() {
   const saved = useBrandingSaved();
   return useMutation({
     mutationFn: async (body: UpdateBranding): Promise<BrandingSettings> => {
-      const { data, error, response } = await api.PUT(
-        "/api/v1/settings/branding",
-        { body },
-      );
+      const { data, error, response } = await api.PUT("/api/v1/settings/branding", { body });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
@@ -106,10 +97,7 @@ export function useUpdateEmailSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: UpdateEmailSettings): Promise<EmailSettings> => {
-      const { data, error, response } = await api.PUT(
-        "/api/v1/settings/email",
-        { body },
-      );
+      const { data, error, response } = await api.PUT("/api/v1/settings/email", { body });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
@@ -123,12 +111,9 @@ export function useUpdateEmailSettings() {
 export function useSendTestEmail() {
   return useMutation({
     mutationFn: async (to: string): Promise<void> => {
-      const { error, response } = await api.POST(
-        "/api/v1/settings/email/test",
-        {
-          body: { to },
-        },
-      );
+      const { error, response } = await api.POST("/api/v1/settings/email/test", {
+        body: { to },
+      });
       if (!response.ok) throw new ApiProblem(response.status, error);
     },
   });

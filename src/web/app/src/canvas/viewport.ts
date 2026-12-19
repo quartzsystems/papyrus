@@ -18,8 +18,7 @@ export const GRID = 20;
 
 export const HOME: Viewport = { x: 0, y: 0, zoom: 1 };
 
-const clamp = (n: number, lo: number, hi: number) =>
-  Math.min(hi, Math.max(lo, n));
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /**
  * A view as saved: kept only if it is one, within the zoom limits; otherwise
@@ -31,12 +30,7 @@ export function parseView(saved: string | null): Viewport {
     const v: unknown = JSON.parse(saved);
     if (typeof v !== "object" || v === null) return HOME;
     const { x, y, zoom } = v as Record<string, unknown>;
-    if (
-      typeof x !== "number" ||
-      typeof y !== "number" ||
-      typeof zoom !== "number"
-    )
-      return HOME;
+    if (typeof x !== "number" || typeof y !== "number" || typeof zoom !== "number") return HOME;
     if (![x, y, zoom].every(Number.isFinite)) return HOME;
     return { x, y, zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM) };
   } catch {
@@ -50,21 +44,14 @@ export function pan(v: Viewport, dx: number, dy: number): Viewport {
 }
 
 /** Zoomed by `factor`, keeping the canvas point under screen point (`px`, `py`) in place. */
-export function zoomAt(
-  v: Viewport,
-  factor: number,
-  px: number,
-  py: number,
-): Viewport {
+export function zoomAt(v: Viewport, factor: number, px: number, py: number): Viewport {
   const zoom = clamp(v.zoom * factor, MIN_ZOOM, MAX_ZOOM);
   const k = zoom / v.zoom;
   return { zoom, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
 }
 
 /** A wheel event's distances in pixels, whatever unit the browser gave them in. */
-export function wheelPixels(
-  e: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode">,
-): {
+export function wheelPixels(e: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode">): {
   dx: number;
   dy: number;
 } {
@@ -79,10 +66,7 @@ export function wheelPixels(
  */
 export function wheel(
   v: Viewport,
-  e: Pick<
-    WheelEvent,
-    "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "shiftKey"
-  >,
+  e: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "shiftKey">,
   px: number,
   py: number,
 ): Viewport {
@@ -143,16 +127,10 @@ export const EDGE_SPEED = 14;
  * (px, py) in a w by h surface: toward the edge it is near, faster the
  * nearer, so what lies past that edge comes into view.
  */
-export function edgePan(
-  px: number,
-  py: number,
-  w: number,
-  h: number,
-): { dx: number; dy: number } {
+export function edgePan(px: number, py: number, w: number, h: number): { dx: number; dy: number } {
   const along = (p: number, size: number) => {
     if (p < EDGE) return (EDGE_SPEED * Math.min(EDGE, EDGE - p)) / EDGE;
-    if (p > size - EDGE)
-      return (-EDGE_SPEED * Math.min(EDGE, p - (size - EDGE))) / EDGE;
+    if (p > size - EDGE) return (-EDGE_SPEED * Math.min(EDGE, p - (size - EDGE))) / EDGE;
     return 0;
   };
   return { dx: along(px, w), dy: along(py, h) };

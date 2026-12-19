@@ -32,21 +32,12 @@ interface Props {
   onDelete: (group: UserGroup) => void;
 }
 
-export function GroupsTable({
-  groups,
-  users,
-  organizations,
-  canChange,
-  onDelete,
-}: Props) {
+export function GroupsTable({ groups, users, organizations, canChange, onDelete }: Props) {
   const userById = new Map(users.map((u) => [u.id, u]));
   const orgById = new Map(organizations.map((o) => [o.id, o.name]));
-  const members = (group: UserGroup) =>
-    group.member_ids.flatMap((id) => userById.get(id) ?? []);
+  const members = (group: UserGroup) => group.member_ids.flatMap((id) => userById.get(id) ?? []);
   const orgNames = (group: UserGroup) =>
-    group.organization_ids.map(
-      (id) => orgById.get(id) ?? "Organization you cannot access",
-    );
+    group.organization_ids.map((id) => orgById.get(id) ?? "Organization you cannot access");
   const why = "Only administrators and the group's managers can change it";
 
   const columns: Column<UserGroup>[] = [
@@ -64,8 +55,7 @@ export function GroupsTable({
       key: "description",
       header: "Description",
       sortValue: (g) => g.description,
-      render: (group) =>
-        group.description === "" ? <None /> : group.description,
+      render: (group) => (group.description === "" ? <None /> : group.description),
     },
     {
       key: "members",
@@ -76,11 +66,7 @@ export function GroupsTable({
         return list.length === 0 ? (
           <None />
         ) : (
-          <Tooltip
-            label={list.map(displayName).join(", ")}
-            multiline
-            maw="20rem"
-          >
+          <Tooltip label={list.map(displayName).join(", ")} multiline maw="20rem">
             <Group gap="xs" wrap="nowrap">
               <Avatar.Group spacing="xs">
                 {list.slice(0, SHOWN_MEMBERS).map((u) => (
@@ -88,9 +74,7 @@ export function GroupsTable({
                 ))}
               </Avatar.Group>
               <Text size="sm">
-                {list.length === 1
-                  ? "1 member"
-                  : `${String(list.length)} members`}
+                {list.length === 1 ? "1 member" : `${String(list.length)} members`}
               </Text>
             </Group>
           </Tooltip>
@@ -105,11 +89,7 @@ export function GroupsTable({
         const names = orgNames(group);
         return (
           <Group gap="xs" wrap="nowrap">
-            {names.length === 0 ? (
-              <None />
-            ) : (
-              <Text size="sm">{namesSummary(names)}</Text>
-            )}
+            {names.length === 0 ? <None /> : <Text size="sm">{namesSummary(names)}</Text>}
             {group.auto_add_organizations && (
               <Tooltip label="New organizations are added automatically">
                 <Badge size="sm" variant="light">
@@ -129,10 +109,7 @@ export function GroupsTable({
         const changeable = canChange(group);
         return (
           <Group gap={4} justify="flex-end" wrap="nowrap">
-            <Tooltip
-              label={changeable ? "Edit" : why}
-              openDelay={changeable ? 400 : 0}
-            >
+            <Tooltip label={changeable ? "Edit" : why} openDelay={changeable ? 400 : 0}>
               <ActionIcon
                 variant="subtle"
                 color="gray"
@@ -153,10 +130,7 @@ export function GroupsTable({
                 <IconPencil aria-hidden size="1rem" stroke={1.75} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip
-              label={changeable ? "Delete" : why}
-              openDelay={changeable ? 400 : 0}
-            >
+            <Tooltip label={changeable ? "Delete" : why} openDelay={changeable ? 400 : 0}>
               <ActionIcon
                 variant="subtle"
                 color="red"

@@ -31,11 +31,7 @@ export function ArchiveLabelModal({ list, label, onClose }: Props) {
       {label !== null && (
         <Stack gap="md">
           {archive.error !== null && (
-            <Alert
-              color="red"
-              variant="light"
-              icon={<IconAlertCircle aria-hidden />}
-            >
+            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
               {archive.error.message}
             </Alert>
           )}

@@ -2,28 +2,13 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import {
-  Alert,
-  Button,
-  Group,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Textarea,
-  Title,
-} from "@mantine/core";
+import { Alert, Button, Group, Select, Stack, Text, TextInput, Textarea, Title } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { ApiProblem } from "../api/problem";
 import { PermissionChecklist } from "./PermissionChecklist";
 import { BUILT_IN_ROLES, GRANTABLE, type BuiltInRoleKey } from "./roles";
-import {
-  useCreateRole,
-  useUpdateRole,
-  type CustomRole,
-  type Roles,
-} from "./rolesQueries";
+import { useCreateRole, useUpdateRole, type CustomRole, type Roles } from "./rolesQueries";
 
 const STARTS: readonly Exclude<BuiltInRoleKey, "admin">[] = [
   "manager",
@@ -90,30 +75,18 @@ export function RoleForm({ role, builtIn, onDone }: Props) {
 
   const failed =
     mutation.error !== null &&
-    !(
-      mutation.error instanceof ApiProblem &&
-      mutation.error.code === "name_taken"
-    );
+    !(mutation.error instanceof ApiProblem && mutation.error.code === "name_taken");
 
   return (
     <form onSubmit={submit} noValidate>
       <Stack gap="lg">
         {failed && (
-          <Alert
-            color="red"
-            variant="light"
-            icon={<IconAlertCircle aria-hidden />}
-            maw="40rem"
-          >
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
             {mutation.error.message}
           </Alert>
         )}
         <Stack gap="md" maw="40rem">
-          <TextInput
-            label="Name"
-            key={form.key("name")}
-            {...form.getInputProps("name")}
-          />
+          <TextInput label="Name" key={form.key("name")} {...form.getInputProps("name")} />
           <Textarea
             label="Description"
             autosize
@@ -126,10 +99,7 @@ export function RoleForm({ role, builtIn, onDone }: Props) {
               label="Start From"
               description="Copies a built-in role's permissions; change them below."
               placeholder="Nothing selected"
-              data={STARTS.map((value) => ({
-                value,
-                label: BUILT_IN_ROLES[value].label,
-              }))}
+              data={STARTS.map((value) => ({ value, label: BUILT_IN_ROLES[value].label }))}
               onChange={startFrom}
               clearable
             />
@@ -140,8 +110,8 @@ export function RoleForm({ role, builtIn, onDone }: Props) {
             Permissions
           </Title>
           <Text size="sm" c="dimmed">
-            Everyone can view the organizations they can access. Choose what
-            else this role allows.
+            Everyone can view the organizations they can access. Choose what else this role
+            allows.
           </Text>
         </Stack>
         <PermissionChecklist

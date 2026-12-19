@@ -6,14 +6,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { respond, respondWith, resetApi, result } from "../test/apiMock";
-import {
-  ADA,
-  GRACE,
-  organization,
-  organizationPage,
-  renderApp,
-  signIn,
-} from "../test/render";
+import { ADA, GRACE, organization, organizationPage, renderApp, signIn } from "../test/render";
 import type { Group } from "./groupsQueries";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
@@ -60,27 +53,16 @@ describe("Admin / Groups", () => {
     let sent: unknown;
     respondWith("POST", "/api/v1/groups", (body) => {
       sent = body;
-      const created = {
-        ...TIER1,
-        id: "new",
-        short_id: 200000002,
-        name: "Tier 2",
-      };
+      const created = { ...TIER1, id: "new", short_id: 200000002, name: "Tier 2" };
       groups = [...groups, created];
       return result(201, created);
     });
     renderApp("/admin/groups/new");
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "New Group" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "New Group" })).toBeTruthy();
     await user.type(await screen.findByLabelText("Name"), "Tier 2");
     await user.click(screen.getByLabelText("Members", { selector: "input" }));
-    await user.click(
-      await screen.findByRole("option", { name: /Grace Hopper/ }),
-    );
-    await user.click(
-      screen.getByLabelText("Organization Access", { selector: "input" }),
-    );
+    await user.click(await screen.findByRole("option", { name: /Grace Hopper/ }));
+    await user.click(screen.getByLabelText("Organization Access", { selector: "input" }));
     await user.click(await screen.findByRole("option", { name: "Acme" }));
     await user.click(screen.getByRole("button", { name: "Create Group" }));
     await waitFor(() => {
@@ -100,24 +82,16 @@ describe("Admin / Groups", () => {
     signIn({ ...ADA, role: "manager" });
     groups = [
       TIER1,
-      {
-        ...TIER1,
-        id: "mine",
-        short_id: 200000003,
-        name: "Mine",
-        member_ids: [ADA.id],
-      },
+      { ...TIER1, id: "mine", short_id: 200000003, name: "Mine", member_ids: [ADA.id] },
     ];
     renderApp("/admin/groups");
     const table = within(await screen.findByRole("table", { name: "Groups" }));
     expect(
-      table.getByRole<HTMLButtonElement>("button", { name: "Delete Tier 1" })
-        .disabled,
+      table.getByRole<HTMLButtonElement>("button", { name: "Delete Tier 1" }).disabled,
     ).toBe(true);
-    expect(
-      table.getByRole<HTMLButtonElement>("button", { name: "Delete Mine" })
-        .disabled,
-    ).toBe(false);
+    expect(table.getByRole<HTMLButtonElement>("button", { name: "Delete Mine" }).disabled).toBe(
+      false,
+    );
   });
 
   it("deletes a group after asking", async () => {
@@ -128,12 +102,8 @@ describe("Admin / Groups", () => {
       return result(204);
     });
     renderApp("/admin/groups");
-    await user.click(
-      await screen.findByRole("button", { name: "Delete Tier 1" }),
-    );
-    const dialog = within(
-      await screen.findByRole("dialog", { name: "Delete Group" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Delete Tier 1" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Delete Group" }));
     await user.click(dialog.getByRole("button", { name: "Delete Group" }));
     expect(await screen.findByText("No groups yet.")).toBeTruthy();
   });

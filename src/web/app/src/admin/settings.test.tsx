@@ -40,9 +40,7 @@ beforeEach(() => {
 async function openSettings() {
   const user = userEvent.setup();
   const { router } = renderApp("/admin/settings");
-  expect(
-    await screen.findByRole("heading", { level: 1, name: "Settings" }),
-  ).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
   await user.click(screen.getByRole("tab", { name: "Security" }));
   await screen.findByLabelText("Minimum Length");
   return { user, router };
@@ -52,11 +50,7 @@ describe("Admin / Settings", () => {
   it("opens at Branding, before Security and Email", async () => {
     renderApp("/admin/settings");
     const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual([
-      "Branding",
-      "Security",
-      "Email",
-    ]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Branding", "Security", "Email"]);
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
     expect(await screen.findByRole("heading", { name: "Theme" })).toBeTruthy();
   });
@@ -64,24 +58,13 @@ describe("Admin / Settings", () => {
   it("has a Security tab with the current settings", async () => {
     await openSettings();
     expect(document.title).toBe("Settings — Papyrus");
-    expect(
-      screen
-        .getByRole("tab", { name: "Security" })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
-    expect(
-      screen.getByRole<HTMLInputElement>("switch", { name: REQUIRE_MFA })
-        .checked,
-    ).toBe(false);
-    expect(
-      screen.getByLabelText<HTMLInputElement>("Minimum Length").value,
-    ).toBe("12");
-    expect(
-      screen.getByText("New passwords: At least 12 characters."),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
-    ).toBe(true);
+    expect(screen.getByRole("tab", { name: "Security" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByRole<HTMLInputElement>("switch", { name: REQUIRE_MFA }).checked).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>("Minimum Length").value).toBe("12");
+    expect(screen.getByText("New passwords: At least 12 characters.")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   });
 
   it("requires MFA and tightens the password policy", async () => {
@@ -98,9 +81,7 @@ describe("Admin / Settings", () => {
     await user.click(screen.getByLabelText("Require a digit (0–9)"));
     await user.click(screen.getByLabelText("Require a symbol, such as ! or #"));
     expect(
-      screen.getByText(
-        "New passwords: At least 16 characters, with a digit and a symbol.",
-      ),
+      screen.getByText("New passwords: At least 16 characters, with a digit and a symbol."),
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved")).toBeTruthy();
@@ -129,9 +110,7 @@ describe("Admin / Settings", () => {
     await user.clear(idle);
     await user.type(idle, "721");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(
-      await screen.findByText("Enter a number from 5 to 720."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Enter a number from 5 to 720.")).toBeTruthy();
     expect(sent).toBeUndefined();
     await user.clear(idle);
     await user.type(idle, "60");
@@ -153,13 +132,8 @@ describe("Admin / Settings", () => {
     expect(cancel.disabled).toBe(false);
     await user.click(cancel);
     expect(length.value).toBe("12");
-    expect(
-      screen.getByRole<HTMLInputElement>("switch", { name: REQUIRE_MFA })
-        .checked,
-    ).toBe(false);
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
-    ).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("switch", { name: REQUIRE_MFA }).checked).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
     expect(cancel.disabled).toBe(true);
   });
 
@@ -169,9 +143,7 @@ describe("Admin / Settings", () => {
     await user.clear(length);
     await user.type(length, "6");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(
-      await screen.findByText("Enter a number from 8 to 128."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Enter a number from 8 to 128.")).toBeTruthy();
   });
 
   it("warns an administrator without MFA, then sends them to set it up", async () => {
@@ -185,11 +157,7 @@ describe("Admin / Settings", () => {
     });
     const { user, router } = await openSettings();
     await user.click(screen.getByRole("switch", { name: REQUIRE_MFA }));
-    expect(
-      screen.getByText(
-        /You have not set up two-factor authentication yourself/,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/You have not set up two-factor authentication yourself/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");

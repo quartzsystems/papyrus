@@ -36,12 +36,7 @@ export interface CanvasHelpers {
   /** The box being dragged out to select, corner to corner on the canvas. */
   selection: { from: Point; to: Point; adding: boolean } | null;
   /** Moves and zooms the view to show `box` whole. */
-  zoomTo: (box: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }) => void;
+  zoomTo: (box: { x: number; y: number; width: number; height: number }) => void;
 }
 
 const PERCENT = new Intl.NumberFormat(undefined, {
@@ -134,10 +129,7 @@ export function Canvas({
     viewNow.current = view;
   }, [view]);
 
-  const pointAt = (
-    e: { clientX: number; clientY: number },
-    view: Viewport,
-  ): Point => {
+  const pointAt = (e: { clientX: number; clientY: number }, view: Viewport): Point => {
     const box = surface.current?.getBoundingClientRect();
     const at = {
       x: e.clientX - (box?.left ?? 0),
@@ -276,11 +268,7 @@ export function Canvas({
         view,
         toCanvas: (e) => {
           const box = surfaceEl?.getBoundingClientRect();
-          return toWorld(
-            view,
-            e.clientX - (box?.left ?? 0),
-            e.clientY - (box?.top ?? 0),
-          );
+          return toWorld(view, e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0));
         },
         size: () => ({
           width: surfaceEl?.clientWidth ?? 0,
@@ -288,13 +276,7 @@ export function Canvas({
         }),
         selection: selecting,
         zoomTo: (box) => {
-          setView(
-            fitView(
-              box,
-              surfaceEl?.clientWidth ?? 0,
-              surfaceEl?.clientHeight ?? 0,
-            ),
-          );
+          setView(fitView(box, surfaceEl?.clientWidth ?? 0, surfaceEl?.clientHeight ?? 0));
         },
       })}
       {selecting !== null && (

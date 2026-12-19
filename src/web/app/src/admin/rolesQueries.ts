@@ -4,11 +4,7 @@
 
 // Admin / Roles: the roles and the changes an administrator can make.
 
-import {
-  queryOptions,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
@@ -46,9 +42,7 @@ export function useCreateRole() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: async (body: RoleBody): Promise<CustomRole> => {
-      const { data, error, response } = await api.POST("/api/v1/roles", {
-        body,
-      });
+      const { data, error, response } = await api.POST("/api/v1/roles", { body });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
@@ -59,13 +53,7 @@ export function useCreateRole() {
 export function useUpdateRole() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({
-      id,
-      body,
-    }: {
-      id: string;
-      body: RoleBody;
-    }): Promise<CustomRole> => {
+    mutationFn: async ({ id, body }: { id: string; body: RoleBody }): Promise<CustomRole> => {
       const { data, error, response } = await api.PUT("/api/v1/roles/{id}", {
         params: { path: { id } },
         body,

@@ -2,13 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import {
-  act,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { respond, respondWith, resetApi, result } from "../test/apiMock";
@@ -79,12 +73,8 @@ const last = () => saved.at(-1)?.nodes ?? [];
 describe("Canvas editing", () => {
   it("adds cards from the right-click menu, types Markdown into them, and styles them", async () => {
     const user = userEvent.setup();
-    renderApp(
-      `/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`,
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Edit" }, { timeout: 5000 }),
-    );
+    renderApp(`/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`);
+    await user.click(await screen.findByRole("button", { name: "Edit" }, { timeout: 5000 }));
 
     const surface = screen.getByRole("application", { name: "Network Map" });
     fireEvent.pointerDown(surface, {
@@ -112,14 +102,10 @@ describe("Canvas editing", () => {
     // Undo has nothing to take back yet; both snaps are on.
     expect(
       menu.getByRole("menuitem", { name: "Undo" }).hasAttribute("disabled") ||
-        menu
-          .getByRole("menuitem", { name: "Undo" })
-          .getAttribute("data-disabled") === "true",
+        menu.getByRole("menuitem", { name: "Undo" }).getAttribute("data-disabled") === "true",
     ).toBe(true);
     for (const name of ["Snap to Grid", "Snap to Objects"]) {
-      expect(
-        menu.getByRole("menuitem", { name }).getAttribute("aria-checked"),
-      ).toBe("true");
+      expect(menu.getByRole("menuitem", { name }).getAttribute("aria-checked")).toBe("true");
     }
 
     await user.click(menu.getByRole("menuitem", { name: "Add Card" }));
@@ -137,9 +123,7 @@ describe("Canvas editing", () => {
     // Selected: grips on its four sides and corners, and the toolbar above it.
     expect(card.querySelectorAll("[data-handle]")).toHaveLength(8);
     const toolbar = within(screen.getByRole("toolbar", { name: "Selection" }));
-    expect(
-      toolbar.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
-    ).toEqual([
+    expect(toolbar.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Delete",
       "Color",
       "Zoom to selection",
@@ -151,12 +135,8 @@ describe("Canvas editing", () => {
 
     // The palette: gray, then the six colours, then any colour.
     await user.click(toolbar.getByRole("button", { name: "Color" }));
-    const palette = within(
-      await screen.findByRole("dialog", { name: "Color" }),
-    );
-    expect(
-      palette.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
-    ).toEqual([
+    const palette = within(await screen.findByRole("dialog", { name: "Color" }));
+    expect(palette.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Default color",
       "Red",
       "Orange",
@@ -174,12 +154,8 @@ describe("Canvas editing", () => {
       { timeout: 3000 },
     );
     await user.click(toolbar.getByRole("button", { name: "Color" }));
-    await user.click(
-      await screen.findByRole("button", { name: "Custom color" }),
-    );
-    const picker = within(
-      await screen.findByRole("dialog", { name: "Custom color" }),
-    );
+    await user.click(await screen.findByRole("button", { name: "Custom color" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Custom color" }));
     expect(picker.getByRole("slider", { name: "Hue" })).toBeTruthy();
     const red = picker.getByRole("textbox", { name: "Red" });
     await user.clear(red);
@@ -209,9 +185,7 @@ describe("Canvas editing", () => {
 
     // Edit types into it again.
     await user.click(toolbar.getByRole("button", { name: "Edit" }));
-    expect(
-      await screen.findByRole("textbox", { name: "Card text, in Markdown" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("textbox", { name: "Card text, in Markdown" })).toBeTruthy();
     act(() => {
       screen.getByRole("textbox", { name: "Card text, in Markdown" }).blur();
     });
@@ -241,14 +215,8 @@ describe("Canvas editing", () => {
       ],
       editable: true,
     });
-    renderApp(
-      `/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`,
-    );
-    const card = await screen.findByRole(
-      "group",
-      { name: "Card Router" },
-      { timeout: 5000 },
-    );
+    renderApp(`/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`);
+    const card = await screen.findByRole("group", { name: "Card Router" }, { timeout: 5000 });
     expect(within(card).getByText("Router")).toBeTruthy();
     const surface = screen.getByRole("application", { name: "Network Map" });
     fireEvent.pointerDown(surface, {
@@ -302,15 +270,9 @@ describe("Canvas editing", () => {
       ],
       editable: true,
     });
-    renderApp(
-      `/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`,
-    );
+    renderApp(`/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`);
     expect(
-      await screen.findByRole(
-        "group",
-        { name: "Card Router" },
-        { timeout: 5000 },
-      ),
+      await screen.findByRole("group", { name: "Card Router" }, { timeout: 5000 }),
     ).toBeTruthy();
     // Reading, a group still folds, but nothing is saved.
     await user.click(screen.getByRole("button", { name: "Collapse group" }));
@@ -333,16 +295,12 @@ describe("Canvas editing", () => {
       clientX: 230,
       clientY: 230,
     });
-    expect(
-      screen
-        .getByRole("group", { name: "Card Router" })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
-    expect(
-      screen
-        .getByRole("group", { name: "Card Switch" })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
+    expect(screen.getByRole("group", { name: "Card Router" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("group", { name: "Card Switch" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
     fireEvent.pointerUp(surface, {
       button: 0,
       pointerId: 3,
@@ -378,9 +336,7 @@ describe("Canvas editing", () => {
       "Justify horizontally",
       "Justify vertically",
     ]);
-    await user.click(
-      arrange.getByRole("menuitem", { name: "Arrange in a row" }),
-    );
+    await user.click(arrange.getByRole("menuitem", { name: "Arrange in a row" }));
     await waitFor(
       () => {
         const at = Object.fromEntries(last().map((n) => [n.id, [n.x, n.y]]));

@@ -6,13 +6,7 @@
 export const LOGO_SIZE = 256;
 /** The largest file accepted before shrinking. */
 export const MAX_LOGO_FILE_BYTES = 10 * 1024 * 1024;
-export const LOGO_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-  "image/svg+xml",
-];
+export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
 
 /**
  * Draws an image file at most `size` (LOGO_SIZE unless given) on its longer side and returns it as a

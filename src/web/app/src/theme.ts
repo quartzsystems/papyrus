@@ -31,13 +31,7 @@ const quartz: MantineColorsTuple = [
 ];
 
 // Variants that sit on the page rather than fill with their color.
-const UNFILLED = new Set([
-  "default",
-  "subtle",
-  "transparent",
-  "outline",
-  "light",
-]);
+const UNFILLED = new Set(["default", "subtle", "transparent", "outline", "light"]);
 const NEUTRAL = new Set(["default", "subtle", "transparent"]);
 
 /** The hover of a button of this variant and color, or Mantine's own. */
@@ -52,10 +46,7 @@ function hoverFor(
       color: "var(--mantine-color-white)",
     };
   }
-  if (
-    NEUTRAL.has(v) &&
-    (color === undefined || color === "gray" || color === "dark")
-  ) {
+  if (NEUTRAL.has(v) && (color === undefined || color === "gray" || color === "dark")) {
     return {
       bg: "var(--mantine-color-dark-4)",
       color: "var(--mantine-color-white)",
@@ -120,9 +111,7 @@ export const ACCENTS: readonly { label: string; color: string }[] = [
 export type CornerRadius = "none" | "xs" | "sm" | "md" | "lg";
 
 /** The theme with an instance's accent and corners; without, Papyrus's own. */
-export function themeFor(
-  branding?: { accent: string | null; radius: CornerRadius } | null,
-) {
+export function themeFor(branding?: { accent: string | null; radius: CornerRadius } | null) {
   const accent = branding?.accent ?? null;
   const radius = branding?.radius ?? "xs";
   return createTheme({
@@ -141,9 +130,7 @@ const base = createTheme({
       vars: (_theme, props) => {
         const hover = hoverFor(props.variant, props.color);
         return {
-          root: hover
-            ? { "--ai-hover": hover.bg, "--ai-hover-color": hover.color }
-            : {},
+          root: hover ? { "--ai-hover": hover.bg, "--ai-hover-color": hover.color } : {},
         };
       },
     }),

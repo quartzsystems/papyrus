@@ -50,8 +50,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: calc(0.5rem * var(--mantine-scale))
-    calc(0.75rem * var(--mantine-scale));
+  padding: calc(0.5rem * var(--mantine-scale)) calc(0.75rem * var(--mantine-scale));
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -108,8 +107,7 @@
   resize: none;
   border: none;
   outline: none;
-  padding: calc(0.5rem * var(--mantine-scale))
-    calc(0.75rem * var(--mantine-scale));
+  padding: calc(0.5rem * var(--mantine-scale)) calc(0.75rem * var(--mantine-scale));
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
@@ -127,11 +125,7 @@
   border-width: calc(0.0625rem * var(--mantine-scale));
   border-style: solid;
   border-color: var(--mantine-color-dark-3);
-  background-color: color-mix(
-    in srgb,
-    var(--mantine-color-dark-5) 25%,
-    transparent
-  );
+  background-color: color-mix(in srgb, var(--mantine-color-dark-5) 25%, transparent);
 
   &[data-selected] {
     border-width: calc(0.1875rem * var(--mantine-scale));
@@ -170,8 +164,7 @@
 }
 
 .groupTitle {
-  padding: calc(0.125rem * var(--mantine-scale))
-    calc(0.5rem * var(--mantine-scale));
+  padding: calc(0.125rem * var(--mantine-scale)) calc(0.5rem * var(--mantine-scale));
   border-radius: var(--mantine-radius-sm);
   font-size: var(--mantine-font-size-xl);
   color: var(--mantine-color-dimmed);
@@ -188,13 +181,11 @@
   bottom: 100%;
   margin-bottom: calc(0.375rem * var(--mantine-scale));
   min-width: calc(12rem * var(--mantine-scale));
-  padding: calc(0.125rem * var(--mantine-scale))
-    calc(0.5rem * var(--mantine-scale));
+  padding: calc(0.125rem * var(--mantine-scale)) calc(0.5rem * var(--mantine-scale));
   font-size: var(--mantine-font-size-xl);
   color: var(--mantine-color-text);
   background-color: var(--mantine-color-dark-6);
-  border: calc(0.0625rem * var(--mantine-scale)) solid
-    var(--mantine-primary-color-filled);
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
   border-radius: var(--mantine-radius-sm);
   outline: none;
 }
@@ -264,8 +255,7 @@
   cursor: pointer;
 
   &[data-active] {
-    outline: calc(0.125rem * var(--mantine-scale)) solid
-      var(--mantine-color-text);
+    outline: calc(0.125rem * var(--mantine-scale)) solid var(--mantine-color-text);
     outline-offset: calc(0.125rem * var(--mantine-scale));
   }
 }
@@ -288,8 +278,7 @@
   transform: translate(-50%, -100%);
   padding: calc(0.25rem * var(--mantine-scale));
   background-color: var(--mantine-color-body);
-  border: calc(0.0625rem * var(--mantine-scale)) solid
-    var(--mantine-color-default-border);
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
   box-shadow: var(--mantine-shadow-md);
 }

@@ -86,12 +86,7 @@ export function EmailTab() {
   }
   if (settings.isError) {
     return (
-      <Alert
-        color="red"
-        variant="light"
-        icon={<IconAlertCircle aria-hidden />}
-        maw="40rem"
-      >
+      <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
         The settings could not be loaded. {settings.error.message}
       </Alert>
     );
@@ -109,8 +104,7 @@ function EmailForm({ saved }: { saved: EmailSettings }) {
     validate: (v) => {
       const on = v.enabled;
       const errors: Partial<Record<keyof Values, string>> = {};
-      if (on && v.host.trim() === "")
-        errors.host = "Enter the mail server's host name.";
+      if (on && v.host.trim() === "") errors.host = "Enter the mail server's host name.";
       const port = Number(v.port);
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         errors.port = "Enter a port from 1 to 65535.";
@@ -121,10 +115,8 @@ function EmailForm({ saved }: { saved: EmailSettings }) {
         errors.from_address = "Enter the address mail is sent from.";
       }
       if (on && v.auth === "password") {
-        if (v.username.trim() === "")
-          errors.username = "Enter the username to sign in with.";
-        if (!passwordSet && v.password === "")
-          errors.password = "Enter the password.";
+        if (v.username.trim() === "") errors.username = "Enter the username to sign in with.";
+        if (!passwordSet && v.password === "") errors.password = "Enter the password.";
       }
       return errors;
     },
@@ -163,11 +155,7 @@ function EmailForm({ saved }: { saved: EmailSettings }) {
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           {update.isError && (
-            <Alert
-              color="red"
-              variant="light"
-              icon={<IconAlertCircle aria-hidden />}
-            >
+            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
               {update.error.message}
             </Alert>
           )}
@@ -265,8 +253,7 @@ function EmailForm({ saved }: { saved: EmailSettings }) {
               )}
               {values.auth === "none" && (
                 <Text size="sm" c="dimmed">
-                  For a relay that accepts mail from this server without signing
-                  in.
+                  For a relay that accepts mail from this server without signing in.
                 </Text>
               )}
             </Stack>
@@ -295,11 +282,7 @@ function EmailForm({ saved }: { saved: EmailSettings }) {
           </Paper>
 
           <Group gap="sm">
-            <Button
-              type="submit"
-              loading={update.isPending}
-              disabled={!form.isDirty()}
-            >
+            <Button type="submit" loading={update.isPending} disabled={!form.isDirty()}>
               Save
             </Button>
             <Button
@@ -377,11 +360,7 @@ function TestMessage({ ready }: { ready: boolean }) {
           </Alert>
         )}
         {send.isError && (
-          <Alert
-            color="red"
-            variant="light"
-            icon={<IconAlertCircle aria-hidden />}
-          >
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             {send.error.message}
           </Alert>
         )}

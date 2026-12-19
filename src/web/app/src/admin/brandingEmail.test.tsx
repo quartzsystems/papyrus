@@ -12,8 +12,7 @@ vi.mock("../api/client", () => import("../test/apiMock"));
 // jsdom draws no images: the picture goes as it is.
 vi.mock("../organizations/logo", async (original) => ({
   ...(await original<typeof import("../organizations/logo")>()),
-  prepareLogo: (file: File) =>
-    Promise.resolve(new Blob([file], { type: "image/png" })),
+  prepareLogo: (file: File) => Promise.resolve(new Blob([file], { type: "image/png" })),
 }));
 
 const BRANDING = { accent: null, radius: "xs", site_url: null, logo_url: null };
@@ -60,9 +59,7 @@ describe("Admin / Settings / Branding", () => {
       return result(200, { ...(body as object), logo_url: logoUrl });
     });
     renderApp("/admin/settings");
-    expect(
-      await screen.findByRole("heading", { name: "Theme" }, { timeout: 5000 }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Theme" }, { timeout: 5000 })).toBeTruthy();
 
     await user.upload(
       screen.getByLabelText("Logo file"),
@@ -70,20 +67,14 @@ describe("Admin / Settings / Branding", () => {
     );
     // Shown here and in the header in place of the Papyrus logo.
     await waitFor(() => {
-      expect(
-        document.querySelectorAll(`img[src="${logoUrl}"]`).length,
-      ).toBeGreaterThanOrEqual(2);
+      expect(document.querySelectorAll(`img[src="${logoUrl}"]`).length).toBeGreaterThanOrEqual(2);
     });
-    expect(
-      screen.getByRole("button", { name: "Use the Papyrus Logo" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use the Papyrus Logo" })).toBeTruthy();
 
     // Papyrus green is chosen until another is.
-    expect(
-      screen
-        .getByRole("radio", { name: "Papyrus green" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
+    expect(screen.getByRole("radio", { name: "Papyrus green" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     await user.click(screen.getByRole("radio", { name: "Blue" }));
     await user.click(screen.getByRole("radio", { name: "Medium" }));
     await user.click(screen.getByRole("button", { name: "Use This Address" }));
@@ -104,9 +95,7 @@ describe("Admin / Settings / Branding", () => {
     });
     await user.type(url, "papyrus.example.com");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(
-      await screen.findByText(/Enter an address starting with https:\/\//),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Enter an address starting with https:\/\//)).toBeTruthy();
   });
 });
 
@@ -114,9 +103,7 @@ describe("Admin / Settings / Email", () => {
   async function openEmail() {
     const user = userEvent.setup();
     renderApp("/admin/settings");
-    await user.click(
-      await screen.findByRole("tab", { name: "Email" }, { timeout: 5000 }),
-    );
+    await user.click(await screen.findByRole("tab", { name: "Email" }, { timeout: 5000 }));
     await screen.findByLabelText("Host");
     return user;
   }
@@ -140,8 +127,7 @@ describe("Admin / Settings / Email", () => {
     const user = await openEmail();
     // A test needs email on and saved.
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Send Test Email" })
-        .disabled,
+      screen.getByRole<HTMLButtonElement>("button", { name: "Send Test Email" }).disabled,
     ).toBe(true);
 
     await user.click(screen.getByRole("switch", { name: /^Send email/ }));
@@ -153,15 +139,10 @@ describe("Admin / Settings / Email", () => {
     await user.type(screen.getByLabelText("Username"), "papyrus@example.com");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Enter the password.")).toBeTruthy();
-    expect(
-      screen.getByText("Enter the address mail is sent from."),
-    ).toBeTruthy();
+    expect(screen.getByText("Enter the address mail is sent from.")).toBeTruthy();
 
     await user.type(screen.getByLabelText("Password"), "s3cret");
-    await user.type(
-      screen.getByLabelText("From Address"),
-      "papyrus@example.com",
-    );
+    await user.type(screen.getByLabelText("From Address"), "papyrus@example.com");
     await user.type(screen.getByLabelText("From Name"), "IT Docs");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
@@ -181,19 +162,14 @@ describe("Admin / Settings / Email", () => {
     });
     // Saved: the password is not shown again, and empty keeps it.
     expect(
-      await screen.findByText(
-        "A password is saved. Leave this empty to keep it.",
-      ),
+      await screen.findByText("A password is saved. Leave this empty to keep it."),
     ).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("");
 
     const test = within(
-      screen.getByRole("heading", { name: "Test Message" }).closest("div") ??
-        document.body,
+      screen.getByRole("heading", { name: "Test Message" }).closest("div") ?? document.body,
     );
-    expect(test.getByLabelText<HTMLInputElement>("Send To").value).toBe(
-      ADA.email,
-    );
+    expect(test.getByLabelText<HTMLInputElement>("Send To").value).toBe(ADA.email);
     await user.click(screen.getByRole("button", { name: "Send Test Email" }));
     expect(
       await screen.findByText(
@@ -217,8 +193,7 @@ describe("Admin / Settings / Email", () => {
       title: "Bad Gateway",
       status: 502,
       code: "smtp",
-      detail:
-        "The mail server refused or could not be reached: authentication failed",
+      detail: "The mail server refused or could not be reached: authentication failed",
     });
     const user = await openEmail();
     await user.click(screen.getByRole("button", { name: "Send Test Email" }));

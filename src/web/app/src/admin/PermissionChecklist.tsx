@@ -2,15 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import {
-  Checkbox,
-  Group,
-  Paper,
-  SimpleGrid,
-  Stack,
-  Text,
-  ThemeIcon,
-} from "@mantine/core";
+import { Checkbox, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
 import { IconCheck, IconMinus } from "@tabler/icons-react";
 import type { ServerPermission } from "../auth/permissions";
 import { PERMISSION_SECTIONS } from "./roles";
@@ -30,8 +22,7 @@ export function PermissionChecklist({
   return (
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
       {PERMISSION_SECTIONS.map((section) => {
-        const locked =
-          onChange === undefined || section.administratorOnly === true;
+        const locked = onChange === undefined || section.administratorOnly === true;
         return (
           <Paper
             key={section.title}

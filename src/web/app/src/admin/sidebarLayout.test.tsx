@@ -101,11 +101,7 @@ describe("Admin / Organization Sidebar", () => {
     renderApp("/admin/organization-sidebar");
 
     await user.click(
-      await screen.findByLabelText(
-        "Layout For",
-        { selector: "input" },
-        { timeout: 5000 },
-      ),
+      await screen.findByLabelText("Layout For", { selector: "input" }, { timeout: 5000 }),
     );
     await user.click(await screen.findByRole("option", { name: "Acme Corp" }));
     expect(

@@ -4,11 +4,7 @@
 
 // Admin / Users: the user list and the changes an administrator can make.
 
-import {
-  queryOptions,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Schemas } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
@@ -44,9 +40,7 @@ export function useCreateUser() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: async (body: CreateUser): Promise<User> => {
-      const { data, error, response } = await api.POST("/api/v1/users", {
-        body,
-      });
+      const { data, error, response } = await api.POST("/api/v1/users", { body });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
@@ -57,13 +51,7 @@ export function useCreateUser() {
 export function useUpdateUser() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({
-      id,
-      body,
-    }: {
-      id: string;
-      body: UpdateUser;
-    }): Promise<User> => {
+    mutationFn: async ({ id, body }: { id: string; body: UpdateUser }): Promise<User> => {
       const { data, error, response } = await api.PATCH("/api/v1/users/{id}", {
         params: { path: { id } },
         body,
@@ -93,12 +81,9 @@ export function useResetUserMfa() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: async (id: string): Promise<void> => {
-      const { error, response } = await api.POST(
-        "/api/v1/users/{id}/mfa/reset",
-        {
-          params: { path: { id } },
-        },
-      );
+      const { error, response } = await api.POST("/api/v1/users/{id}/mfa/reset", {
+        params: { path: { id } },
+      });
       if (!response.ok) throw new ApiProblem(response.status, error);
     },
     onSuccess: refresh,
@@ -113,20 +98,11 @@ export function useResetUserMfa() {
 export function useResetUserPassword() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({
-      id,
-      password,
-    }: {
-      id: string;
-      password: string;
-    }): Promise<void> => {
-      const { error, response } = await api.POST(
-        "/api/v1/users/{id}/password",
-        {
-          params: { path: { id } },
-          body: { password },
-        },
-      );
+    mutationFn: async ({ id, password }: { id: string; password: string }): Promise<void> => {
+      const { error, response } = await api.POST("/api/v1/users/{id}/password", {
+        params: { path: { id } },
+        body: { password },
+      });
       if (!response.ok) throw new ApiProblem(response.status, error);
     },
     onSuccess: refresh,

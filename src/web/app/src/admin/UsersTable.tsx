@@ -16,10 +16,7 @@ import type { Organization } from "./organizationsQuery";
 import { BUILT_IN_ROLES } from "./roles";
 import type { Roles } from "./rolesQueries";
 
-const LAST_LOGIN = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const LAST_LOGIN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 const LOCKED = "Only administrators can change administrators";
 
@@ -40,21 +37,14 @@ interface Props {
   onDelete: (user: User) => void;
 }
 
-export function UsersTable({
-  users,
-  roles,
-  groups,
-  organizations,
-  onDelete,
-}: Props) {
+export function UsersTable({ users, roles, groups, organizations, onDelete }: Props) {
   const me = useCurrentUser();
   const canManageAdmins = useCan("administrators.manage");
   const groupById = new Map(groups.map((g) => [g.id, g]));
   const orgName = new Map(organizations.map((o) => [o.id, o.name]));
   const roleLabel = (user: User) =>
     user.role === "custom"
-      ? (roles.custom.find((r) => r.id === user.custom_role_id)?.name ??
-        "Custom role")
+      ? (roles.custom.find((r) => r.id === user.custom_role_id)?.name ?? "Custom role")
       : BUILT_IN_ROLES[user.role].label;
   /** Organizations given directly and through groups, by name. */
   const organizationNames = (user: User) => {
@@ -62,16 +52,11 @@ export function UsersTable({
     for (const id of user.group_ids) {
       for (const org of groupById.get(id)?.organization_ids ?? []) ids.add(org);
     }
-    return [...ids]
-      .map((id) => orgName.get(id) ?? "Organization you cannot access")
-      .sort();
+    return [...ids].map((id) => orgName.get(id) ?? "Organization you cannot access").sort();
   };
-  const groupNames = (user: User) =>
-    user.group_ids.flatMap((id) => groupById.get(id)?.name ?? []);
+  const groupNames = (user: User) => user.group_ids.flatMap((id) => groupById.get(id)?.name ?? []);
   const organizationsText = (user: User) =>
-    user.role === "admin" || user.all_organizations
-      ? "All Organizations"
-      : organizationNames(user).join(", ");
+    user.role === "admin" || user.all_organizations ? "All Organizations" : organizationNames(user).join(", ");
 
   const columns: Column<User>[] = [
     {
@@ -87,12 +72,7 @@ export function UsersTable({
         </Group>
       ),
     },
-    {
-      key: "email",
-      header: "Email",
-      sortValue: (u) => u.email,
-      render: (u) => u.email,
-    },
+    { key: "email", header: "Email", sortValue: (u) => u.email, render: (u) => u.email },
     { key: "role", header: "Role", sortValue: roleLabel, render: roleLabel },
     {
       key: "groups",
@@ -116,20 +96,14 @@ export function UsersTable({
       header: "Organizations",
       sortValue: organizationsText,
       render: (user) => {
-        if (user.role === "admin" || user.all_organizations)
-          return "All Organizations";
+        if (user.role === "admin" || user.all_organizations) return "All Organizations";
         const orgs = organizationNames(user);
         return orgs.length === 0 ? (
           <Text span size="sm" c="dimmed">
             None
           </Text>
         ) : (
-          <Tooltip
-            label={orgs.join(", ")}
-            disabled={orgs.length <= 2}
-            multiline
-            maw="20rem"
-          >
+          <Tooltip label={orgs.join(", ")} disabled={orgs.length <= 2} multiline maw="20rem">
             <Text span size="sm">
               {namesSummary(orgs)}
             </Text>
@@ -155,8 +129,7 @@ export function UsersTable({
     {
       key: "last_login",
       header: "Last Login",
-      sortValue: (u) =>
-        u.last_login_at === null ? 0 : Date.parse(u.last_login_at),
+      sortValue: (u) => (u.last_login_at === null ? 0 : Date.parse(u.last_login_at)),
       render: (user) =>
         user.last_login_at === null ? (
           <Text span size="sm" c="dimmed">
@@ -176,10 +149,7 @@ export function UsersTable({
         const locked = user.role === "admin" && !canManageAdmins;
         return (
           <Group gap={4} justify="flex-end" wrap="nowrap">
-            <Tooltip
-              label={locked ? LOCKED : "Edit"}
-              openDelay={locked ? 0 : 400}
-            >
+            <Tooltip label={locked ? LOCKED : "Edit"} openDelay={locked ? 0 : 400}>
               <ActionIcon
                 variant="subtle"
                 color="gray"
@@ -201,13 +171,7 @@ export function UsersTable({
               </ActionIcon>
             </Tooltip>
             <Tooltip
-              label={
-                isMe
-                  ? "You cannot delete your own account"
-                  : locked
-                    ? LOCKED
-                    : "Delete"
-              }
+              label={isMe ? "You cannot delete your own account" : locked ? LOCKED : "Delete"}
               openDelay={isMe || locked ? 0 : 400}
             >
               <ActionIcon

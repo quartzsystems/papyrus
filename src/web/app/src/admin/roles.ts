@@ -20,23 +20,19 @@ interface Described {
 export const BUILT_IN_ROLES: Readonly<Record<BuiltInRoleKey, Described>> = {
   admin: {
     label: "Administrator",
-    description:
-      "Full control of Papyrus, every organization and all settings.",
+    description: "Full control of Papyrus, every organization and all settings.",
   },
   manager: {
     label: "Manager",
-    description:
-      "Manages users and groups, and creates, edits and deletes documentation.",
+    description: "Manages users and groups, and creates, edits and deletes documentation.",
   },
   editor: {
     label: "Editor",
-    description:
-      "Creates, edits and deletes documentation in their organizations.",
+    description: "Creates, edits and deletes documentation in their organizations.",
   },
   creator: {
     label: "Creator",
-    description:
-      "Creates and edits documentation in their organizations, but deletes nothing.",
+    description: "Creates and edits documentation in their organizations, but deletes nothing.",
   },
   read_only: {
     label: "Read-only",
@@ -71,21 +67,9 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
     title: "Documentation",
     note: "In the organizations they can access.",
     permissions: [
-      {
-        key: "documentation.create",
-        label: "Create",
-        description: "Add new documentation.",
-      },
-      {
-        key: "documentation.edit",
-        label: "Edit",
-        description: "Change existing documentation.",
-      },
-      {
-        key: "documentation.delete",
-        label: "Delete",
-        description: "Delete documentation.",
-      },
+      { key: "documentation.create", label: "Create", description: "Add new documentation." },
+      { key: "documentation.edit", label: "Edit", description: "Change existing documentation." },
+      { key: "documentation.delete", label: "Delete", description: "Delete documentation." },
       {
         key: "documentation.permissions",
         label: "Set Access",
@@ -126,16 +110,11 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
         label: "Manage Groups",
         description: "Create groups, and edit the groups they belong to.",
       },
-      {
-        key: "activity_logs.view",
-        label: "View Activity Logs",
-        description: "See who did what.",
-      },
+      { key: "activity_logs.view", label: "View Activity Logs", description: "See who did what." },
       {
         key: "data.import",
         label: "Import Data",
-        description:
-          "Bring in data from elsewhere. Needs access to all organizations.",
+        description: "Bring in data from elsewhere. Needs access to all organizations.",
       },
     ],
   },
@@ -143,16 +122,8 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
     title: "Administrators Only",
     administratorOnly: true,
     permissions: [
-      {
-        key: "data.export",
-        label: "Export Data",
-        description: "Export everything.",
-      },
-      {
-        key: "roles.manage",
-        label: "Manage Roles",
-        description: "Create and change custom roles.",
-      },
+      { key: "data.export", label: "Export Data", description: "Export everything." },
+      { key: "roles.manage", label: "Manage Roles", description: "Create and change custom roles." },
       {
         key: "settings.manage",
         label: "Change Settings",
@@ -168,10 +139,9 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
 ];
 
 /** The permissions a custom role may have. */
-export const GRANTABLE: readonly ServerPermission[] =
-  PERMISSION_SECTIONS.filter((s) => s.administratorOnly !== true).flatMap((s) =>
-    s.permissions.map((p) => p.key),
-  );
+export const GRANTABLE: readonly ServerPermission[] = PERMISSION_SECTIONS.filter(
+  (s) => s.administratorOnly !== true,
+).flatMap((s) => s.permissions.map((p) => p.key));
 
 /** How many of the grantable permissions a list has, for summaries. */
 export const GRANTABLE_COUNT = GRANTABLE.length;

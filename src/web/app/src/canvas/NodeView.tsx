@@ -2,12 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import {
-  useMemo,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-} from "react";
+import { useMemo, useState, type CSSProperties, type PointerEvent } from "react";
 import { IconCircleMinus, IconCirclePlus } from "@tabler/icons-react";
 import { renderMarkdown } from "../documents/markdown/render";
 import {
@@ -104,9 +99,7 @@ export function NodeView({
         onDoubleClick();
       }}
     >
-      {n.kind === "card" && (
-        <Card node={n} color={color} outline={outline} selected={selected} />
-      )}
+      {n.kind === "card" && <Card node={n} color={color} outline={outline} selected={selected} />}
       {n.kind === "group" && (
         <>
           {!collapsed && (
@@ -115,20 +108,10 @@ export function NodeView({
               data-selected={selected || undefined}
               style={{
                 borderStyle:
-                  outline === "none" && !selected
-                    ? "none"
-                    : outline === "none"
-                      ? "solid"
-                      : outline,
-                borderColor: selected
-                  ? undefined
-                  : n.color == null
-                    ? undefined
-                    : color,
+                  outline === "none" && !selected ? "none" : outline === "none" ? "solid" : outline,
+                borderColor: selected ? undefined : n.color == null ? undefined : color,
                 backgroundColor:
-                  n.color == null
-                    ? undefined
-                    : `color-mix(in srgb, ${color} 8%, transparent)`,
+                  n.color == null ? undefined : `color-mix(in srgb, ${color} 8%, transparent)`,
               }}
             />
           )}
@@ -156,13 +139,8 @@ export function NodeView({
               )}
             </button>
             {!editingText && (
-              <div
-                className={classes.groupTitle}
-                data-selected={selected || undefined}
-              >
-                {n.text === undefined || n.text === ""
-                  ? "Untitled group"
-                  : n.text}
+              <div className={classes.groupTitle} data-selected={selected || undefined}>
+                {n.text === undefined || n.text === "" ? "Untitled group" : n.text}
               </div>
             )}
           </div>
@@ -189,11 +167,7 @@ export function NodeView({
         />
       )}
       {editingText && (
-        <TextEditor
-          initial={n.text ?? ""}
-          group={n.kind === "group"}
-          onDone={onTextDone}
-        />
+        <TextEditor initial={n.text ?? ""} group={n.kind === "group"} onDone={onTextDone} />
       )}
       {resizable &&
         !editingText &&

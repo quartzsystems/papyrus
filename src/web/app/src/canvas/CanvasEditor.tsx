@@ -16,13 +16,7 @@ import {
   IconLayoutAlignMiddle,
   IconPhoto,
 } from "@tabler/icons-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { queryKeys } from "../api/queryKeys";
 import { Canvas, type CanvasHelpers } from "./Canvas";
 import { AddMediaModal } from "./AddMediaModal";
@@ -65,9 +59,7 @@ const FOLDED_HEIGHT = 40;
 
 /** Where a node can be picked: a folded group is only its title. */
 const hitRect = (n: CanvasNode, folded: boolean): Rect =>
-  folded
-    ? { x: n.x, y: n.y - FOLDED_HEIGHT, width: n.width, height: FOLDED_HEIGHT }
-    : rectOf(n);
+  folded ? { x: n.x, y: n.y - FOLDED_HEIGHT, width: n.width, height: FOLDED_HEIGHT } : rectOf(n);
 
 /** How long after the last change it is saved. */
 export const SAVE_MS = 800;
@@ -234,9 +226,7 @@ export function CanvasEditor({
     setHistoryLength(past.current.length);
     nodesNow.current = prev;
     setNodes(prev);
-    setSelected(
-      (s) => new Set([...s].filter((id) => prev.some((n) => n.id === id))),
-    );
+    setSelected((s) => new Set([...s].filter((id) => prev.some((n) => n.id === id))));
     changed();
   };
   const redo = () => {
@@ -251,9 +241,7 @@ export function CanvasEditor({
   };
 
   const patchNodes = (ids: ReadonlySet<string>, patch: Partial<CanvasNode>) => {
-    commit(
-      nodesNow.current.map((n) => (ids.has(n.id) ? { ...n, ...patch } : n)),
-    );
+    commit(nodesNow.current.map((n) => (ids.has(n.id) ? { ...n, ...patch } : n)));
   };
   const remove = (ids: ReadonlySet<string>) => {
     if (ids.size === 0) return;
@@ -359,8 +347,7 @@ export function CanvasEditor({
     if (!editing) return;
     const typingInField = (t: EventTarget | null) =>
       t instanceof HTMLElement &&
-      (t.isContentEditable ||
-        ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+      (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
     const onKey = (e: KeyboardEvent) => {
       if (typingInField(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -411,11 +398,7 @@ export function CanvasEditor({
   });
 
   // Picking up a node: select it, then move it and what goes with it.
-  const onNodeDown = (
-    n: CanvasNode,
-    e: PointerEvent<HTMLDivElement>,
-    h: CanvasHelpers,
-  ) => {
+  const onNodeDown = (n: CanvasNode, e: PointerEvent<HTMLDivElement>, h: CanvasHelpers) => {
     if (!editing || e.button !== 0) return;
     e.stopPropagation();
     if (typing === n.id) return;
@@ -448,12 +431,7 @@ export function CanvasEditor({
       moved: false,
     };
   };
-  const onHandleDown = (
-    n: CanvasNode,
-    handle: Handle,
-    e: PointerEvent,
-    h: CanvasHelpers,
-  ) => {
+  const onHandleDown = (n: CanvasNode, handle: Handle, e: PointerEvent, h: CanvasHelpers) => {
     if (e.button !== 0) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     gesture.current = {
@@ -487,12 +465,7 @@ export function CanvasEditor({
       reach: SNAP_DISTANCE / h.view.zoom,
     });
     setGuides(
-      snapObjects
-        ? alignGuides(
-            { ...g.box, x: g.box.x + d.dx, y: g.box.y + d.dy },
-            g.others,
-          )
-        : [],
+      snapObjects ? alignGuides({ ...g.box, x: g.box.x + d.dx, y: g.box.y + d.dy }, g.others) : [],
     );
     live(
       nodesNow.current.map((n) => {
@@ -518,9 +491,7 @@ export function CanvasEditor({
   /** A group is folded: as saved while editing, or as the reader left it. */
   const folded = (n: CanvasNode) =>
     n.kind === "group" &&
-    (editing
-      ? n.collapsed === true
-      : (folds.get(n.id) ?? n.collapsed === true));
+    (editing ? n.collapsed === true : (folds.get(n.id) ?? n.collapsed === true));
   const hidden = hiddenIds(
     nodes.map((n) => (n.kind === "group" ? { ...n, collapsed: folded(n) } : n)),
   );
@@ -532,9 +503,7 @@ export function CanvasEditor({
         (s) =>
           new Set(
             [...s].filter(
-              (id) =>
-                id === n.id ||
-                !inside(nodesNow.current.find((x) => x.id === id) ?? n, n),
+              (id) => id === n.id || !inside(nodesNow.current.find((x) => x.id === id) ?? n, n),
             ),
           ),
       );
@@ -549,28 +518,19 @@ export function CanvasEditor({
   /** Lays out the selection, or what the one group selected holds, and fits the group round it. */
   const arrangeSelection = (how: Arrangement) => {
     const all = nodesNow.current;
-    const group =
-      only?.kind === "group" ? all.find((n) => n.id === only.id) : undefined;
+    const group = only?.kind === "group" ? all.find((n) => n.id === only.id) : undefined;
     const targets =
-      group !== undefined
-        ? directMembers(all, group)
-        : all.filter((n) => selected.has(n.id));
+      group !== undefined ? directMembers(all, group) : all.filter((n) => selected.has(n.id));
     if (targets.length === 0) return;
     const placed = arrange(targets, how);
     // A group laid out carries what it holds, unless it was resized.
     const shift = new Map<string, Point>();
     for (const t of targets) {
       const r = placed.get(t.id);
-      if (
-        r === undefined ||
-        t.kind !== "group" ||
-        r.width !== t.width ||
-        r.height !== t.height
-      )
+      if (r === undefined || t.kind !== "group" || r.width !== t.width || r.height !== t.height)
         continue;
       for (const m of all) {
-        if (m.id !== t.id && inside(m, t))
-          shift.set(m.id, { x: r.x - t.x, y: r.y - t.y });
+        if (m.id !== t.id && inside(m, t)) shift.set(m.id, { x: r.x - t.x, y: r.y - t.y });
       }
     }
     let next = all.map((n) => {
@@ -580,11 +540,8 @@ export function CanvasEditor({
       return d === undefined ? n : { ...n, x: n.x + d.x, y: n.y + d.y };
     });
     if (group !== undefined) {
-      const frame = fitAround(
-        next.filter((n) => targets.some((t) => t.id === n.id)),
-      );
-      if (frame !== null)
-        next = next.map((n) => (n.id === group.id ? { ...n, ...frame } : n));
+      const frame = fitAround(next.filter((n) => targets.some((t) => t.id === n.id)));
+      if (frame !== null) next = next.map((n) => (n.id === group.id ? { ...n, ...frame } : n));
     }
     commit(next);
   };
@@ -594,23 +551,18 @@ export function CanvasEditor({
     const { view } = h;
     const box = bounds(chosen.map((n) => hitRect(n, folded(n))));
     // While a box is dragged out, what it would select shows as selected.
-    const area =
-      h.selection === null ? null : between(h.selection.from, h.selection.to);
+    const area = h.selection === null ? null : between(h.selection.from, h.selection.to);
     const showing =
       editing && h.selection !== null && area !== null
         ? new Set([
             ...(h.selection.adding ? selected : []),
             ...nodes
-              .filter(
-                (n) =>
-                  !hidden.has(n.id) && intersects(hitRect(n, folded(n)), area),
-              )
+              .filter((n) => !hidden.has(n.id) && intersects(hitRect(n, folded(n)), area))
               .map((n) => n.id),
           ])
         : selected;
     const shown = nodes.filter((n) => showing.has(n.id));
-    const around =
-      shown.length > 1 ? bounds(shown.map((n) => hitRect(n, folded(n)))) : null;
+    const around = shown.length > 1 ? bounds(shown.map((n) => hitRect(n, folded(n)))) : null;
     const px = (x: number) => x * view.zoom + view.x;
     const py = (y: number) => y * view.zoom + view.y;
     return (
@@ -663,8 +615,7 @@ export function CanvasEditor({
               }}
               onTextDone={(text) => {
                 setTyping(null);
-                if (text !== (n.text ?? ""))
-                  patchNodes(new Set([n.id]), { text });
+                if (text !== (n.text ?? "")) patchNodes(new Set([n.id]), { text });
               }}
             />
           ))}
@@ -702,42 +653,38 @@ export function CanvasEditor({
             )}
           </svg>
         )}
-        {editing &&
-          box !== null &&
-          typing === null &&
-          !dragging &&
-          h.selection === null && (
-            <NodeToolbar
-              nodes={chosen}
-              left={(box.x + box.width / 2) * view.zoom + view.x}
-              top={
-                box.y * view.zoom +
-                view.y -
-                (chosen.some((n) => n.kind === "group" && !folded(n)) ? 48 : 14)
-              }
-              onDelete={() => {
-                remove(selected);
-              }}
-              onZoom={() => {
-                h.zoomTo(box);
-              }}
-              onArrange={
-                chosen.length > 1 || (only?.kind === "group" && !folded(only))
-                  ? arrangeSelection
-                  : undefined
-              }
-              onEdit={
-                only !== undefined && only.kind !== "media"
-                  ? () => {
-                      setTyping(only.id);
-                    }
-                  : undefined
-              }
-              onPatch={(patch: NodePatch) => {
-                patchNodes(selected, patch);
-              }}
-            />
-          )}
+        {editing && box !== null && typing === null && !dragging && h.selection === null && (
+          <NodeToolbar
+            nodes={chosen}
+            left={(box.x + box.width / 2) * view.zoom + view.x}
+            top={
+              box.y * view.zoom +
+              view.y -
+              (chosen.some((n) => n.kind === "group" && !folded(n)) ? 48 : 14)
+            }
+            onDelete={() => {
+              remove(selected);
+            }}
+            onZoom={() => {
+              h.zoomTo(box);
+            }}
+            onArrange={
+              chosen.length > 1 || (only?.kind === "group" && !folded(only))
+                ? arrangeSelection
+                : undefined
+            }
+            onEdit={
+              only !== undefined && only.kind !== "media"
+                ? () => {
+                    setTyping(only.id);
+                  }
+                : undefined
+            }
+            onPatch={(patch: NodePatch) => {
+              patchNodes(selected, patch);
+            }}
+          />
+        )}
         {editing && menu !== null && (
           <Menu
             opened
@@ -750,10 +697,7 @@ export function CanvasEditor({
             withinPortal
           >
             <Menu.Target>
-              <div
-                className={classes.anchor}
-                style={{ left: menu.screen.x, top: menu.screen.y }}
-              />
+              <div className={classes.anchor} style={{ left: menu.screen.x, top: menu.screen.y }} />
             </Menu.Target>
             <Menu.Dropdown aria-label="Canvas">
               <Menu.Item
@@ -804,9 +748,7 @@ export function CanvasEditor({
               <Menu.Item
                 aria-checked={snapGrid}
                 leftSection={<IconGridDots aria-hidden size="1rem" />}
-                rightSection={
-                  snapGrid ? <IconCheck aria-hidden size="1rem" /> : null
-                }
+                rightSection={snapGrid ? <IconCheck aria-hidden size="1rem" /> : null}
                 closeMenuOnClick={false}
                 onClick={() => {
                   setSnapGrid(!snapGrid);
@@ -817,9 +759,7 @@ export function CanvasEditor({
               <Menu.Item
                 aria-checked={snapObjects}
                 leftSection={<IconLayoutAlignMiddle aria-hidden size="1rem" />}
-                rightSection={
-                  snapObjects ? <IconCheck aria-hidden size="1rem" /> : null
-                }
+                rightSection={snapObjects ? <IconCheck aria-hidden size="1rem" /> : null}
                 closeMenuOnClick={false}
                 onClick={() => {
                   setSnapObjects(!snapObjects);
@@ -853,11 +793,7 @@ export function CanvasEditor({
                   return;
                 }
                 const hit = nodesNow.current
-                  .filter(
-                    (n) =>
-                      !hidden.has(n.id) &&
-                      intersects(hitRect(n, folded(n)), box),
-                  )
+                  .filter((n) => !hidden.has(n.id) && intersects(hitRect(n, folded(n)), box))
                   .map((n) => n.id);
                 setSelected(new Set([...(adding ? selected : []), ...hit]));
               }
@@ -884,11 +820,7 @@ export function CanvasEditor({
               </>
             ) : (
               <>
-                <IconAlertCircle
-                  aria-hidden
-                  size="1rem"
-                  color="var(--mantine-color-red-6)"
-                />
+                <IconAlertCircle aria-hidden size="1rem" color="var(--mantine-color-red-6)" />
                 <Text size="xs" c="red">
                   Not saved.{" "}
                   <Text

@@ -23,13 +23,7 @@ import {
   type CanvasNode,
 } from "./nodes";
 
-const card = (
-  id: string,
-  x: number,
-  y: number,
-  width = 100,
-  height = 40,
-): CanvasNode => ({
+const card = (id: string, x: number, y: number, width = 100, height = 40): CanvasNode => ({
   id,
   kind: "card",
   x,
@@ -90,19 +84,15 @@ describe("canvas nodes", () => {
     });
     // Its left edge 3 short of the other's left edge, its top 5 past the other's middle.
     const other = { x: 300, y: 200, width: 100, height: 100 };
-    expect(snapMove(box, 297, 255, [other], { ...off, objects: true })).toEqual(
-      {
-        dx: 300,
-        dy: 250,
-      },
-    );
+    expect(snapMove(box, 297, 255, [other], { ...off, objects: true })).toEqual({
+      dx: 300,
+      dy: 250,
+    });
     // Too far to line up: the move stands.
-    expect(snapMove(box, 280, 100, [other], { ...off, objects: true })).toEqual(
-      {
-        dx: 280,
-        dy: 100,
-      },
-    );
+    expect(snapMove(box, 280, 100, [other], { ...off, objects: true })).toEqual({
+      dx: 280,
+      dy: 100,
+    });
   });
 
   it("move a group with what lies inside it", () => {
@@ -114,26 +104,14 @@ describe("canvas nodes", () => {
       width: 400,
       height: 300,
     };
-    const nodes = [
-      group,
-      card("in", 20, 20),
-      card("out", 500, 20),
-      card("half", 350, 20),
-    ];
+    const nodes = [group, card("in", 20, 20), card("out", 500, 20), card("half", 350, 20)];
     expect([...moving(nodes, new Set(["g"]))].sort()).toEqual(["g", "in"]);
     expect([...moving(nodes, new Set(["in"]))]).toEqual(["in"]);
-    expect(drawOrder([card("a", 0, 0), group]).map((n) => n.id)).toEqual([
-      "g",
-      "a",
-    ]);
+    expect(drawOrder([card("a", 0, 0), group]).map((n) => n.id)).toEqual(["g", "a"]);
   });
 
   it("make a group around what is selected, or an empty one where asked", () => {
-    const g = newGroup(
-      [card("a", 100, 100), card("b", 300, 200)],
-      { x: 0, y: 0 },
-      true,
-    );
+    const g = newGroup([card("a", 100, 100), card("b", 300, 200)], { x: 0, y: 0 }, true);
     expect(g).toMatchObject({
       kind: "group",
       x: 60,
@@ -162,8 +140,7 @@ describe("canvas nodes", () => {
   });
 
   it("draw every shape", () => {
-    for (const { shape } of SHAPES)
-      expect(shapePath(shape, 120, 60)).toMatch(/^M.*Z$/);
+    for (const { shape } of SHAPES) expect(shapePath(shape, 120, 60)).toMatch(/^M.*Z$/);
   });
 
   it("show which sides and middles line up, merged into one line each", () => {
@@ -189,8 +166,7 @@ describe("canvas nodes", () => {
     const a = card("a", 0, 0, 100, 40);
     const b = card("b", 300, 50, 60, 80);
     const c = card("c", 120, 200, 80, 20);
-    const at = (how: Parameters<typeof arrange>[1]) =>
-      Object.fromEntries(arrange([a, b, c], how));
+    const at = (how: Parameters<typeof arrange>[1]) => Object.fromEntries(arrange([a, b, c], how));
     expect(at("left").b).toMatchObject({ x: 0, y: 50 });
     expect(at("right").a).toMatchObject({ x: 260 });
     expect(at("top").c).toMatchObject({ y: 0 });
@@ -243,18 +219,14 @@ describe("canvas nodes", () => {
       width: 200,
       height: 200,
     };
-    const nodes = [
-      outer,
-      inner,
-      card("a", 40, 40),
-      card("b", 300, 40),
-      card("out", 900, 0),
-    ];
+    const nodes = [outer, inner, card("a", 40, 40), card("b", 300, 40), card("out", 900, 0)];
     expect(directMembers(nodes, outer).map((n) => n.id)).toEqual(["h", "b"]);
     expect([...hiddenIds(nodes)]).toEqual([]);
-    expect(
-      [...hiddenIds([{ ...outer, collapsed: true }, ...nodes.slice(1)])].sort(),
-    ).toEqual(["a", "b", "h"]);
+    expect([...hiddenIds([{ ...outer, collapsed: true }, ...nodes.slice(1)])].sort()).toEqual([
+      "a",
+      "b",
+      "h",
+    ]);
   });
 
   it("draw the named colours in the theme's shades", () => {

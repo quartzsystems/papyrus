@@ -15,14 +15,8 @@ export function useGroupData() {
       isPending: groups.isPending || users.isPending || organizations.isPending,
       error: groups.error ?? users.error ?? organizations.error,
       data:
-        groups.data !== undefined &&
-        users.data !== undefined &&
-        organizations.data !== undefined
-          ? {
-              groups: groups.data,
-              users: users.data,
-              organizations: organizations.data,
-            }
+        groups.data !== undefined && users.data !== undefined && organizations.data !== undefined
+          ? { groups: groups.data, users: users.data, organizations: organizations.data }
           : undefined,
     }),
   });

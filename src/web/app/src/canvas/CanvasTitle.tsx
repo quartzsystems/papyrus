@@ -7,13 +7,7 @@ import { useState } from "react";
 import { useRenameDocument, type DocumentView } from "../documents/queries";
 
 /** A canvas's name, top left; clicking it renames the canvas, for those who may. */
-export function CanvasTitle({
-  canvas,
-  editable,
-}: {
-  canvas: DocumentView;
-  editable: boolean;
-}) {
+export function CanvasTitle({ canvas, editable }: { canvas: DocumentView; editable: boolean }) {
   const rename = useRenameDocument();
   const [draft, setDraft] = useState<string | null>(null);
 

@@ -24,12 +24,7 @@ interface LogoProps {
  * The instance's own logo when Branding sets one, the same at every size;
  * otherwise the Papyrus logo, from the brand assets (dark-background variant).
  */
-export function Logo({
-  variant = "full",
-  h,
-  visibleFrom,
-  hiddenFrom,
-}: LogoProps) {
+export function Logo({ variant = "full", h, visibleFrom, hiddenFrom }: LogoProps) {
   const own = useQuery(brandingQueryOptions).data?.logo_url ?? null;
   return (
     <Image
