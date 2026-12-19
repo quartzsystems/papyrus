@@ -511,3 +511,57 @@ async fn document_statuses_are_an_admin_list_documents_show(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn canvases_are_documents_of_their_own_kind(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("ann@example.com", PW, model::Role::Admin)
+        .await;
+    let ann = app.login("ann@example.com", PW).await;
+    let org = app
+        .send(
+            Method::POST,
+            "/api/v1/organizations",
+            Some(json!({ "name": "Acme" })),
+            &ann,
+        )
+        .await
+        .json()["short_id"]
+        .as_i64()
+        .unwrap();
+    let base = format!("/api/v1/organizations/{org}/documents");
+    let res = app
+        .send(
+            Method::POST,
+            &base,
+            Some(json!({ "name": "Untitled Canvas", "kind": "canvas" })),
+            &ann,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    assert_eq!(res.json()["kind"], "canvas");
+    let short = res.json()["short_id"].as_i64().unwrap();
+    let res = app
+        .send(Method::POST, &base, Some(json!({ "name": "Notes" })), &ann)
+        .await;
+    assert_eq!(res.json()["kind"], "document");
+    let res = app
+        .send(
+            Method::POST,
+            &base,
+            Some(json!({ "name": "X", "kind": "spreadsheet" })),
+            &ann,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/documents/{short}"),
+            None,
+            &ann,
+        )
+        .await;
+    assert_eq!(res.json()["kind"], "canvas");
+    assert_eq!(res.json()["name"], "Untitled Canvas");
+}

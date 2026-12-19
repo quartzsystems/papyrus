@@ -1,0 +1,70 @@
+// Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+// licensed under the terms of the MIT license which can be found in the
+// root directory of this project.
+
+// Where a canvas is looked at from: a point on screen is the canvas point
+// times `zoom`, plus `x` and `y`.
+
+export interface Viewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 4;
+/** The grid's spacing at 100%, in canvas units. */
+export const GRID = 20;
+
+export const HOME: Viewport = { x: 0, y: 0, zoom: 1 };
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/** Moved by a distance on screen. */
+export function pan(v: Viewport, dx: number, dy: number): Viewport {
+  return { ...v, x: v.x + dx, y: v.y + dy };
+}
+
+/** Zoomed by `factor`, keeping the canvas point under screen point (`px`, `py`) in place. */
+export function zoomAt(v: Viewport, factor: number, px: number, py: number): Viewport {
+  const zoom = clamp(v.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+  const k = zoom / v.zoom;
+  return { zoom, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+}
+
+/** A wheel event's distances in pixels, whatever unit the browser gave them in. */
+export function wheelPixels(e: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode">): {
+  dx: number;
+  dy: number;
+} {
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
+  return { dx: e.deltaX * unit, dy: e.deltaY * unit };
+}
+
+/**
+ * What a wheel event does: with Ctrl (or a trackpad pinch, which browsers send
+ * as Ctrl), zoom around the pointer; with Shift, move sideways; otherwise
+ * move up and down (and sideways, for a trackpad's sideways swipe).
+ */
+export function wheel(
+  v: Viewport,
+  e: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "shiftKey">,
+  px: number,
+  py: number,
+): Viewport {
+  const { dx, dy } = wheelPixels(e);
+  if (e.ctrlKey) return zoomAt(v, Math.exp(-dy * 0.002), px, py);
+  // Some browsers already turn Shift+wheel into a sideways delta.
+  if (e.shiftKey) return pan(v, -(dx !== 0 ? dx : dy), 0);
+  return pan(v, -dx, -dy);
+}
+
+/**
+ * The grid's spacing on screen: doubled as the canvas zooms out, so dots
+ * never crowd closer than `min` pixels.
+ */
+export function gridSpacing(zoom: number, min = 12): number {
+  let spacing = GRID * zoom;
+  while (spacing < min) spacing *= 2;
+  return spacing;
+}

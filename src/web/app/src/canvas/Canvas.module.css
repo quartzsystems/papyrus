@@ -1,0 +1,45 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* The whole page: a dot grid that moves and scales with the view. Its
+   spacing and offset come from the component, in --grid-size, --grid-x and
+   --grid-y. */
+.surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background-color: var(--mantine-color-body);
+  background-image: radial-gradient(
+    circle,
+    var(--mantine-color-dark-3) calc(0.0625rem * var(--mantine-scale)),
+    transparent calc(0.09375rem * var(--mantine-scale))
+  );
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: var(--grid-x) var(--grid-y);
+
+  &[data-panning] {
+    cursor: grabbing;
+  }
+}
+
+/* The canvas's title, over the grid in the top left. */
+.title {
+  position: absolute;
+  top: var(--mantine-spacing-md);
+  left: var(--mantine-spacing-md);
+  max-width: calc(100% - 2 * var(--mantine-spacing-md));
+  z-index: 1;
+}
+
+/* How far in it is zoomed, bottom right; clicking goes back to 100%. */
+.zoom {
+  position: absolute;
+  right: var(--mantine-spacing-md);
+  bottom: var(--mantine-spacing-md);
+  z-index: 1;
+}

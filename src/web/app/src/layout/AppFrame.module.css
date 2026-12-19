@@ -134,3 +134,11 @@
   left: calc(-0.75rem * var(--mantine-scale));
   z-index: 3;
 }
+
+/* A page that fills what is left under the header and the breadcrumb bar,
+   such as a canvas: it handles its own scrolling. */
+.bleed {
+  position: relative;
+  height: calc(100dvh - var(--app-shell-header-offset, 0rem) - 2rem * var(--mantine-scale));
+  overflow: hidden;
+}

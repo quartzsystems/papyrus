@@ -10,6 +10,7 @@ import { queryKeys } from "../api/queryKeys";
 export type DocumentView = Schemas["DocumentView"];
 export type DocumentList = Schemas["DocumentList"];
 export type DocumentFolder = Schemas["DocumentFolderView"];
+export type DocumentKind = Schemas["DocumentKind"];
 
 /** Every document and folder of the organization with this short id. */
 export const documentListQueryOptions = (organization: string) =>
@@ -18,6 +19,19 @@ export const documentListQueryOptions = (organization: string) =>
     queryFn: async (): Promise<DocumentList> => {
       const { data, error, response } = await api.GET("/api/v1/organizations/{id}/documents", {
         params: { path: { id: organization } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** One document by short id. */
+export const documentQueryOptions = (shortId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentDetails, shortId],
+    queryFn: async (): Promise<DocumentView> => {
+      const { data, error, response } = await api.GET("/api/v1/documents/{id}", {
+        params: { path: { id: shortId } },
       });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
@@ -128,5 +142,40 @@ export function useMoveDocumentFolders() {
       }
     },
     onSettled: refresh,
+  });
+}
+
+/** Adds a document, or with `kind` a canvas, to the organization with this short id. */
+export function useCreateDocument(organization: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (body: {
+      name: string;
+      kind?: DocumentKind;
+      folder_id?: string | null;
+    }): Promise<DocumentView> => {
+      const { data, error, response } = await api.POST("/api/v1/organizations/{id}/documents", {
+        params: { path: { id: organization } },
+        body,
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: refresh,
+  });
+}
+
+export function useRenameDocument() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }): Promise<DocumentView> => {
+      const { data, error, response } = await api.PATCH("/api/v1/documents/{id}", {
+        params: { path: { id } },
+        body: { name },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: refresh,
   });
 }

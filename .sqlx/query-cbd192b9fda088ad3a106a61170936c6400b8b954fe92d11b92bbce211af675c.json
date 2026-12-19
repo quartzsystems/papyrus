@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           where d.organization_id = $1\n           order by lower(d.name), d.id",
+  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           where d.organization_id = $1\n           order by lower(d.name), d.id",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "created_by",
         "type_info": "Uuid",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "updated_by",
         "type_info": "Uuid",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,13 +125,13 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "created_by_name",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "created_by_email?",
         "type_info": "Text",
         "origin": {
@@ -131,13 +142,13 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "updated_by_name",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "updated_by_email?",
         "type_info": "Text",
         "origin": {
@@ -148,7 +159,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "status_id",
         "type_info": "Uuid",
         "origin": {
@@ -159,7 +170,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "status_name?",
         "type_info": "Text",
         "origin": {
@@ -170,7 +181,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "status_color?",
         "type_info": "Text",
         "origin": {
@@ -192,6 +203,7 @@
       false,
       true,
       false,
+      false,
       true,
       false,
       true,
@@ -206,5 +218,5 @@
       false
     ]
   },
-  "hash": "54e8e3e2bb392ae35b9f93d5139270c6d7a7d24e69161b62e0a946b2bb465794"
+  "hash": "cbd192b9fda088ad3a106a61170936c6400b8b954fe92d11b92bbce211af675c"
 }

@@ -29,6 +29,26 @@ use crate::{
     session::{ClientIp, CurrentSession},
 };
 
+/// What a document is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentKind {
+    /// Written text.
+    #[default]
+    Document,
+    /// A canvas to lay things out on.
+    Canvas,
+}
+
+impl DocumentKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Document => "document",
+            Self::Canvas => "canvas",
+        }
+    }
+}
+
 /// A document of an organization.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DocumentView {
@@ -38,6 +58,7 @@ pub struct DocumentView {
     pub organization_id: Uuid,
     #[schema(required = true)]
     pub folder_id: Option<Uuid>,
+    pub kind: DocumentKind,
     pub name: String,
     /// Its status, shown as a dot of its color; `null` without one.
     #[schema(required = true)]
@@ -71,6 +92,11 @@ impl From<db::documents::Document> for DocumentView {
             short_id: d.short_id,
             organization_id: d.organization_id.as_uuid(),
             folder_id: d.folder_id,
+            kind: if d.kind == "canvas" {
+                DocumentKind::Canvas
+            } else {
+                DocumentKind::Document
+            },
             name: d.name,
             status: d.status.map(|s| DocumentStatusRef {
                 id: s.id,
@@ -138,6 +164,9 @@ pub struct DocumentList {
 #[serde(deny_unknown_fields)]
 pub struct CreateDocument {
     pub name: String,
+    /// Absent for written text.
+    #[serde(default)]
+    pub kind: DocumentKind,
     #[serde(default)]
     pub folder_id: Option<Uuid>,
     /// One of the statuses still offered.
@@ -291,6 +320,7 @@ pub async fn create(
             organization: org,
             folder: body.folder_id,
             status: body.status_id,
+            kind: body.kind.as_str(),
             name: &name,
             created_by: current.user().id,
         },
@@ -308,6 +338,7 @@ pub async fn create(
             document.id,
             serde_json::json!({
                 "name": document.name,
+                "kind": document.kind,
                 "folder_id": document.folder_id,
                 "status_id": document.status.as_ref().map(|s| s.id),
             }),

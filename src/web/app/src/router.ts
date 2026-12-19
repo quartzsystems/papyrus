@@ -55,5 +55,10 @@ declare module "@tanstack/react-router" {
      * logo above the page, for pages with their own heading, such as Passwords.
      */
     organizationHeader?: false;
+    /**
+     * The page fills the whole area under the breadcrumb bar, without the
+     * usual margins, and does not scroll: such as a canvas.
+     */
+    fullBleed?: true;
   }
 }

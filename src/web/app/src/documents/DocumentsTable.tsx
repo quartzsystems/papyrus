@@ -11,6 +11,7 @@ import {
   IconFolder,
   IconPencil,
   IconTrash,
+  IconVectorTriangle,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useCan } from "../auth/guards";
@@ -219,10 +220,37 @@ export function DocumentsTable({
           </Group>
         ) : (
           <Group gap="xs" wrap="nowrap">
-            <IconFileText aria-hidden size="1rem" stroke={1.75} color="var(--mantine-color-dimmed)" />
-            <Text size="sm" fw={500} truncate>
-              {r.document.name}
-            </Text>
+            {r.document.kind === "canvas" ? (
+              <IconVectorTriangle
+                aria-hidden
+                size="1rem"
+                stroke={1.75}
+                color="var(--mantine-color-dimmed)"
+              />
+            ) : (
+              <IconFileText aria-hidden size="1rem" stroke={1.75} color="var(--mantine-color-dimmed)" />
+            )}
+            {r.document.kind === "canvas" ? (
+              <Anchor
+                size="sm"
+                fw={500}
+                c="inherit"
+                truncate
+                renderRoot={(props) => (
+                  <Link
+                    to="/organizations/$shortId/documents/$documentId"
+                    params={{ shortId: organization, documentId: String(r.document.short_id) }}
+                    {...props}
+                  />
+                )}
+              >
+                {r.document.name}
+              </Anchor>
+            ) : (
+              <Text size="sm" fw={500} truncate>
+                {r.document.name}
+              </Text>
+            )}
             {r.document.archived_at !== null && (
               <Badge color="gray" variant="light" size="sm">
                 Archived
@@ -278,12 +306,31 @@ export function DocumentsTable({
         const archived = d.archived_at !== null;
         return (
           <Group gap={4} justify="flex-end" wrap="nowrap">
-            {canEdit && !archived && (
-              // There is no editor yet.
-              <ActionIcon variant="subtle" color="gray" aria-label={`Edit ${d.name}`} disabled>
-                <IconPencil aria-hidden size="1rem" stroke={1.75} />
-              </ActionIcon>
-            )}
+            {canEdit &&
+              !archived &&
+              (d.kind === "canvas" ? (
+                <Tooltip label="Edit" openDelay={400}>
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    aria-label={`Edit ${d.name}`}
+                    renderRoot={(props) => (
+                      <Link
+                        to="/organizations/$shortId/documents/$documentId"
+                        params={{ shortId: organization, documentId: String(d.short_id) }}
+                        {...props}
+                      />
+                    )}
+                  >
+                    <IconPencil aria-hidden size="1rem" stroke={1.75} />
+                  </ActionIcon>
+                </Tooltip>
+              ) : (
+                // There is no editor for written documents yet.
+                <ActionIcon variant="subtle" color="gray" aria-label={`Edit ${d.name}`} disabled>
+                  <IconPencil aria-hidden size="1rem" stroke={1.75} />
+                </ActionIcon>
+              ))}
             {canArchive &&
               (archived ? (
                 <Tooltip label="Restore" openDelay={400}>

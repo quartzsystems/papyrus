@@ -29,13 +29,14 @@ import {
   IconTrash,
   IconVectorTriangle,
 } from "@tabler/icons-react";
-import { createFileRoute, useParams, useSearch } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useCan } from "../../../../auth/guards";
-import { ArchiveDocumentsModal } from "../../../../documents/ArchiveDocumentsModal";
-import { DocumentsTable, documentRowKey, type DocumentRow } from "../../../../documents/DocumentsTable";
+import { useCan } from "../../../../../auth/guards";
+import { ArchiveDocumentsModal } from "../../../../../documents/ArchiveDocumentsModal";
+import { DocumentsTable, documentRowKey, type DocumentRow } from "../../../../../documents/DocumentsTable";
 import {
   documentListQueryOptions,
+  useCreateDocument,
   useDeleteDocumentFolders,
   useMoveDocumentFolders,
   useMoveDocuments,
@@ -43,38 +44,22 @@ import {
   useSetDocumentsArchived,
   type DocumentFolder,
   type DocumentView,
-} from "../../../../documents/queries";
-import { DeleteFoldersModal } from "../../../../folders/DeleteFoldersModal";
-import { FolderModal } from "../../../../folders/FolderModal";
-import { folderPath } from "../../../../folders/tree";
-import type { Dragging } from "../../../../folders/useFolderDrag";
-import type { TrailCrumb } from "../../../../layout/Breadcrumbs";
-import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../organizations/OrganizationPage";
+} from "../../../../../documents/queries";
+import { DeleteFoldersModal } from "../../../../../folders/DeleteFoldersModal";
+import { FolderModal } from "../../../../../folders/FolderModal";
+import type { Dragging } from "../../../../../folders/useFolderDrag";
+import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../../organizations/OrganizationPage";
 
-interface DocumentsSearch {
+export interface DocumentsSearch {
   /** The folder being shown; absent for the top level. */
   folder?: string;
 }
 
-// An organization's documents: their own headings, without the organization's.
-export const Route = createFileRoute("/_app/organizations/$shortId/documents")({
-  staticData: { crumb: "Documents", organizationHeader: false, useCrumbTrail: useFolderCrumb },
+export const Route = createFileRoute("/_app/organizations/$shortId/documents/")({
   validateSearch: (search: Record<string, unknown>): DocumentsSearch =>
     typeof search.folder === "string" && search.folder !== "" ? { folder: search.folder } : {},
   component: DocumentsPage,
 });
-
-/** The folder being shown and those above it, after "Documents" in the breadcrumb bar. */
-function useFolderCrumb(): TrailCrumb[] {
-  const { shortId } = useParams({ strict: false });
-  const { folder: id }: DocumentsSearch = useSearch({ strict: false });
-  const list = useQuery({ ...documentListQueryOptions(shortId ?? ""), enabled: id !== undefined });
-  if (id === undefined) return [];
-  return folderPath(list.data?.folders ?? [], id).map((f) => ({
-    label: f.name,
-    search: { folder: f.id },
-  }));
-}
 
 const COUNT = new Intl.NumberFormat();
 
@@ -95,6 +80,8 @@ function DocumentsPage() {
   const list = useQuery(documentListQueryOptions(shortId));
   const restore = useSetDocumentsArchived();
   const move = useMoveDocuments();
+  const create = useCreateDocument(shortId);
+  const navigate = useNavigate();
   const moveFolders = useMoveDocumentFolders();
   const saveFolder = useSaveDocumentFolder(shortId);
   const deleteFolders = useDeleteDocumentFolders();
@@ -200,7 +187,7 @@ function DocumentsPage() {
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
-              {/* Documents, uploads and canvases are not built yet. */}
+              {/* Written documents and uploads are not built yet. */}
               <Menu.Item leftSection={<IconFileText aria-hidden size="1rem" />}>Document</Menu.Item>
               <Menu.Item
                 leftSection={<IconFolderPlus aria-hidden size="1rem" />}
@@ -211,7 +198,25 @@ function DocumentsPage() {
                 Folder
               </Menu.Item>
               <Menu.Item leftSection={<IconFileUpload aria-hidden size="1rem" />}>File Upload</Menu.Item>
-              <Menu.Item leftSection={<IconVectorTriangle aria-hidden size="1rem" />}>Canvas</Menu.Item>
+              <Menu.Item
+                leftSection={<IconVectorTriangle aria-hidden size="1rem" />}
+                disabled={create.isPending}
+                onClick={() => {
+                  create.mutate(
+                    { name: "Untitled Canvas", kind: "canvas", folder_id: folderId ?? null },
+                    {
+                      onSuccess: (canvas) => {
+                        void navigate({
+                          to: "/organizations/$shortId/documents/$documentId",
+                          params: { shortId, documentId: String(canvas.short_id) },
+                        });
+                      },
+                    },
+                  );
+                }}
+              >
+                Canvas
+              </Menu.Item>
             </Menu.Dropdown>
           </Menu>
         )}
@@ -286,6 +291,11 @@ function DocumentsPage() {
           </Paper>
         )}
 
+        {create.isError && (
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            The canvas could not be created. {create.error.message}
+          </Alert>
+        )}
         {restore.isError && (
           <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             {restore.error.message}

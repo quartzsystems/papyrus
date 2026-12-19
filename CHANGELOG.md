@@ -233,3 +233,9 @@ All notable changes to Papyrus are recorded here. Add entries under
   them. Defaults: Draft, Unverified, Needs Revision and Complete
   (`/api/v1/document-statuses`). Documents carry `status`; changing it counts
   as a change to the document.
+- Canvases: New, Canvas on the Documents page makes "Untitled Canvas" in the
+  folder being shown and opens it. A canvas fills the page with a dot grid and
+  no scrollbars: scroll moves it up and down, Shift+scroll sideways,
+  Ctrl+scroll (or a pinch) zooms around the pointer, and dragging with the
+  middle or right button moves it. Its title, top left, renames it when
+  clicked. Documents carry `kind`, `document` or `canvas` (migration 0028).

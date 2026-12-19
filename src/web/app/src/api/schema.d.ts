@@ -1442,6 +1442,8 @@ export interface components {
         CreateDocument: {
             /** Format: uuid */
             folder_id?: string | null;
+            /** @description Absent for written text. */
+            kind?: components["schemas"]["DocumentKind"];
             name: string;
             /**
              * Format: uuid
@@ -1553,6 +1555,11 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description What a document is.
+         * @enum {string}
+         */
+        DocumentKind: "document" | "canvas";
         /** @description All of an organization's documents and their folders. */
         DocumentList: {
             /** @description Every document, archived ones included, by name. */
@@ -1598,6 +1605,7 @@ export interface components {
             folder_id: string | null;
             /** Format: uuid */
             id: string;
+            kind: components["schemas"]["DocumentKind"];
             name: string;
             /** Format: uuid */
             organization_id: string;

@@ -27,6 +27,7 @@ function doc(id: string, name: string, extra: Record<string, unknown> = {}) {
     short_id: 400000000 + Number.parseInt(id.slice(-4), 16),
     organization_id: ACME.id,
     folder_id: null,
+    kind: "document",
     name,
     status: null,
     created_by: ADA.id,
@@ -139,6 +140,56 @@ describe("Documents", () => {
     expect(await screen.findByText("Subscriptions")).toBeTruthy();
     expect(crumbs.queryByRole("link", { name: "Network" })).toBeNull();
     expect(crumbs.getByRole("link", { name: "Documents" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("creates an untitled canvas from New, opens it, and renames it from its title", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const CANVAS = doc("0192f0c4-0000-7000-8000-0000000000d9", "Untitled Canvas", {
+      kind: "canvas",
+      folder_id: NETWORK.id,
+    });
+    const created: unknown[] = [];
+    respondWith("POST", "/api/v1/organizations/{id}/documents", (body) => {
+      created.push(body);
+      return result(201, CANVAS);
+    });
+    let current = CANVAS;
+    respondWith("GET", "/api/v1/documents/{id}", () => result(200, current));
+    const renamed: unknown[] = [];
+    respondWith("PATCH", "/api/v1/documents/{id}", (body) => {
+      renamed.push(body);
+      current = { ...CANVAS, name: "Network Map" };
+      return result(200, current);
+    });
+    renderApp(`/organizations/${ORG}/documents?folder=${NETWORK.id}`);
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Canvas" }));
+    await waitFor(() => {
+      expect(created).toEqual([{ name: "Untitled Canvas", kind: "canvas", folder_id: NETWORK.id }]);
+    });
+
+    // The canvas fills the page, its title top left.
+    expect(await screen.findByRole("application", { name: "Untitled Canvas" })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+    expect(await crumbs.findByRole("link", { name: "Untitled Canvas" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Rename Untitled Canvas" }));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Network Map{Enter}");
+    await waitFor(() => {
+      expect(renamed).toEqual([{ name: "Network Map" }]);
+    });
+    expect(await screen.findByRole("heading", { level: 1, name: "Network Map" })).toBeTruthy();
+
+    // Zooming with Ctrl+scroll, and back to 100%.
+    const surface = screen.getByRole("application");
+    fireEvent.wheel(surface, { deltaY: -100, ctrlKey: true });
+    expect(screen.queryByRole("button", { name: /^Zoom 100%/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Zoom \d+%, back to 100%$/ }));
+    expect(screen.getByRole("button", { name: /^Zoom 100%/ })).toBeTruthy();
   });
 
   it("offers Document, Folder, File Upload and Canvas under New", async () => {

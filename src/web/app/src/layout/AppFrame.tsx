@@ -32,6 +32,9 @@ import { useResizableSide } from "./useResizableSide";
  */
 export function AppFrame({ children }: { children: ReactNode }) {
   const permissions = usePermissions();
+  const fullBleed = useMatches({
+    select: (matches) => matches.some((m) => m.staticData.fullBleed === true),
+  });
   const name = useMatches({
     select: (matches) => matches.find((m) => m.staticData.sidebar)?.staticData.sidebar,
   });
@@ -135,9 +138,13 @@ export function AppFrame({ children }: { children: ReactNode }) {
         )}
         <AppShell.Main>
           <Breadcrumbs />
-          <Container fluid px="md" py="md">
-            {children}
-          </Container>
+          {fullBleed ? (
+            <div className={classes.bleed}>{children}</div>
+          ) : (
+            <Container fluid px="md" py="md">
+              {children}
+            </Container>
+          )}
         </AppShell.Main>
       </AppShell>
     </AsideContext.Provider>

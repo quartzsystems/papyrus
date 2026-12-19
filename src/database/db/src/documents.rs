@@ -17,6 +17,8 @@ pub struct Document {
     pub short_id: i64,
     pub organization_id: OrganizationId,
     pub folder_id: Option<Uuid>,
+    /// `document` or `canvas`.
+    pub kind: String,
     pub name: String,
     /// Its status, from the Admin list, while it has one.
     pub status: Option<Status>,
@@ -65,6 +67,7 @@ macro_rules! document {
             short_id: r.short_id,
             organization_id: OrganizationId::from_uuid(r.organization_id),
             folder_id: r.folder_id,
+            kind: r.kind,
             name: r.name,
             status: match (r.status_id, r.status_name, r.status_color) {
                 (Some(id), Some(name), Some(color)) => Some(Status { id, name, color }),
@@ -87,7 +90,7 @@ pub async fn list<'e>(
     organization: OrganizationId,
 ) -> Result<Vec<Document>, Error> {
     let rows = sqlx::query!(
-        r#"select d.id, d.short_id, d.organization_id, d.folder_id, d.name,
+        r#"select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,
                   d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,
                   nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,
                   c.email as "created_by_email?",
@@ -109,7 +112,7 @@ pub async fn list<'e>(
 
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Document, Error> {
     let r = sqlx::query!(
-        r#"select d.id, d.short_id, d.organization_id, d.folder_id, d.name,
+        r#"select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,
                   d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,
                   nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,
                   c.email as "created_by_email?",
@@ -176,6 +179,8 @@ pub struct NewDocument<'a> {
     pub folder: Option<Uuid>,
     /// A status still offered.
     pub status: Option<Uuid>,
+    /// `document` or `canvas`.
+    pub kind: &'a str,
     pub name: &'a str,
     pub created_by: UserId,
 }
@@ -189,12 +194,13 @@ pub async fn create(conn: &mut PgConnection, new: &NewDocument<'_>) -> Result<Do
     }
     let id = Uuid::now_v7();
     sqlx::query!(
-        "insert into documents (id, organization_id, folder_id, status_id, name, created_by)
-         values ($1, $2, $3, $4, $5, $6)",
+        "insert into documents (id, organization_id, folder_id, status_id, kind, name, created_by)
+         values ($1, $2, $3, $4, $5, $6, $7)",
         id,
         new.organization.as_uuid(),
         new.folder,
         new.status,
+        new.kind,
         new.name,
         new.created_by.as_uuid(),
     )
@@ -519,6 +525,7 @@ mod tests {
                 organization: org,
                 folder: Some(folder.id),
                 status: None,
+                kind: "document",
                 name: "Runbook",
                 created_by: ann,
             },
@@ -631,6 +638,7 @@ mod tests {
                 organization: org,
                 folder: Some(vpns.id),
                 status: None,
+                kind: "document",
                 name: "Tunnels",
                 created_by: ann,
             },
