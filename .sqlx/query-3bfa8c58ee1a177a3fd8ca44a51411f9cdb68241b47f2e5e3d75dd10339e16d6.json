@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select quick_notes from organizations where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quick_notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "quick_notes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3bfa8c58ee1a177a3fd8ca44a51411f9cdb68241b47f2e5e3d75dd10339e16d6"
+}

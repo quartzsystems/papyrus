@@ -657,8 +657,10 @@ pub async fn get(
 ) -> ApiResult<axum::Json<DocumentView>> {
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let id = resolve(&mut conn, &id).await?;
-    readable(&mut conn, &current, id).await?;
+    let org = readable(&mut conn, &current, id).await?;
     let document = db::documents::get(&mut *conn, id).await?;
+    crate::routes::home::record_view(&mut conn, &current, db::home::ViewedKind::Document, id, org)
+        .await?;
     Ok(axum::Json(DocumentView::from(document)))
 }
 

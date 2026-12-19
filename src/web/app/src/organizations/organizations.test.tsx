@@ -19,6 +19,31 @@ const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp", {
 });
 const GLOBEX = organization("0192f0c4-0000-7000-8000-0000000000a2", "Globex");
 
+const HOME = {
+  quick_notes: "CSM: Josie\nVIP contract",
+  can_edit_quick_notes: true,
+  password_strength: { counts: [8, 18, 18, 25, 46], total: 115 },
+  health: { not_viewed: 534, stale: 3 },
+  recently_viewed: [
+    { kind: "document", id: "0192f0c4-0000-7000-8000-0000000000e1", short_id: 400000001, name: "VLANs" },
+  ],
+  recently_updated: [],
+  popular_passwords: [
+    { kind: "password", id: "0192f0c4-0000-7000-8000-0000000000e2", short_id: 300000001, name: "Domain Admin" },
+  ],
+  locations: [{ id: "0192f0c4-0000-7000-8000-0000000000e3", name: "Head Office" }],
+};
+const ACTIVITY = [
+  {
+    id: "0192f0c4-0000-7000-8000-0000000000f1",
+    at: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    action: "password.update",
+    actor_name: "Ada Lovelace",
+    actor_avatar_url: null,
+    item: HOME.popular_passwords[0],
+  },
+];
+
 let items: ReturnType<typeof organization>[];
 let queries: Record<string, unknown>[];
 
@@ -209,27 +234,29 @@ describe("Organizations", () => {
     signIn(ADA);
     localStorage.clear();
     const user = userEvent.setup();
-    respond("GET", "/api/v1/organizations/{id}", 200, {
-      ...ACME,
-      description: "Our biggest client.",
-      primary_location: {
-        name: "Head Office",
-        address_1: "1 Main Street",
-        address_2: "",
-        city: "Springfield",
-        region: "IL",
-        postal_code: "62701",
-        country: "US",
-      },
-    });
+    respond("GET", "/api/v1/organizations/{id}", 200, ACME);
+    respond("GET", "/api/v1/organizations/{id}/home", 200, HOME);
+    respond("GET", "/api/v1/organizations/{id}/activity", 200, ACTIVITY);
     const { router } = renderApp("/organizations");
     const table = within(await screen.findByRole("table", { name: "Organizations" }));
     await user.click(table.getByRole("link", { name: "Acme Corp" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Acme Corp" })).toBeTruthy();
     expect(router.state.location.pathname).toBe(`/organizations/${String(ACME.short_id)}`);
-    expect(screen.getByText("Head Office")).toBeTruthy();
-    expect(screen.getByText("Springfield, IL 62701")).toBeTruthy();
-    expect(screen.getByText("Our biggest client.")).toBeTruthy();
+    // Status — Type under the name; Quick Notes; the dashboard; the feed.
+    expect(screen.getByText("Active — Client")).toBeTruthy();
+    expect(await screen.findByText(/CSM: Josie/)).toBeTruthy();
+    expect(screen.getByText("115 total passwords")).toBeTruthy();
+    expect(screen.getByText("534")).toBeTruthy();
+    const viewed = within(screen.getByRole("region", { name: "Recently Viewed By You" }));
+    expect(viewed.getByRole("link", { name: "VLANs" }).getAttribute("href")).toBe(
+      `/organizations/${String(ACME.short_id)}/documents/400000001`,
+    );
+    const locations = within(screen.getByRole("region", { name: "Locations" }));
+    expect(locations.getByText("Head Office")).toBeTruthy();
+    const feed = within(await screen.findByRole("list", { name: "Activity" }));
+    expect(feed.getByText("Ada Lovelace")).toBeTruthy();
+    expect(feed.getByText(/updated the Password/)).toBeTruthy();
+    expect(feed.getByText("3 hours ago")).toBeTruthy();
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(crumbs.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Organizations",
@@ -264,6 +291,43 @@ describe("Organizations", () => {
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(localStorage.getItem("papyrus.sidebar.organization.primary.collapsed")).toBe("true");
+  });
+
+  it("stars the organization and edits its Quick Notes from Home", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    let favorite: string | undefined;
+    let notes: unknown;
+    respond("GET", "/api/v1/organizations/{id}", 200, ACME);
+    respond("GET", "/api/v1/organizations/{id}/home", 200, HOME);
+    respond("GET", "/api/v1/organizations/{id}/activity", 200, []);
+    respondWith("DELETE", "/api/v1/organizations/{id}/favorite", () => {
+      favorite = "removed";
+      return result(204, undefined);
+    });
+    respondWith("PUT", "/api/v1/organizations/{id}/quick-notes", (body) => {
+      notes = body;
+      return result(200, body);
+    });
+    renderApp(`/organizations/${String(ACME.short_id)}`);
+    const star = await screen.findByRole("button", { name: "Favorite" });
+    expect(star.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("link", { name: "Edit" })).toBeTruthy();
+    await user.click(star);
+    await waitFor(() => {
+      expect(favorite).toBe("removed");
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Edit Quick Notes" }));
+    const box = screen.getByRole("textbox", { name: "Quick Notes" });
+    await user.clear(box);
+    await user.type(box, "## CSM{enter}Josie");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(notes).toEqual({ quick_notes: "## CSM\nJosie" });
+    });
+    expect(screen.queryByRole("textbox", { name: "Quick Notes" })).toBeNull();
+    expect(await screen.findByText("Nothing has happened here yet.")).toBeTruthy();
   });
 
   it("says so when the organization does not exist", async () => {

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into item_views (user_id, item_type, item_id, organization_id)\n         values ($1, $2, $3, $4)\n         on conflict (user_id, item_type, item_id) do update set\n             views = item_views.views\n                 + case when item_views.viewed_at < now() - interval '30 minutes'\n                        then 1 else 0 end,\n             viewed_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0de219266c2794afc7f78ffe81096aafe35616d89a07c73930353290545e8e4f"
+}

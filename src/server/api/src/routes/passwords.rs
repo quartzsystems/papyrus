@@ -679,10 +679,11 @@ pub async fn get(
 ) -> ApiResult<axum::Json<PasswordDetail>> {
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let id = resolve(&mut conn, &id).await?;
-    readable(&mut conn, &current, id).await?;
-    Ok(axum::Json(
-        detail(&mut conn, &state.organizations_key, id).await?,
-    ))
+    let org = readable(&mut conn, &current, id).await?;
+    let view = detail(&mut conn, &state.organizations_key, id).await?;
+    crate::routes::home::record_view(&mut conn, &current, db::home::ViewedKind::Password, id, org)
+        .await?;
+    Ok(axum::Json(view))
 }
 
 /// Change a stored password.

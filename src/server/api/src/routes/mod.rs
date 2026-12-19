@@ -9,6 +9,7 @@ pub mod documents;
 pub mod folders;
 pub mod groups;
 pub mod health;
+pub mod home;
 pub mod items;
 pub mod mfa;
 pub mod organizations;

@@ -17,6 +17,9 @@ export const queryKeys = {
   organizationPages: ["organizations", "page"],
   organizationShortcuts: ["organizations", "shortcuts"],
   organizationDetails: ["organizations", "detail"],
+  /** An organization's home page and its activity feed, by organization short id. */
+  organizationHome: ["organizations", "home"],
+  organizationActivity: ["organizations", "activity"],
   organizationTypes: ["organization-types"],
   organizationStatuses: ["organization-statuses"],
   /** An organization's passwords and folders, by organization short id; also the prefix of the next. */

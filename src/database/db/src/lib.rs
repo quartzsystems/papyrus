@@ -16,6 +16,7 @@ pub mod document_statuses;
 pub mod documents;
 mod error;
 pub mod groups;
+pub mod home;
 pub mod instance_keys;
 pub mod items;
 pub mod maintenance;

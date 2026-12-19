@@ -708,6 +708,26 @@ export interface paths {
         patch: operations["updateOrganization"];
         trace?: never;
     };
+    "/api/v1/organizations/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An organization's latest changes, newest first: to its passwords and
+         *     documents you may see, and to itself.
+         */
+        get: operations["organizationActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}/archive": {
         parameters: {
             query?: never;
@@ -799,6 +819,23 @@ export interface paths {
         post?: never;
         /** Take an organization out of your favorites. */
         delete: operations["unfavoriteOrganization"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An organization's home page: Quick Notes and dashboard. */
+        get: operations["getOrganizationHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -898,6 +935,23 @@ export interface paths {
         put?: never;
         /** Store a new password for an organization. */
         post: operations["createPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/quick-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace an organization's Quick Notes. */
+        put: operations["setQuickNotes"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1423,6 +1477,19 @@ export interface components {
             /** @description Active users who can access the organization. */
             users: components["schemas"]["AccessCandidate"][];
         };
+        /** @description Who changed something, and what. */
+        ActivityEntry: {
+            /** @description The audit action, such as `password.update`. */
+            action: string;
+            actor_avatar_url: string | null;
+            /** @description The actor's name, or their email without one; null if they are gone. */
+            actor_name: string | null;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            id: string;
+            item: components["schemas"]["HomeItemView"] | null;
+        };
         /** @description An item to relate to. */
         AddRelatedItem: {
             /** Format: uuid */
@@ -1759,6 +1826,42 @@ export interface components {
             /** @description Always `ok` when the process is serving requests. */
             status: string;
         };
+        /** @description How well kept the documentation is. */
+        HealthSummary: {
+            /**
+             * Format: int64
+             * @description Passwords and documents nobody has opened.
+             */
+            not_viewed: number;
+            /**
+             * Format: int64
+             * @description Passwords and documents not changed in a year.
+             */
+            stale: number;
+        };
+        /**
+         * @description A password or a document.
+         * @enum {string}
+         */
+        HomeItemKind: "password" | "document";
+        /** @description A password or document in one of the dashboard's lists. */
+        HomeItemView: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["HomeItemKind"];
+            name: string;
+            /**
+             * Format: int64
+             * @description The nine-digit id its page is addressed by.
+             */
+            short_id: number;
+        };
+        /** @description A location, for the dashboard's list. */
+        HomeLocation: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         /**
          * @description A kind of documented item.
          * @enum {string}
@@ -1908,6 +2011,26 @@ export interface components {
              */
             password_count: number;
             primary_location: components["schemas"]["LocationBody"] | null;
+        };
+        /** @description An organization's home page. A part you may not read is null, or empty. */
+        OrganizationHome: {
+            /** @description Whether you may change the Quick Notes. */
+            can_edit_quick_notes: boolean;
+            health: components["schemas"]["HealthSummary"];
+            /** @description The primary location first, then by name. */
+            locations: components["schemas"]["HomeLocation"][];
+            password_strength: components["schemas"]["StrengthSummary"] | null;
+            /** @description The passwords opened most. */
+            popular_passwords: components["schemas"]["HomeItemView"][];
+            /**
+             * @description What everyone working for it should know first, in Markdown; null if
+             *     you may not read its documentation.
+             */
+            quick_notes: string | null;
+            /** @description What was changed lately, newest first. */
+            recently_updated: components["schemas"]["HomeItemView"][];
+            /** @description What you opened lately, newest first. */
+            recently_viewed: components["schemas"]["HomeItemView"][];
         };
         /** @description One page of organizations. */
         OrganizationPage: {
@@ -2094,6 +2217,11 @@ export interface components {
             /** @description Always `about:blank`; `code` identifies the problem. */
             type: string;
         };
+        /** @description New Quick Notes. */
+        QuickNotesBody: {
+            /** @description Markdown, at most 20,000 characters; empty to have none. */
+            quick_notes: string;
+        };
         /** @description Readiness response. */
         Ready: {
             /**
@@ -2277,6 +2405,19 @@ export interface components {
             favorites: components["schemas"]["ShortcutView"][];
             /** @description Newest first. */
             recents: components["schemas"]["ShortcutView"][];
+        };
+        /** @description How strong the passwords you can see are. */
+        StrengthSummary: {
+            /**
+             * @description How many are Very Weak, Weak, Fair, Strong and Very Strong, in that
+             *     order.
+             */
+            counts: number[];
+            /**
+             * Format: int64
+             * @description All of them, those without a stored value included.
+             */
+            total: number;
         };
         /**
          * @description A secret to add to an authenticator app. Confirm it with a code before
@@ -4413,6 +4554,41 @@ export interface operations {
             };
         };
     };
+    organizationActivity: {
+        parameters: {
+            query?: {
+                /** @description 1 to 100; 20 by default. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEntry"][];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     archiveOrganization: {
         parameters: {
             query?: never;
@@ -4741,6 +4917,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOrganizationHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The home page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationHome"];
+                };
             };
             /** @description No such organization */
             404: {
@@ -5088,6 +5296,69 @@ export interface operations {
                 };
             };
             /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setQuickNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickNotesBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickNotesBody"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too long */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -184,6 +184,9 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::organizations::update
         ))
         .routes(routes!(routes::organizations::archive))
+        .routes(routes!(routes::home::get))
+        .routes(routes!(routes::home::set_quick_notes))
+        .routes(routes!(routes::home::activity))
         .routes(routes!(routes::organizations::shortcuts))
         .routes(routes!(
             routes::organizations::logo,
