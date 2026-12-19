@@ -139,7 +139,9 @@ describe("Written documents", () => {
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeTruthy();
     expect(screen.getByText("Saved as Markdown. HTML is allowed and cleaned on save.")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Document title" })).toBeTruthy();
-    // Split shows the source beside the preview.
+    // Rich is the default; Split shows the source beside the preview.
+    expect(screen.getByRole("radio", { name: "Rich", checked: true })).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "Split" }));
     const preview = await screen.findByLabelText("Split preview");
     expect(within(preview).getByRole("heading", { name: "Steps" })).toBeTruthy();
 
@@ -183,10 +185,7 @@ describe("Written documents", () => {
     });
     renderApp(`${page}?mode=edit`);
 
-    await user.click(
-      await screen.findByRole("radio", { name: "Rich" }, { timeout: 5000 }),
-    );
-    const rich = await screen.findByRole("textbox", { name: "Rich text" });
+    const rich = await screen.findByRole("textbox", { name: "Rich text" }, { timeout: 5000 });
     expect(within(rich).getByRole("heading", { level: 2, name: "Steps" })).toBeTruthy();
     expect(rich.querySelector("kbd")?.textContent).toBe("F8");
     // The callout is kept raw: shown as it reads, edited in Markdown.

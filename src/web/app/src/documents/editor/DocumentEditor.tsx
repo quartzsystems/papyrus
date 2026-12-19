@@ -69,9 +69,9 @@ export function DocumentEditor({
   const [cursor, setCursor] = useState(0);
   const [stored, setView] = useLocalStorage<EditorView>({
     key: "papyrus.editor.view",
-    defaultValue: "split",
+    defaultValue: "rich",
   });
-  const view = VIEWS.includes(stored) ? stored : "split";
+  const view = VIEWS.includes(stored) ? stored : "rich";
   const [fullScreen, setFullScreen] = useState(false);
   const [insertOpened, setInsertOpened] = useState(false);
   const [linkOpened, setLinkOpened] = useState(false);

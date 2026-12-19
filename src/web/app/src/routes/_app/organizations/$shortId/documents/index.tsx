@@ -153,7 +153,25 @@ function DocumentsPage() {
       : [],
   );
   const chosenCount = rows.filter((r) => selected.has(documentRowKey(r))).length;
-
+  // A new written document opens in the editor; a canvas opens as it is.
+  const createNew = (kind: "document" | "canvas") => {
+    create.mutate(
+      {
+        name: kind === "document" ? "Untitled Document" : "Untitled Canvas",
+        kind,
+        folder_id: folderId ?? null,
+      },
+      {
+        onSuccess: (made) => {
+          void navigate({
+            to: "/organizations/$shortId/documents/$documentId",
+            params: { shortId, documentId: String(made.short_id) },
+            search: kind === "document" ? { mode: "edit" } : {},
+          });
+        },
+      },
+    );
+  };
 
   return (
     <Stack gap="lg">
@@ -193,8 +211,15 @@ function DocumentsPage() {
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
-              {/* Written documents are not built yet. */}
-              <Menu.Item leftSection={<IconFileText aria-hidden size="1rem" />}>Document</Menu.Item>
+              <Menu.Item
+                leftSection={<IconFileText aria-hidden size="1rem" />}
+                disabled={create.isPending}
+                onClick={() => {
+                  createNew("document");
+                }}
+              >
+                Document
+              </Menu.Item>
               <Menu.Item
                 leftSection={<IconFolderPlus aria-hidden size="1rem" />}
                 onClick={() => {
@@ -216,17 +241,7 @@ function DocumentsPage() {
                 leftSection={<IconVectorTriangle aria-hidden size="1rem" />}
                 disabled={create.isPending}
                 onClick={() => {
-                  create.mutate(
-                    { name: "Untitled Canvas", kind: "canvas", folder_id: folderId ?? null },
-                    {
-                      onSuccess: (canvas) => {
-                        void navigate({
-                          to: "/organizations/$shortId/documents/$documentId",
-                          params: { shortId, documentId: String(canvas.short_id) },
-                        });
-                      },
-                    },
-                  );
+                  createNew("canvas");
                 }}
               >
                 Canvas
@@ -333,7 +348,8 @@ function DocumentsPage() {
         )}
         {create.isError && (
           <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
-            The canvas could not be created. {create.error.message}
+            The {create.variables.kind === "canvas" ? "canvas" : "document"} could not be created.{" "}
+            {create.error.message}
           </Alert>
         )}
         {restore.isError && (

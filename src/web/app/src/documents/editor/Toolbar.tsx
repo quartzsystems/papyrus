@@ -204,8 +204,9 @@ export function Toolbar({
   onLinkOpened: (opened: boolean) => void;
 }) {
   const { ref, width } = useElementSize();
-  // Under about 52rem the toolbar would wrap: fold the middle groups instead.
-  const compact = width > 0 && width < 52 * 16;
+  // Under about 64rem every group will not fit on one row: fold the middle
+  // ones into menus instead. Narrower still, the toolbar wraps.
+  const compact = width > 0 && width < 64 * 16;
   const [helpOpened, setHelpOpened] = useState(false);
   const run = (f: (a: EditorActions) => void) => {
     if (source.current !== null) f(source.current);

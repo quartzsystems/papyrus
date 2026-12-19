@@ -206,6 +206,47 @@ describe("Documents", () => {
     ).toBe("page");
   });
 
+  it("creates an untitled document from New and opens it in the editor", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const WRITTEN = doc(
+      "0192f0c4-0000-7000-8000-0000000000da",
+      "Untitled Document",
+      {
+        kind: "document",
+      },
+    );
+    const created: unknown[] = [];
+    respondWith("POST", "/api/v1/organizations/{id}/documents", (body) => {
+      created.push(body);
+      return result(201, WRITTEN);
+    });
+    respond("GET", "/api/v1/documents/{id}", 200, WRITTEN);
+    respond("GET", "/api/v1/documents/{id}/content", 200, {
+      content: "",
+      published_at: null,
+      published_by_name: null,
+      version: 0,
+      draft: null,
+      draft_saved_at: null,
+      draft_saved_by_name: null,
+      editable: true,
+    });
+    renderApp(`/organizations/${ORG}/documents`);
+    await user.click(
+      await screen.findByRole("button", { name: "New" }, { timeout: 5000 }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Document" }));
+    await waitFor(() => {
+      expect(created).toEqual([
+        { name: "Untitled Document", kind: "document", folder_id: null },
+      ]);
+    });
+    expect(
+      await screen.findByRole("button", { name: "Publish" }, { timeout: 5000 }),
+    ).toBeTruthy();
+  });
+
   it("creates an untitled canvas from New, opens it, and renames it from its title", async () => {
     signIn(ADA);
     const user = userEvent.setup();
@@ -244,7 +285,11 @@ describe("Documents", () => {
     // The canvas fills the page, its title top left. It loads apart, which
     // takes longer than a second when every test file runs at once.
     expect(
-      await screen.findByRole("application", { name: "Untitled Canvas" }, { timeout: 5000 }),
+      await screen.findByRole(
+        "application",
+        { name: "Untitled Canvas" },
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     // The breadcrumbs name the folder it is in, before it.
