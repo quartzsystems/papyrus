@@ -8,7 +8,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { api, type Schemas } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
-import { refetchSession } from "../auth/session";
+import { useRefreshSession } from "../auth/useRefreshSession";
 
 export type Group = Schemas["GroupView"];
 export type GroupBody = Schemas["GroupBody"];
@@ -26,11 +26,12 @@ export const groupsQueryOptions = queryOptions({
 /** After a change: the groups, the users (their groups), and your own access. */
 function useRefresh() {
   const queryClient = useQueryClient();
+  const refreshSession = useRefreshSession();
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.groups }),
       queryClient.invalidateQueries({ queryKey: queryKeys.users }),
-      refetchSession(queryClient),
+      refreshSession(),
     ]);
   };
 }

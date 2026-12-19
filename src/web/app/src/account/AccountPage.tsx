@@ -5,14 +5,13 @@
 import { Alert, Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { IconAlertCircle, IconCheck, IconTrash, IconUpload } from "@tabler/icons-react";
-import { useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { api } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
 import { displayName } from "../auth/displayName";
 import { useCurrentUser } from "../auth/guards";
-import { refetchSession } from "../auth/session";
+import { useRefreshSession } from "../auth/useRefreshSession";
 import { ChangePasswordForm } from "../components/ChangePasswordForm";
 import { UserAvatar } from "../components/UserAvatar";
 import { usePageTitle } from "../components/usePageTitle";
@@ -21,7 +20,7 @@ import { LOGO_TYPES, prepareLogo } from "../organizations/logo";
 /** Sets your picture to an image already made small, or removes it with `null`. */
 function useSetAvatar() {
   const queryClient = useQueryClient();
-  const router = useRouter();
+  const refreshSession = useRefreshSession();
   return useMutation({
     mutationFn: async (image: Blob | null) => {
       if (image === null) {
@@ -40,9 +39,8 @@ function useSetAvatar() {
     // Everywhere your picture shows: the header and this page (from the
     // route's context, read again), the user list, the feeds.
     onSuccess: async () => {
-      await refetchSession(queryClient);
+      await refreshSession();
       await Promise.all([
-        router.invalidate(),
         queryClient.invalidateQueries({ queryKey: queryKeys.users }),
         queryClient.invalidateQueries({ queryKey: queryKeys.organizationActivity }),
         queryClient.invalidateQueries({ queryKey: queryKeys.activityLog }),

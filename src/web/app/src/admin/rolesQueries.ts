@@ -8,7 +8,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { api, type Schemas } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
-import { refetchSession } from "../auth/session";
+import { useRefreshSession } from "../auth/useRefreshSession";
 import type { BuiltInRoleKey } from "./roles";
 
 export type Roles = Schemas["RolesView"];
@@ -28,11 +28,12 @@ export const rolesQueryOptions = queryOptions({
 /** After a change: the roles, the users (their roles), and your own permissions. */
 function useRefresh() {
   const queryClient = useQueryClient();
+  const refreshSession = useRefreshSession();
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.roles }),
       queryClient.invalidateQueries({ queryKey: queryKeys.users }),
-      refetchSession(queryClient),
+      refreshSession(),
     ]);
   };
 }

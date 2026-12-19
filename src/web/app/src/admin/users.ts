@@ -8,7 +8,8 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { api, type Schemas } from "../api/client";
 import { ApiProblem } from "../api/problem";
 import { queryKeys } from "../api/queryKeys";
-import { refetchSession, type User } from "../auth/session";
+import { type User } from "../auth/session";
+import { useRefreshSession } from "../auth/useRefreshSession";
 
 export type CreateUser = Schemas["CreateUser"];
 export type UpdateUser = Schemas["UpdateUser"];
@@ -26,10 +27,11 @@ export const usersQueryOptions = queryOptions({
 /** After a change: the list again, and the header's user if it was you. */
 function useRefresh() {
   const queryClient = useQueryClient();
+  const refreshSession = useRefreshSession();
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.users }),
-      refetchSession(queryClient),
+      refreshSession(),
     ]);
   };
 }

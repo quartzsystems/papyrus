@@ -326,6 +326,22 @@ describe("Admin / Users", () => {
     });
   });
 
+  it("shows your own new name in the header at once", async () => {
+    const { user, table } = await openUsers();
+    const renamed = { ...ADA, first_name: "Augusta" };
+    respondWith("PATCH", "/api/v1/users/{id}", () => {
+      signIn(renamed);
+      return result(200, renamed);
+    });
+    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await screen.findByRole("heading", { name: "Edit User" });
+    const first = screen.getByLabelText("First Name");
+    await user.clear(first);
+    await user.type(first, "Augusta");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("button", { name: "Augusta Lovelace" })).toBeTruthy();
+  });
+
   it("does not let you change your own role", async () => {
     const { user, table } = await openUsers();
     await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
