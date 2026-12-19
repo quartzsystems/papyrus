@@ -1,0 +1,60 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* The whole page: the title and buttons above, the file below, scrolling on
+   its own. */
+.page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-md);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* A text file as it is: its own lines and spacing, never wrapped. */
+.text {
+  margin: 0;
+  padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-md);
+  white-space: pre;
+  tab-size: 4;
+  user-select: text;
+}
+
+/* A PDF's pages, one under the other, centred. */
+.pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding: 0 var(--mantine-spacing-md) var(--mantine-spacing-md);
+}
+
+/* A page is white paper until drawn, as it will be once it is. */
+.sheet {
+  flex: none;
+  background-color: var(--mantine-color-white);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

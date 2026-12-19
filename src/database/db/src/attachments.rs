@@ -141,11 +141,15 @@ pub async fn delete<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<(), Error> 
     Ok(())
 }
 
-/// Which of `ids` have a row: the files on disk that are still wanted.
+/// Which of `ids` have a row: the files on disk that are still wanted, an
+/// attachment's or a document's, which are kept alongside.
 pub async fn existing<'e>(ex: impl PgExecutor<'e>, ids: &[Uuid]) -> Result<Vec<Uuid>, Error> {
-    Ok(
-        sqlx::query_scalar!("select id from attachments where id = any($1)", ids)
-            .fetch_all(ex)
-            .await?,
+    Ok(sqlx::query_scalar!(
+        r#"select id as "id!" from attachments where id = any($1)
+           union all
+           select id from document_files where id = any($1)"#,
+        ids
     )
+    .fetch_all(ex)
+    .await?)
 }

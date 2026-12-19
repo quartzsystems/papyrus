@@ -9,7 +9,13 @@ import { createFileRoute, Outlet, useParams, useSearch } from "@tanstack/react-r
 import { ApiProblem } from "../../../../../../api/problem";
 import { useCurrentOrganization } from "../../../../../../organizations/OrganizationPage";
 import { PasswordSidebar } from "../../../../../../passwords/PasswordSidebar";
-import { passwordQueryOptions, type PasswordDetail } from "../../../../../../passwords/queries";
+import { folderPath } from "../../../../../../folders/tree";
+import type { TrailCrumb } from "../../../../../../layout/Breadcrumbs";
+import {
+  passwordListQueryOptions,
+  passwordQueryOptions,
+  type PasswordDetail,
+} from "../../../../../../passwords/queries";
 
 /** The password of the page being shown, from the address. */
 export function useCurrentPassword(): UseQueryResult<PasswordDetail> {
@@ -21,10 +27,25 @@ function PasswordCrumb(): string {
   return useCurrentPassword().data?.name ?? "Password";
 }
 
+/** The folders the password is in, between "Passwords" and its name. */
+function useFolderCrumbs(): TrailCrumb[] {
+  const { shortId } = useParams({ strict: false });
+  const folder = useCurrentPassword().data?.folder_id ?? null;
+  const list = useQuery({
+    ...passwordListQueryOptions(shortId ?? ""),
+    enabled: folder !== null,
+  });
+  if (folder === null) return [];
+  return folderPath(list.data?.folders ?? [], folder).map((f) => ({
+    label: f.name,
+    search: { folder: f.id },
+  }));
+}
+
 // One password, by its nine-digit id: its page and its edit page, each with
 // the password's sidebar on the right.
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords/$passwordId")({
-  staticData: { crumb: PasswordCrumb },
+  staticData: { crumb: PasswordCrumb, useCrumbParents: useFolderCrumbs },
   component: PasswordLayout,
 });
 

@@ -179,3 +179,50 @@ export function useRenameDocument() {
     onSuccess: refresh,
   });
 }
+
+/** Uploads a PDF or text file as a document, into `folder`. */
+export function useUploadDocument(organization: string) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({
+      file,
+      folder,
+    }: {
+      file: File;
+      folder: string | null;
+    }): Promise<DocumentView> => {
+      const { data, error, response } = await api.POST(
+        "/api/v1/organizations/{id}/documents/upload",
+        {
+          params: {
+            path: { id: organization },
+            query: folder === null ? { name: file.name } : { name: file.name, folder_id: folder },
+          },
+          // The file goes as it is, not as JSON.
+          body: file as unknown as number[],
+          bodySerializer: (body: unknown) => body as Blob,
+          headers: { "Content-Type": "application/octet-stream" },
+        },
+      );
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: refresh,
+  });
+}
+
+/** What a file document holds. It never changes, so it is not fetched again while kept. */
+export const documentFileQueryOptions = (document: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentFiles, document],
+    queryFn: async (): Promise<ArrayBuffer> => {
+      const { data, error, response } = await api.GET("/api/v1/documents/{id}/file", {
+        params: { path: { id: document } },
+        parseAs: "arrayBuffer",
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    staleTime: Infinity,
+    gcTime: 60_000,
+  });

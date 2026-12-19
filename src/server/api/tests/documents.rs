@@ -565,3 +565,161 @@ async fn canvases_are_documents_of_their_own_kind(pool: PgPool) {
     assert_eq!(res.json()["kind"], "canvas");
     assert_eq!(res.json()["name"], "Untitled Canvas");
 }
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn pdf_and_text_files_upload_as_documents(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("ann@example.com", PW, model::Role::Admin)
+        .await;
+    let ann = app.login("ann@example.com", PW).await;
+    let org = app
+        .send(
+            Method::POST,
+            "/api/v1/organizations",
+            Some(json!({ "name": "Acme" })),
+            &ann,
+        )
+        .await
+        .json()["short_id"]
+        .as_i64()
+        .unwrap();
+    let folder = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{org}/document-folders"),
+            Some(json!({ "name": "Manuals" })),
+            &ann,
+        )
+        .await
+        .json()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let upload = |name: String, data: Vec<u8>| {
+        let app = &app;
+        let ann = &ann;
+        async move {
+            app.request_bytes(
+                Method::POST,
+                &format!("/api/v1/organizations/{org}/documents/upload?{name}"),
+                "application/octet-stream",
+                data,
+                &[("cookie", &ann.cookie), ("x-csrf-token", &ann.csrf)],
+            )
+            .await
+        }
+    };
+
+    let pdf = b"%PDF-1.7\n%fake\n".to_vec();
+    let res = upload(
+        format!("name=Switch%20Manual.pdf&folder_id={folder}"),
+        pdf.clone(),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    let doc = res.json();
+    assert_eq!(doc["kind"], "file");
+    assert_eq!(doc["name"], "Switch Manual");
+    assert_eq!(doc["folder_id"], folder.as_str());
+    assert_eq!(doc["file"]["file_type"], "pdf");
+    assert_eq!(doc["file"]["name"], "Switch Manual.pdf");
+    assert_eq!(doc["file"]["size"], pdf.len());
+    let url = doc["file"]["url"].as_str().unwrap().to_owned();
+    let res = app
+        .request(Method::GET, &url, None, &[("cookie", &ann.cookie)])
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body, pdf);
+
+    let text = "hello\n\tworld — ünïcode\n".as_bytes().to_vec();
+    let res = upload("name=notes.txt".to_owned(), text.clone()).await;
+    assert_eq!(res.status, StatusCode::CREATED);
+    let notes = res.json();
+    assert_eq!(notes["file"]["file_type"], "text");
+    let short = notes["short_id"].as_i64().unwrap();
+    let res = app
+        .request(
+            Method::GET,
+            &format!("/api/v1/documents/{short}/file"),
+            None,
+            &[("cookie", &ann.cookie)],
+        )
+        .await;
+    assert_eq!(res.body, text);
+
+    // The list shows them as files.
+    let list = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/organizations/{org}/documents"),
+            None,
+            &ann,
+        )
+        .await
+        .json();
+    let kinds: Vec<&str> = list["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["file"]["file_type"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["text", "pdf"]);
+
+    // Only PDF and text files, and text files only so large.
+    let res = upload("name=photo.png".to_owned(), vec![1]).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = upload(
+        "name=big.txt".to_owned(),
+        vec![b'x'; usize::try_from(model::MAX_TEXT_FILE_BYTES).unwrap() + 1],
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::PAYLOAD_TOO_LARGE);
+    let res = upload(
+        format!("name=a.pdf&folder_id={}", uuid::Uuid::now_v7()),
+        pdf.clone(),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // A file is made only by uploading one.
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{org}/documents"),
+            Some(json!({ "name": "X", "kind": "file" })),
+            &ann,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Other documents have no file.
+    let canvas = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{org}/documents"),
+            Some(json!({ "name": "Map", "kind": "canvas" })),
+            &ann,
+        )
+        .await
+        .json();
+    assert_eq!(canvas["file"], Value::Null);
+    let res = app
+        .request(
+            Method::GET,
+            &format!("/api/v1/documents/{}/file", canvas["id"].as_str().unwrap()),
+            None,
+            &[("cookie", &ann.cookie)],
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+
+    let actions = audit_actions(&app).await;
+    assert!(actions.contains(&"document.file.read".to_owned()));
+    // The sweep keeps document files, and nothing was left of refused ones.
+    assert_eq!(app.state.attachments.sweep(&app.pool).await.unwrap(), 0);
+    assert_eq!(
+        std::fs::read_dir(app.state.attachments.dir())
+            .unwrap()
+            .count(),
+        2
+    );
+    let _ = std::fs::remove_dir_all(app.state.attachments.dir());
+}

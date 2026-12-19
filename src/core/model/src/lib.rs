@@ -21,8 +21,8 @@ pub use access::{
 };
 pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
 pub use document::{
-    DOCUMENT_STATUS_COLORS, MAX_DOCUMENT_NAME_CHARS, MAX_DOCUMENT_STATUS_CHARS, document_name,
-    document_status_color, document_status_name,
+    DOCUMENT_STATUS_COLORS, DocumentFileType, MAX_DOCUMENT_NAME_CHARS, MAX_DOCUMENT_STATUS_CHARS,
+    MAX_TEXT_FILE_BYTES, document_file, document_name, document_status_color, document_status_name,
 };
 pub use error::ValidationError;
 pub use id::{

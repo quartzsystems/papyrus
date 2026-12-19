@@ -241,6 +241,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The contents of a document's file, to show in the page. Never shown by the
+         *     browser itself: it comes as a file to save.
+         */
+        get: operations["readDocumentFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/restore": {
         parameters: {
             query?: never;
@@ -740,6 +760,26 @@ export interface paths {
         put?: never;
         /** Add a document to an organization. */
         post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{id}/documents/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a PDF or text file as a document. The body is the file itself, at
+         *     most 512 MiB for a PDF and 16 MiB for a text file.
+         */
+        post: operations["uploadDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1540,6 +1580,24 @@ export interface components {
              */
             user_count: number;
         };
+        /**
+         * @description What an uploaded file is.
+         * @enum {string}
+         */
+        DocumentFileType: "pdf" | "text";
+        /** @description The file a document is. */
+        DocumentFileView: {
+            file_type: components["schemas"]["DocumentFileType"];
+            /** @description The name it was uploaded with. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+            /** @description Where to read its contents. */
+            url: string;
+        };
         /** @description A folder of documents. */
         DocumentFolderView: {
             /** Format: date-time */
@@ -1559,7 +1617,7 @@ export interface components {
          * @description What a document is.
          * @enum {string}
          */
-        DocumentKind: "document" | "canvas";
+        DocumentKind: "document" | "canvas" | "file";
         /** @description All of an organization's documents and their folders. */
         DocumentList: {
             /** @description Every document, archived ones included, by name. */
@@ -1601,6 +1659,7 @@ export interface components {
              */
             created_by: string | null;
             created_by_name: string | null;
+            file: components["schemas"]["DocumentFileView"] | null;
             /** Format: uuid */
             folder_id: string | null;
             /** Format: uuid */
@@ -3066,6 +3125,38 @@ export interface operations {
             };
         };
     };
+    readDocumentFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description No such document, or it is not a file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     restoreDocument: {
         parameters: {
             query?: never;
@@ -4496,6 +4587,87 @@ export interface operations {
                 };
             };
             /** @description Invalid name or folder */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    uploadDocument: {
+        parameters: {
+            query: {
+                /**
+                 * @description The file's name: a `.pdf` or `.txt` file. The document is named after
+                 *     it, without the extension.
+                 */
+                name: string;
+                /** @description The folder to put it in; absent for the top level. */
+                folder_id?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The file */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The organization is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a PDF or text file, or no such folder */
             422: {
                 headers: {
                     [name: string]: unknown;

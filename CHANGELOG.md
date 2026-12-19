@@ -247,5 +247,15 @@ All notable changes to Papyrus are recorded here. Add entries under
   in the Quartz green, and moves the canvas when dragged to an edge; there is
   nothing on a canvas to select yet.
 - The password sidebar opens 420 pixels wide.
+- File Upload on the Documents page opens the system's file picker for a PDF
+  or text file, which becomes a document in the folder being shown, named
+  after the file. Its page shows it: a PDF's pages drawn by pdf.js, bundled
+  and served by Papyrus itself, and a text file as written, at its own size.
+  It downloads from the page, renames under Edit and archives like any other
+  document. Contents are sealed on disk with the attachments; PDFs may be up
+  to 512 MiB and text files 16 MiB. Uploading and opening one are audited
+  (migration 0029).
+- A password's page and its edit page show the folders it is in in the
+  breadcrumbs.
 - Buttons hover alike: neutral ones light up gray, and Delete and Archive fill
   with the red of the tables' Delete.

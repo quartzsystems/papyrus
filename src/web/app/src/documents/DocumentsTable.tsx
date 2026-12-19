@@ -7,6 +7,8 @@ import {
   IconArchive,
   IconArchiveOff,
   IconFileText,
+  IconFileTypePdf,
+  IconFileTypeTxt,
   IconFlag,
   IconFolder,
   IconPencil,
@@ -36,6 +38,24 @@ const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric",
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /** "Sep 23, 2026 - 05:02 PM". */
+/** Whether a document has a page to open: canvases and uploaded files, not yet written text. */
+function opens(d: DocumentView): boolean {
+  return d.kind !== "document";
+}
+
+/** What kind of document it is, at a glance. */
+function DocumentIcon({ document }: { document: DocumentView }) {
+  const Icon =
+    document.kind === "canvas"
+      ? IconVectorTriangle
+      : document.file?.file_type === "pdf"
+        ? IconFileTypePdf
+        : document.file?.file_type === "text"
+          ? IconFileTypeTxt
+          : IconFileText;
+  return <Icon aria-hidden size="1rem" stroke={1.75} color="var(--mantine-color-dimmed)" />;
+}
+
 export function formatUpdated(iso: string): string {
   const at = new Date(iso);
   return `${DAY.format(at)} - ${TIME.format(at)}`;
@@ -220,17 +240,8 @@ export function DocumentsTable({
           </Group>
         ) : (
           <Group gap="xs" wrap="nowrap">
-            {r.document.kind === "canvas" ? (
-              <IconVectorTriangle
-                aria-hidden
-                size="1rem"
-                stroke={1.75}
-                color="var(--mantine-color-dimmed)"
-              />
-            ) : (
-              <IconFileText aria-hidden size="1rem" stroke={1.75} color="var(--mantine-color-dimmed)" />
-            )}
-            {r.document.kind === "canvas" ? (
+            <DocumentIcon document={r.document} />
+            {opens(r.document) ? (
               <Anchor
                 size="sm"
                 fw={500}
@@ -308,7 +319,7 @@ export function DocumentsTable({
           <Group gap={4} justify="flex-end" wrap="nowrap">
             {canEdit &&
               !archived &&
-              (d.kind === "canvas" ? (
+              (opens(d) ? (
                 <Tooltip label="Edit" openDelay={400}>
                   <ActionIcon
                     variant="subtle"

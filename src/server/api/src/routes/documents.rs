@@ -7,8 +7,18 @@
 //! A document shows who made it (its owner) and who last changed it, and
 //! when. Moving it between folders, archiving and restoring it are not
 //! changes to it.
+//!
+//! A document can be an uploaded PDF or text file, which the page shows. Its
+//! contents are sealed on disk with the attachments' (see
+//! [`crate::attachment_store`]). Uploading one and reading it each write an
+//! audit row, as for attachments.
 
-use axum::{extract::State, http::StatusCode, response::IntoResponse};
+use axum::{
+    body::Body,
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
 use db::PgConnection;
 use model::{OffsetDateTime, OrganizationId};
 use serde::{Deserialize, Serialize};
@@ -19,8 +29,9 @@ use authz::{Action, Resource};
 
 use crate::{
     AppState,
+    attachment_store::StoreError,
     error::{ApiError, ApiResult, Problem},
-    extract::{Json, Path},
+    extract::{Json, Path, Query},
     routes::{
         folders::{self, NewFolder, UpdateFolder},
         organizations::{authorize_in, resolve as resolve_organization},
@@ -38,6 +49,28 @@ pub enum DocumentKind {
     Document,
     /// A canvas to lay things out on.
     Canvas,
+    /// An uploaded file shown in the page. Made only by uploading one.
+    File,
+}
+
+/// What an uploaded file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentFileType {
+    Pdf,
+    Text,
+}
+
+/// The file a document is.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DocumentFileView {
+    pub file_type: DocumentFileType,
+    /// The name it was uploaded with.
+    pub name: String,
+    /// Bytes.
+    pub size: i64,
+    /// Where to read its contents.
+    pub url: String,
 }
 
 impl DocumentKind {
@@ -45,6 +78,7 @@ impl DocumentKind {
         match self {
             Self::Document => "document",
             Self::Canvas => "canvas",
+            Self::File => "file",
         }
     }
 }
@@ -60,6 +94,9 @@ pub struct DocumentView {
     pub folder_id: Option<Uuid>,
     pub kind: DocumentKind,
     pub name: String,
+    /// The file a `file` document is; `null` for the other kinds.
+    #[schema(required = true)]
+    pub file: Option<DocumentFileView>,
     /// Its status, shown as a dot of its color; `null` without one.
     #[schema(required = true)]
     pub status: Option<DocumentStatusRef>,
@@ -92,11 +129,21 @@ impl From<db::documents::Document> for DocumentView {
             short_id: d.short_id,
             organization_id: d.organization_id.as_uuid(),
             folder_id: d.folder_id,
-            kind: if d.kind == "canvas" {
-                DocumentKind::Canvas
-            } else {
-                DocumentKind::Document
+            kind: match d.kind.as_str() {
+                "canvas" => DocumentKind::Canvas,
+                "file" => DocumentKind::File,
+                _ => DocumentKind::Document,
             },
+            file: d.file.map(|f| DocumentFileView {
+                file_type: if f.file_type == "pdf" {
+                    DocumentFileType::Pdf
+                } else {
+                    DocumentFileType::Text
+                },
+                name: f.name,
+                size: f.size,
+                url: format!("/api/v1/documents/{}/file", d.id),
+            }),
             name: d.name,
             status: d.status.map(|s| DocumentStatusRef {
                 id: s.id,
@@ -310,6 +357,11 @@ pub async fn create(
     Json(body): Json<CreateDocument>,
 ) -> ApiResult<impl IntoResponse> {
     let name = model::document_name(&body.name)?;
+    if body.kind == DocumentKind::File {
+        return Err(ApiError::validation(
+            "A file is added by uploading it.".to_owned(),
+        ));
+    }
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut tx, &org).await?;
     authorize_in(&current, Action::DocumentCreate, org)?;
@@ -350,6 +402,235 @@ pub async fn create(
         StatusCode::CREATED,
         axum::Json(DocumentView::from(document)),
     ))
+}
+
+/// The file being uploaded as a document, and where it goes.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct UploadDocumentQuery {
+    /// The file's name: a `.pdf` or `.txt` file. The document is named after
+    /// it, without the extension.
+    pub name: String,
+    /// The folder to put it in; absent for the top level.
+    pub folder_id: Option<Uuid>,
+}
+
+fn too_large(max: u64) -> ApiError {
+    ApiError::new(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "too_large",
+        format!("The file is larger than {} MB.", max / (1024 * 1024)),
+    )
+}
+
+/// Upload a PDF or text file as a document. The body is the file itself, at
+/// most 512 MiB for a PDF and 16 MiB for a text file.
+#[utoipa::path(
+    post,
+    path = "/organizations/{id}/documents/upload",
+    tag = "documents",
+    operation_id = "uploadDocument",
+    params(("id" = String, Path, description = "Organization id or short id"), UploadDocumentQuery),
+    request_body(description = "The file", content((Vec<u8> = "application/octet-stream"))),
+    security(("session" = [], "csrf" = [])),
+    responses(
+        (status = CREATED, description = "Uploaded", body = DocumentView),
+        (status = NOT_FOUND, description = "No such organization",
+            body = Problem, content_type = "application/problem+json"),
+        (status = FORBIDDEN, description = "Not allowed",
+            body = Problem, content_type = "application/problem+json"),
+        (status = CONFLICT, description = "The organization is archived",
+            body = Problem, content_type = "application/problem+json"),
+        (status = PAYLOAD_TOO_LARGE, description = "The file is too large",
+            body = Problem, content_type = "application/problem+json"),
+        (status = UNPROCESSABLE_ENTITY, description = "Not a PDF or text file, or no such folder",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn upload(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(org): Path<String>,
+    Query(query): Query<UploadDocumentQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> ApiResult<impl IntoResponse> {
+    let file_name = model::attachment_name(&query.name)?;
+    let (file_type, name) = model::document_file(&file_name)?;
+    let max = file_type.max_bytes();
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    if declared.is_some_and(|n| n > max) {
+        return Err(too_large(max));
+    }
+
+    // Checked before the upload, and again in the transaction that records it:
+    // no connection is held while the file streams in.
+    let file_id = Uuid::now_v7();
+    let (org, file_key, wrapped) = {
+        let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
+        let org = resolve_organization(&mut conn, &org).await?;
+        authorize_in(&current, Action::DocumentCreate, org)?;
+        writable(&mut conn, org).await?;
+        let org_key =
+            db::passwords::organization_key(&mut conn, &state.organizations_key, org).await?;
+        let file_key = vault::DataKey::generate().map_err(ApiError::internal)?;
+        let wrapped = org_key
+            .wrap(&file_key, &db::documents::file_key_aad(file_id))
+            .map_err(ApiError::internal)?;
+        (org, file_key, wrapped)
+    };
+
+    let size = state
+        .attachments
+        .write(file_id, &file_key, body, max)
+        .await
+        .map_err(|e| match e {
+            StoreError::TooLarge(_) => too_large(max),
+            StoreError::Body(e) => ApiError::bad_request(format!("The upload did not finish: {e}")),
+            other => ApiError::internal(other),
+        })?;
+
+    let recorded = async {
+        let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+        authorize_in(&current, Action::DocumentCreate, org)?;
+        writable(&mut tx, org).await?;
+        let size = i64::try_from(size).map_err(ApiError::internal)?;
+        let document = db::documents::create(
+            &mut tx,
+            &db::documents::NewDocument {
+                organization: org,
+                folder: query.folder_id,
+                status: None,
+                kind: DocumentKind::File.as_str(),
+                name: &name,
+                created_by: current.user().id,
+            },
+        )
+        .await
+        .map_err(item_problem)?;
+        db::documents::add_file(
+            &mut *tx,
+            &db::documents::NewFile {
+                id: file_id,
+                document: document.id,
+                file_type: file_type.as_str(),
+                name: &file_name,
+                size,
+                wrapped_key: &wrapped,
+            },
+        )
+        .await?;
+        db::audit::record(
+            &mut *tx,
+            &audit(
+                &current,
+                ip,
+                "document.create",
+                org,
+                "document",
+                document.id,
+                serde_json::json!({
+                    "name": document.name,
+                    "kind": document.kind,
+                    "folder_id": document.folder_id,
+                    "file": { "name": file_name, "type": file_type.as_str(), "size": size },
+                }),
+            ),
+        )
+        .await?;
+        state
+            .attachments
+            .commit(file_id)
+            .await
+            .map_err(ApiError::internal)?;
+        tx.commit().await.map_err(ApiError::internal)?;
+        Ok(document.id)
+    }
+    .await;
+    let id = match recorded {
+        Ok(id) => id,
+        Err(e) => {
+            state.attachments.remove(file_id).await;
+            return Err(e);
+        }
+    };
+
+    let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
+    let document = db::documents::get(&mut *conn, id).await?;
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(DocumentView::from(document)),
+    ))
+}
+
+/// The contents of a document's file, to show in the page. Never shown by the
+/// browser itself: it comes as a file to save.
+#[utoipa::path(
+    get,
+    path = "/documents/{id}/file",
+    tag = "documents",
+    operation_id = "readDocumentFile",
+    params(("id" = String, Path, description = "Document id or short id")),
+    security(("session" = [])),
+    responses(
+        (status = OK, description = "The file", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = NOT_FOUND, description = "No such document, or it is not a file",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn file(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    current: CurrentSession,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
+    let id = resolve(&mut tx, &id).await?;
+    let org = readable(&mut tx, &current, id).await?;
+    let document = db::documents::get(&mut *tx, id).await?;
+    let Some(file) = document.file else {
+        return Err(ApiError::not_found("The document is not a file."));
+    };
+    let org_key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
+    let wrapped = db::documents::file_key(&mut *tx, file.id).await?;
+    let key = org_key
+        .unwrap_key(&wrapped, &db::documents::file_key_aad(file.id))
+        .map_err(ApiError::internal)?;
+    let stream = state.attachments.read(file.id, key).await.map_err(|e| {
+        tracing::error!(document = %id, error = %e, "a document's file cannot be read");
+        ApiError::not_found("The document's file is missing.")
+    })?;
+    db::audit::record(
+        &mut *tx,
+        &audit(
+            &current,
+            ip,
+            "document.file.read",
+            org,
+            "document",
+            id,
+            serde_json::json!({ "name": file.name }),
+        ),
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
+            (
+                header::CONTENT_DISPOSITION,
+                crate::routes::items::disposition(&file.name),
+            ),
+            (header::CONTENT_LENGTH, file.size.to_string()),
+            (header::CACHE_CONTROL, "no-store".to_owned()),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response())
 }
 
 /// Get one document, by id or short id.

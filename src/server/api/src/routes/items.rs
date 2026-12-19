@@ -351,7 +351,7 @@ async fn attachment(
 
 /// `Content-Disposition` for downloading a file called `name`: an ASCII name
 /// for old clients and the exact one, percent-encoded, for the rest.
-fn disposition(name: &str) -> String {
+pub(crate) fn disposition(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|c| {

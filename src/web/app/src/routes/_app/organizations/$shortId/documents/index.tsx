@@ -30,13 +30,14 @@ import {
   IconVectorTriangle,
 } from "@tabler/icons-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useCan } from "../../../../../auth/guards";
 import { ArchiveDocumentsModal } from "../../../../../documents/ArchiveDocumentsModal";
 import { DocumentsTable, documentRowKey, type DocumentRow } from "../../../../../documents/DocumentsTable";
 import {
   documentListQueryOptions,
   useCreateDocument,
+  useUploadDocument,
   useDeleteDocumentFolders,
   useMoveDocumentFolders,
   useMoveDocuments,
@@ -81,6 +82,8 @@ function DocumentsPage() {
   const restore = useSetDocumentsArchived();
   const move = useMoveDocuments();
   const create = useCreateDocument(shortId);
+  const upload = useUploadDocument(shortId);
+  const filePicker = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const moveFolders = useMoveDocumentFolders();
   const saveFolder = useSaveDocumentFolder(shortId);
@@ -187,7 +190,7 @@ function DocumentsPage() {
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
-              {/* Written documents and uploads are not built yet. */}
+              {/* Written documents are not built yet. */}
               <Menu.Item leftSection={<IconFileText aria-hidden size="1rem" />}>Document</Menu.Item>
               <Menu.Item
                 leftSection={<IconFolderPlus aria-hidden size="1rem" />}
@@ -197,7 +200,15 @@ function DocumentsPage() {
               >
                 Folder
               </Menu.Item>
-              <Menu.Item leftSection={<IconFileUpload aria-hidden size="1rem" />}>File Upload</Menu.Item>
+              <Menu.Item
+                leftSection={<IconFileUpload aria-hidden size="1rem" />}
+                disabled={upload.isPending}
+                onClick={() => {
+                  filePicker.current?.click();
+                }}
+              >
+                File Upload
+              </Menu.Item>
               <Menu.Item
                 leftSection={<IconVectorTriangle aria-hidden size="1rem" />}
                 disabled={create.isPending}
@@ -218,6 +229,31 @@ function DocumentsPage() {
                 Canvas
               </Menu.Item>
             </Menu.Dropdown>
+            {/* The system's file picker, for File Upload: PDF and text files. */}
+            <input
+              ref={filePicker}
+              type="file"
+              accept=".pdf,.txt,application/pdf,text/plain"
+              hidden
+              aria-label="File to upload"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                // The same file can be chosen again.
+                e.currentTarget.value = "";
+                if (file === undefined) return;
+                upload.mutate(
+                  { file, folder: folderId ?? null },
+                  {
+                    onSuccess: (document) => {
+                      void navigate({
+                        to: "/organizations/$shortId/documents/$documentId",
+                        params: { shortId, documentId: String(document.short_id) },
+                      });
+                    },
+                  },
+                );
+              }}
+            />
           </Menu>
         )}
       </Group>
@@ -291,6 +327,16 @@ function DocumentsPage() {
           </Paper>
         )}
 
+        {upload.isPending && (
+          <Alert color="gray" variant="light" icon={<Loader size="xs" />}>
+            Uploading {upload.variables.file.name}…
+          </Alert>
+        )}
+        {upload.isError && (
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            {upload.variables.file.name} could not be uploaded. {upload.error.message}
+          </Alert>
+        )}
         {create.isError && (
           <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
             The canvas could not be created. {create.error.message}

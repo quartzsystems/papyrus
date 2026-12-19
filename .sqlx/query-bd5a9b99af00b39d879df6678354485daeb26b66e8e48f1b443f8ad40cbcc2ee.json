@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           where d.organization_id = $1\n           order by lower(d.name), d.id",
+  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.kind, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\",\n                  f.id as \"file_id?\", f.file_type as \"file_type?\", f.name as \"file_name?\",\n                  f.size as \"file_size?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           left join document_files f on f.document_id = d.id\n           where d.organization_id = $1\n           order by lower(d.name), d.id",
   "describe": {
     "columns": [
       {
@@ -190,6 +190,50 @@
             "name": "color"
           }
         }
+      },
+      {
+        "ordinal": 18,
+        "name": "file_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "document_files",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "file_type?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_files",
+            "name": "file_type"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "file_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_files",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "file_size?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "document_files",
+            "name": "size"
+          }
+        }
       }
     ],
     "parameters": {
@@ -215,8 +259,12 @@
       false,
       true,
       false,
+      false,
+      false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "cbd192b9fda088ad3a106a61170936c6400b8b954fe92d11b92bbce211af675c"
+  "hash": "bd5a9b99af00b39d879df6678354485daeb26b66e8e48f1b443f8ad40cbcc2ee"
 }

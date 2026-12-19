@@ -10,6 +10,14 @@ import { ADA, organization, renderApp, signIn } from "../test/render";
 import { formatUpdated } from "./DocumentsTable";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
+// pdf.js needs a real browser; what it is given is what matters here.
+vi.mock("./PdfView", () => ({
+  default: ({ data, label }: { data: ArrayBuffer; label: string }) => (
+    <div role="document" aria-label={label}>
+      {`PDF of ${String(data.byteLength)} bytes`}
+    </div>
+  ),
+}));
 
 const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp");
 const ORG = String(ACME.short_id);
@@ -29,6 +37,7 @@ function doc(id: string, name: string, extra: Record<string, unknown> = {}) {
     folder_id: null,
     kind: "document",
     name,
+    file: null,
     status: null,
     created_by: ADA.id,
     created_by_name: "Ada Lovelace",
@@ -305,5 +314,68 @@ describe("Documents", () => {
     await waitFor(() => {
       expect(moved).toEqual([{ id: SUBS.id, folder_id: NETWORK.id }]);
     });
+  });
+
+  it("uploads a text file into the open folder and shows it as it is", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const NOTES = doc("0192f0c4-0000-7000-8000-0000000000da", "notes", {
+      kind: "file",
+      folder_id: NETWORK.id,
+      file: {
+        file_type: "text",
+        name: "notes.txt",
+        size: 14,
+        url: "/api/v1/documents/0192f0c4-0000-7000-8000-0000000000da/file",
+      },
+    });
+    let query: unknown;
+    let sentBody: unknown;
+    respondWith("POST", "/api/v1/organizations/{id}/documents/upload", (body, request) => {
+      query = request.params?.query;
+      sentBody = body;
+      return result(201, NOTES);
+    });
+    respond("GET", "/api/v1/documents/{id}", 200, NOTES);
+    respond("GET", "/api/v1/documents/{id}/file", 200, new TextEncoder().encode("hello\n  <b>world").buffer);
+    renderApp(`/organizations/${ORG}/documents?folder=${NETWORK.id}`);
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "File Upload" }));
+    const file = new File(["hello\n  <b>world"], "notes.txt", { type: "text/plain" });
+    const picker = screen.getByLabelText<HTMLInputElement>("File to upload");
+    expect(picker.accept).toContain(".pdf");
+    fireEvent.change(picker, { target: { files: [file] } });
+    await waitFor(() => {
+      expect(query).toEqual({ name: "notes.txt", folder_id: NETWORK.id });
+    });
+    expect(sentBody).toBe(file);
+
+    // Opened: its lines as written, as text rather than markup.
+    const text = await screen.findByLabelText("notes");
+    expect(text.textContent).toBe("hello\n  <b>world");
+    expect(text.querySelector("b")).toBeNull();
+    const download = screen.getByRole("link", { name: "Download" });
+    expect(download.getAttribute("href")).toBe(`/api/v1/documents/${NOTES.id}/file`);
+    expect(download.getAttribute("download")).toBe("notes.txt");
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+  });
+
+  it("shows a PDF in the page", async () => {
+    signIn(ADA);
+    const MANUAL = doc("0192f0c4-0000-7000-8000-0000000000db", "Switch Manual", {
+      kind: "file",
+      file: {
+        file_type: "pdf",
+        name: "Switch Manual.pdf",
+        size: 4,
+        url: "/api/v1/documents/0192f0c4-0000-7000-8000-0000000000db/file",
+      },
+    });
+    respond("GET", "/api/v1/documents/{id}", 200, MANUAL);
+    respond("GET", "/api/v1/documents/{id}/file", 200, new Uint8Array([37, 80, 68, 70]).buffer);
+    renderApp(`/organizations/${ORG}/documents/${String(MANUAL.short_id)}`);
+    const pdf = await screen.findByRole("document", { name: "Switch Manual" });
+    expect(pdf.textContent).toBe("PDF of 4 bytes");
   });
 });

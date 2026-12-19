@@ -47,12 +47,19 @@ export function Breadcrumbs() {
   });
   const crumbs: Crumb[] = matches.map(({ id, label, to }) => ({ id, label, to }));
   const last = matches.at(-1);
+  // Any crumb on the way may name its parents: a password's, on its edit page too.
+  const withParents = [...matches].reverse().find((m) => m.useParents !== undefined);
   return (
     <nav aria-label="Breadcrumb" className={classes.bar}>
       <ol className={classes.list}>
-        {last?.useParents !== undefined ? (
+        {withParents?.useParents !== undefined ? (
           // Keyed by route, so a page's hook is always the same one.
-          <WithParents key={last.id} crumbs={crumbs} useParents={last.useParents} />
+          <WithParents
+            key={withParents.id}
+            crumbs={crumbs}
+            of={withParents.id}
+            useParents={withParents.useParents}
+          />
         ) : last?.useTrail !== undefined ? (
           <WithTrail key={last.id} crumbs={crumbs} useTrail={last.useTrail} />
         ) : (
@@ -83,27 +90,30 @@ function WithTrail({ crumbs, useTrail }: { crumbs: Crumb[]; useTrail: () => Trai
 
 function WithParents({
   crumbs,
+  of,
   useParents,
 }: {
   crumbs: Crumb[];
+  /** The crumb they go before. */
+  of: string;
   useParents: () => TrailCrumb[];
 }) {
   const parents = useParents();
-  const page = crumbs.at(-1);
+  const at = crumbs.findIndex((c) => c.id === of);
   // They link to the page of the crumb before them, such as Documents.
-  const above = crumbs.at(-2);
-  if (page === undefined || above === undefined) return <Crumbs crumbs={crumbs} />;
+  const above = at > 0 ? crumbs[at - 1] : undefined;
+  if (above === undefined) return <Crumbs crumbs={crumbs} />;
   return (
     <Crumbs
       crumbs={[
-        ...crumbs.slice(0, -1),
+        ...crumbs.slice(0, at),
         ...parents.map((t) => ({
           id: `${above.id}:${JSON.stringify(t.search)}`,
           label: t.label,
           to: above.to,
           search: t.search,
         })),
-        page,
+        ...crumbs.slice(at),
       ]}
     />
   );

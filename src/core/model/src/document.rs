@@ -61,6 +61,55 @@ pub fn document_status_color(color: &str) -> Result<String, ValidationError> {
     }
 }
 
+/// What an uploaded file is, which decides how it is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentFileType {
+    Pdf,
+    Text,
+}
+
+impl DocumentFileType {
+    /// How it is stored.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Text => "text",
+        }
+    }
+
+    /// The largest file of this type. A text file is shown whole in the
+    /// page, so it is kept much smaller than a PDF.
+    pub fn max_bytes(self) -> u64 {
+        match self {
+            Self::Pdf => crate::MAX_ATTACHMENT_BYTES,
+            Self::Text => MAX_TEXT_FILE_BYTES,
+        }
+    }
+}
+
+/// The largest text file a document can be.
+pub const MAX_TEXT_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// An uploaded file a document can be: its type, by its extension, and the
+/// document's name, the file's without the extension. Only PDF and text files
+/// can be.
+pub fn document_file(file_name: &str) -> Result<(DocumentFileType, String), ValidationError> {
+    let unsupported = || ValidationError::new("name", "must be a PDF (.pdf) or text (.txt) file");
+    let (stem, extension) = file_name.rsplit_once('.').ok_or_else(unsupported)?;
+    let kind = match extension.to_ascii_lowercase().as_str() {
+        "pdf" => DocumentFileType::Pdf,
+        "txt" => DocumentFileType::Text,
+        _ => return Err(unsupported()),
+    };
+    // A name of nothing but the extension keeps the extension.
+    let name = if stem.trim().is_empty() {
+        file_name
+    } else {
+        stem
+    };
+    Ok((kind, document_name(name)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +130,21 @@ mod tests {
         assert_eq!(document_status_color("green").unwrap(), "green");
         assert!(document_status_color("#00ff00").is_err());
         assert!(document_status_color("Green").is_err());
+    }
+
+    #[test]
+    fn only_pdf_and_text_files_become_documents() {
+        assert_eq!(
+            document_file("Switch Manual.PDF").unwrap(),
+            (DocumentFileType::Pdf, "Switch Manual".to_owned())
+        );
+        assert_eq!(
+            document_file("notes.v2.txt").unwrap(),
+            (DocumentFileType::Text, "notes.v2".to_owned())
+        );
+        assert_eq!(document_file(".txt").unwrap().1, ".txt");
+        assert!(document_file("photo.png").is_err());
+        assert!(document_file("README").is_err());
+        assert_eq!(DocumentFileType::Text.max_bytes(), MAX_TEXT_FILE_BYTES);
     }
 }

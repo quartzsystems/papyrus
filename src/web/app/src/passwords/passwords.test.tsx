@@ -175,6 +175,21 @@ describe("Passwords", () => {
     expect(open.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  it.each([
+    ["page", ""],
+    ["edit page", "/edit"],
+  ])("names the folders a password is in in the breadcrumbs, on its %s", async (_, page) => {
+    signIn(ADA);
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(ROUTER, { folder_name: "Network" }));
+    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}${page}`);
+    const crumbs = within(await screen.findByRole("navigation", { name: "Breadcrumb" }));
+    const network = await crumbs.findByRole("link", { name: "Network" });
+    expect(network.getAttribute("href")).toContain(`folder=${NETWORK.id}`);
+    const trail = crumbs.getAllByRole("link").map((l) => l.textContent);
+    const at = trail.indexOf("Passwords");
+    expect(trail.slice(at, at + 3)).toEqual(["Passwords", "Network", "Core Router"]);
+  });
+
   it("creates and renames folders from New and the folder's pencil", async () => {
     signIn(ADA);
     const user = userEvent.setup();

@@ -226,6 +226,8 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::document_statuses::archive))
         .routes(routes!(routes::documents::list, routes::documents::create))
         .routes(routes!(routes::documents::get, routes::documents::update))
+        .routes(routes!(routes::documents::upload))
+        .routes(routes!(routes::documents::file))
         .routes(routes!(routes::documents::archive))
         .routes(routes!(routes::documents::restore))
         .routes(routes!(routes::documents::create_folder))

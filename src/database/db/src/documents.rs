@@ -17,9 +17,11 @@ pub struct Document {
     pub short_id: i64,
     pub organization_id: OrganizationId,
     pub folder_id: Option<Uuid>,
-    /// `document` or `canvas`.
+    /// `document`, `canvas` or `file`.
     pub kind: String,
     pub name: String,
+    /// The uploaded file a `file` document is.
+    pub file: Option<File>,
     /// Its status, from the Admin list, while it has one.
     pub status: Option<Status>,
     /// Its owner, while that account exists.
@@ -47,6 +49,17 @@ pub struct Status {
     pub color: String,
 }
 
+/// The file a document is: what the page shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct File {
+    pub id: Uuid,
+    /// `pdf` or `text`.
+    pub file_type: String,
+    /// The name it was uploaded with.
+    pub name: String,
+    pub size: i64,
+}
+
 /// A folder of documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
@@ -69,6 +82,15 @@ macro_rules! document {
             folder_id: r.folder_id,
             kind: r.kind,
             name: r.name,
+            file: match (r.file_id, r.file_type, r.file_name, r.file_size) {
+                (Some(id), Some(file_type), Some(name), Some(size)) => Some(File {
+                    id,
+                    file_type,
+                    name,
+                    size,
+                }),
+                _ => None,
+            },
             status: match (r.status_id, r.status_name, r.status_color) {
                 (Some(id), Some(name), Some(color)) => Some(Status { id, name, color }),
                 _ => None,
@@ -96,11 +118,14 @@ pub async fn list<'e>(
                   c.email as "created_by_email?",
                   nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,
                   u.email as "updated_by_email?",
-                  d.status_id, s.name as "status_name?", s.color as "status_color?"
+                  d.status_id, s.name as "status_name?", s.color as "status_color?",
+                  f.id as "file_id?", f.file_type as "file_type?", f.name as "file_name?",
+                  f.size as "file_size?"
            from documents d
            left join users c on c.id = d.created_by
            left join users u on u.id = d.updated_by
            left join document_statuses s on s.id = d.status_id
+           left join document_files f on f.document_id = d.id
            where d.organization_id = $1
            order by lower(d.name), d.id"#,
         organization.as_uuid(),
@@ -118,11 +143,14 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Document, Erro
                   c.email as "created_by_email?",
                   nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,
                   u.email as "updated_by_email?",
-                  d.status_id, s.name as "status_name?", s.color as "status_color?"
+                  d.status_id, s.name as "status_name?", s.color as "status_color?",
+                  f.id as "file_id?", f.file_type as "file_type?", f.name as "file_name?",
+                  f.size as "file_size?"
            from documents d
            left join users c on c.id = d.created_by
            left join users u on u.id = d.updated_by
            left join document_statuses s on s.id = d.status_id
+           left join document_files f on f.document_id = d.id
            where d.id = $1"#,
         id,
     )
@@ -179,7 +207,7 @@ pub struct NewDocument<'a> {
     pub folder: Option<Uuid>,
     /// A status still offered.
     pub status: Option<Uuid>,
-    /// `document` or `canvas`.
+    /// `document`, `canvas` or `file`; a file is added with [`add_file`].
     pub kind: &'a str,
     pub name: &'a str,
     pub created_by: UserId,
@@ -475,6 +503,48 @@ pub async fn rename_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid, name: &str) ->
         return Err(Error::NotFound);
     }
     Ok(())
+}
+
+/// The associated data a document file's key is wrapped with.
+pub fn file_key_aad(id: Uuid) -> Vec<u8> {
+    let mut v = b"document-file:".to_vec();
+    v.extend_from_slice(id.as_bytes());
+    v
+}
+
+/// The file a `file` document is, once its contents are stored.
+pub struct NewFile<'a> {
+    pub id: Uuid,
+    pub document: Uuid,
+    /// `pdf` or `text`.
+    pub file_type: &'a str,
+    pub name: &'a str,
+    pub size: i64,
+    pub wrapped_key: &'a [u8],
+}
+
+pub async fn add_file<'e>(ex: impl PgExecutor<'e>, new: &NewFile<'_>) -> Result<(), Error> {
+    sqlx::query!(
+        "insert into document_files (id, document_id, file_type, name, size, wrapped_key)
+         values ($1, $2, $3, $4, $5, $6)",
+        new.id,
+        new.document,
+        new.file_type,
+        new.name,
+        new.size,
+        new.wrapped_key,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// The wrapped key of a document's file.
+pub async fn file_key<'e>(ex: impl PgExecutor<'e>, file: Uuid) -> Result<Vec<u8>, Error> {
+    sqlx::query_scalar!("select wrapped_key from document_files where id = $1", file)
+        .fetch_optional(ex)
+        .await?
+        .ok_or(Error::NotFound)
 }
 
 #[cfg(test)]
