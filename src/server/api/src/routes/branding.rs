@@ -69,6 +69,9 @@ pub struct BrandingView {
     /// The instance's own logo; null for the Papyrus one.
     #[schema(required = true)]
     pub logo_url: Option<String>,
+    /// Users can reset a forgotten password by e-mail: e-mail is on and the
+    /// site URL is set. The sign-in page offers it.
+    pub password_reset: bool,
 }
 
 /// The branding settings, as an administrator edits them.
@@ -132,10 +135,12 @@ pub async fn branding(State(state): State<AppState>) -> ApiResult<axum::Json<Bra
     let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
     let s = db::settings::branding(&mut *conn).await?;
     let logo = db::settings::logo_updated_at(&mut *conn).await?;
+    drop(conn);
     Ok(axum::Json(BrandingView {
         accent: s.accent,
         radius: s.radius.into(),
         logo_url: logo.map(logo_url),
+        password_reset: crate::routes::password_reset::available(&state.pool).await?,
     }))
 }
 

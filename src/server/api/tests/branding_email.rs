@@ -42,7 +42,7 @@ async fn branding_is_public_and_changed_by_administrators(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         look,
-        json!({ "accent": null, "radius": "xs", "logo_url": null })
+        json!({ "accent": null, "radius": "xs", "logo_url": null, "password_reset": false })
     );
 
     let change = json!({

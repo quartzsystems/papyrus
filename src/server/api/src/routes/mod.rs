@@ -19,6 +19,7 @@ pub mod items;
 pub mod mfa;
 pub mod organizations;
 pub mod password_categories;
+pub mod password_reset;
 pub mod password_revisions;
 pub mod passwords;
 pub mod ready;

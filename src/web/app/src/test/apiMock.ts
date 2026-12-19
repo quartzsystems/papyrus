@@ -56,6 +56,7 @@ export function resetApi(): void {
     accent: null,
     radius: "xs",
     logo_url: null,
+    password_reset: false,
   });
   // Every organization shows the built-in sidebar unless a test says otherwise.
   respond("GET", "/api/v1/organizations/{id}/sidebar", 200, {

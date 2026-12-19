@@ -36,6 +36,8 @@ pub use error::{ApiError, Problem};
 pub struct AppState {
     pub pool: db::PgPool,
     pub login_limiter: Arc<rate_limit::LoginLimiter>,
+    /// Password reset e-mails asked for, per address and client.
+    pub reset_limiter: Arc<rate_limit::LoginLimiter>,
     /// Password reveals and one-time codes per user.
     pub reveal_limiter: Arc<rate_limit::RevealLimiter>,
     /// Slots for argon2id runs; see [`hashing`].
@@ -60,6 +62,7 @@ impl AppState {
         Self {
             pool,
             login_limiter: Arc::new(rate_limit::LoginLimiter::new(rate_limit::Limits::default())),
+            reset_limiter: Arc::new(rate_limit::LoginLimiter::new(rate_limit::Limits::RESETS)),
             reveal_limiter: Arc::new(rate_limit::RevealLimiter::default()),
             hashing: hashing::semaphore(),
             trusted_proxies: Arc::new(client_ip::TrustedProxies::default()),
@@ -143,6 +146,9 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::auth::login))
         .routes(routes!(routes::mfa::verify))
         .routes(routes!(routes::branding::branding))
+        .routes(routes!(routes::password_reset::request))
+        .routes(routes!(routes::password_reset::check))
+        .routes(routes!(routes::password_reset::complete))
         .routes(routes!(routes::branding::logo))
 }
 
@@ -177,6 +183,7 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::email::update_settings
         ))
         .routes(routes!(routes::email::send_test))
+        .routes(routes!(routes::password_reset::send))
         .routes(routes!(
             routes::sidebar::default_layout,
             routes::sidebar::update_default_layout

@@ -102,7 +102,7 @@ impl std::fmt::Debug for ResetPassword {
 
 /// Checks a new password against the absolute bounds and the instance's
 /// policy, naming `field` in the problem.
-async fn check_new_password(
+pub(crate) async fn check_new_password(
     state: &AppState,
     field: &'static str,
     password: &str,
@@ -644,6 +644,8 @@ pub async fn change_my_password(
         detail["with"] = factor.method().into();
     }
     db::users::set_password(&mut *tx, user.id, &hash, db::users::PasswordOrigin::Own).await?;
+    // Links e-mailed earlier would undo it.
+    db::password_resets::delete_for_user(&mut *tx, user.id).await?;
     let sessions = db::sessions::delete_others(&mut *tx, user.id, current.0.id).await?;
     let challenges = db::mfa::delete_challenges_for_user(&mut *tx, user.id).await?;
     detail["other_sessions_ended"] = sessions.into();
@@ -718,6 +720,7 @@ pub async fn reset_password(
     }
     authorize_role(&current, &mut *tx, user.role).await?;
     db::users::set_password(&mut *tx, id, &hash, db::users::PasswordOrigin::Temporary).await?;
+    db::password_resets::delete_for_user(&mut *tx, id).await?;
     let sessions = db::sessions::delete_for_user(&mut *tx, id).await?;
     let challenges = db::mfa::delete_challenges_for_user(&mut *tx, id).await?;
     db::audit::record(

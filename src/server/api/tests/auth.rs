@@ -451,6 +451,10 @@ async fn every_protected_route_requires_a_session(pool: PgPool) {
         "/api/v1/auth/mfa/verify",
         "/api/v1/branding",
         "/api/v1/branding/logo",
+        // Resetting a forgotten password; password_reset.rs covers them.
+        "/api/v1/auth/password-reset",
+        "/api/v1/auth/password-reset/check",
+        "/api/v1/auth/password-reset/complete",
     ];
     let mut checked = 0;
     for (path, item) in doc["paths"].as_object().unwrap() {

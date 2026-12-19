@@ -24,6 +24,7 @@ pub mod mfa;
 pub mod migrate;
 pub mod organizations;
 pub mod password_categories;
+pub mod password_resets;
 pub mod password_revisions;
 pub mod passwords;
 pub mod related_items;

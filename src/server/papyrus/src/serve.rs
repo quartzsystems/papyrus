@@ -152,7 +152,8 @@ async fn security_headers(req: Request, next: Next) -> Response {
     res
 }
 
-/// Deletes expired sessions and sign-in challenges once an hour.
+/// Deletes expired sessions, sign-in challenges and password reset links once
+/// an hour.
 async fn purge_expired(pool: db::PgPool) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
     loop {
@@ -166,6 +167,11 @@ async fn purge_expired(pool: db::PgPool) {
             Ok(0) => {}
             Ok(n) => tracing::info!(removed = n, "purged expired sign-in challenges"),
             Err(e) => tracing::warn!(error = %e, "purging expired sign-in challenges failed"),
+        }
+        match db::password_resets::delete_expired(&pool).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(removed = n, "purged expired password reset links"),
+            Err(e) => tracing::warn!(error = %e, "purging expired password reset links failed"),
         }
     }
 }

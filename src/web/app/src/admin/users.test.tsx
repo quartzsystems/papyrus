@@ -400,6 +400,30 @@ describe("Admin / Users", () => {
     expect(saved).toBe(false);
   });
 
+  it("emails a reset link when the instance can send email", async () => {
+    respond("GET", "/api/v1/branding", 200, {
+      accent: null,
+      radius: "xs",
+      logo_url: null,
+      password_reset: true,
+    });
+    let sentFor: string | undefined;
+    respondWith("POST", "/api/v1/users/{id}/password-reset-email", (_body, request) => {
+      sentFor = request.params?.path?.id;
+      return result(202);
+    });
+    const { user, table } = await openUsers();
+    await user.click(row(table, "Grace Hopper").getByRole("link", { name: "Edit Grace Hopper" }));
+    await screen.findByRole("heading", { name: "Edit User" });
+    await user.click(await screen.findByRole("button", { name: "Send Reset Email" }));
+    expect(
+      await screen.findByText(
+        "A link to choose a new password is on its way to grace@example.com. It works for 24 hours.",
+      ),
+    ).toBeTruthy();
+    expect(sentFor).toBe(GRACE.id);
+  });
+
   it("says a new user's password is temporary", async () => {
     const { user } = await openUsers();
     await user.click(screen.getByRole("link", { name: "New" }));

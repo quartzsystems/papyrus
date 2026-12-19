@@ -39,6 +39,17 @@ impl Default for Limits {
     }
 }
 
+impl Limits {
+    /// Password reset e-mails: a few an hour for one address, so nobody's
+    /// inbox is flooded, and some more from one client.
+    pub const RESETS: Self = Self {
+        window: Duration::from_secs(60 * 60),
+        per_ip: 20,
+        per_ip_email: 3,
+        per_email: 5,
+    };
+}
+
 #[derive(Debug)]
 struct Window {
     started: Instant,

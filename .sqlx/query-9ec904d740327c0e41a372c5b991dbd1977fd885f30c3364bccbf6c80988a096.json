@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select r.user_id from password_resets r join users u on u.id = r.user_id\n           where r.token_hash = $1 and r.expires_at > now() and u.archived_at is null\n           for update of r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "password_resets",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9ec904d740327c0e41a372c5b991dbd1977fd885f30c3364bccbf6c80988a096"
+}

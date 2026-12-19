@@ -3,7 +3,7 @@
 // root directory of this project.
 
 import { Alert, Button, Group, Input, Modal, PasswordInput, Stack, Text } from "@mantine/core";
-import { IconAlertCircle, IconKey } from "@tabler/icons-react";
+import { IconAlertCircle, IconKey, IconMailForward } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { displayName } from "../auth/displayName";
@@ -12,7 +12,9 @@ import {
   passwordPolicyQueryOptions,
   passwordProblem,
 } from "../auth/passwordPolicy";
+import { useSendPasswordResetEmail } from "../auth/passwordReset";
 import type { User } from "../auth/session";
+import { brandingQueryOptions } from "../branding/queries";
 import { useResetUserPassword } from "./users";
 
 /** What a password set by an administrator is, for the forms that set one. */
@@ -22,27 +24,57 @@ export const TEMPORARY_NOTE =
 /** In the user form, for someone else: giving them a temporary password. */
 export function UserPasswordField({ user }: { user: User }) {
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<"temporary" | "emailed" | null>(null);
+  const byEmail = useQuery(brandingQueryOptions).data?.password_reset === true;
+  const send = useSendPasswordResetEmail();
   return (
     <Input.Wrapper label="Password" labelElement="div">
       <Stack gap="sm" mt="xs">
         <Group justify="space-between" wrap="nowrap" gap="sm">
           <Text size="sm" c="dimmed">
-            {done
+            {done === "temporary"
               ? "A temporary password is set; they are signed out everywhere."
-              : "Forgot their password? Give them a temporary one."}
+              : done === "emailed"
+                ? `A link to choose a new password is on its way to ${user.email}. It works for 24 hours.`
+                : byEmail
+                  ? "Forgot their password? Email them a link, or give them a temporary one."
+                  : "Forgot their password? Give them a temporary one."}
           </Text>
-          <Button
-            size="xs"
-            variant="outline"
-            leftSection={<IconKey size="1rem" aria-hidden />}
-            onClick={() => {
-              setOpen(true);
-            }}
-          >
-            Reset Password
-          </Button>
+          <Group gap="xs" wrap="nowrap">
+            {byEmail && (
+              <Button
+                size="xs"
+                variant="outline"
+                leftSection={<IconMailForward size="1rem" aria-hidden />}
+                loading={send.isPending}
+                onClick={() => {
+                  send.mutate(user.id, {
+                    onSuccess: () => {
+                      setDone("emailed");
+                    },
+                  });
+                }}
+              >
+                Send Reset Email
+              </Button>
+            )}
+            <Button
+              size="xs"
+              variant="outline"
+              leftSection={<IconKey size="1rem" aria-hidden />}
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
+              Reset Password
+            </Button>
+          </Group>
         </Group>
+        {send.isError && (
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            {send.error.message}
+          </Alert>
+        )}
       </Stack>
       <ResetPasswordModal
         user={open ? user : null}
@@ -51,7 +83,7 @@ export function UserPasswordField({ user }: { user: User }) {
         }}
         onDone={() => {
           setOpen(false);
-          setDone(true);
+          setDone("temporary");
         }}
       />
     </Input.Wrapper>

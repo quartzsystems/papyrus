@@ -45,16 +45,22 @@ export const emailSettingsQueryOptions = queryOptions({
   },
 });
 
-/** Settings saved: everyone's look follows at once. */
+/** Settings saved: everyone's look follows at once, and whether reset by email is offered. */
 function useBrandingSaved() {
   const queryClient = useQueryClient();
   return (saved: BrandingSettings) => {
+    const before = queryClient.getQueryData<BrandingSettings>(queryKeys.brandingSettings);
     queryClient.setQueryData(queryKeys.brandingSettings, saved);
-    queryClient.setQueryData(queryKeys.branding, {
+    queryClient.setQueryData(queryKeys.branding, (old: Branding | undefined) => ({
       accent: saved.accent,
       radius: saved.radius,
       logo_url: saved.logo_url,
-    } satisfies Branding);
+      password_reset: old?.password_reset ?? false,
+    }));
+    // The site URL decides, with email, whether the sign-in page offers reset.
+    if (before?.site_url !== saved.site_url) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.branding });
+    }
   };
 }
 
@@ -103,6 +109,8 @@ export function useUpdateEmailSettings() {
     },
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKeys.emailSettings, saved);
+      // Whether reset by email is offered follows email being on.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.branding });
     },
   });
 }
