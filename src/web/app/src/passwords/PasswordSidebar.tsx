@@ -66,7 +66,10 @@ import {
 } from "./queries";
 import classes from "./PasswordSidebar.module.css";
 
-const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const DATE = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 const SIZE = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 /** "512 KB", "3.2 MB". */
@@ -96,7 +99,12 @@ interface Props {
  * Beside a password's page and its edit page: Edit and Archive, its
  * attachments, related items, saved versions, and who can access it.
  */
-export function PasswordSidebar({ organization, organizationName, password: p, version }: Props) {
+export function PasswordSidebar({
+  organization,
+  organizationName,
+  password: p,
+  version,
+}: Props) {
   const canEdit = useCan("documentation.edit");
   const canArchive = useCan("documentation.delete");
   const archived = p.archived_at !== null;
@@ -128,7 +136,11 @@ export function PasswordSidebar({ organization, organizationName, password: p, v
               leftSection={<IconPencil aria-hidden size="1rem" />}
               aria-current={editing ? "page" : undefined}
               renderRoot={(props) => (
-                <Link to="/organizations/$shortId/passwords/$passwordId/edit" params={params} {...props} />
+                <Link
+                  to="/organizations/$shortId/passwords/$passwordId/edit"
+                  params={params}
+                  {...props}
+                />
               )}
             >
               Edit
@@ -168,26 +180,49 @@ export function PasswordSidebar({ organization, organizationName, password: p, v
           )}
         </Group>
         {archive.isError && (
-          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+          <Alert
+            color="red"
+            variant="light"
+            icon={<IconAlertCircle aria-hidden />}
+          >
             {archive.error.message}
           </Alert>
         )}
         <Divider />
-        <Section title="Attachments" icon={<IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />}>
+        <Section
+          title="Attachments"
+          icon={<IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />}
+        >
           <Attachments password={p.id} writable={writable} />
         </Section>
         <Divider />
-        <Section title="Related Items" icon={<IconTags aria-hidden size="1.25rem" stroke={1.5} />}>
-          <RelatedItems organization={organization} password={p} writable={writable} />
+        <Section
+          title="Related Items"
+          icon={<IconTags aria-hidden size="1.25rem" stroke={1.5} />}
+        >
+          <RelatedItems
+            organization={organization}
+            password={p}
+            writable={writable}
+          />
         </Section>
         <Divider />
-        <Section title="Revisions" icon={<IconClock aria-hidden size="1.25rem" stroke={1.5} />}>
-          <Revisions organization={organization} password={p} version={version} />
+        <Section
+          title="Revisions"
+          icon={<IconClock aria-hidden size="1.25rem" stroke={1.5} />}
+        >
+          <Revisions
+            organization={organization}
+            password={p}
+            version={version}
+          />
         </Section>
         <Divider />
         <Section
           title="Security"
-          icon={<IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />}
+          icon={
+            <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />
+          }
           defaultOpened={false}
         >
           <Security
@@ -204,6 +239,66 @@ export function PasswordSidebar({ organization, organizationName, password: p, v
 }
 
 /**
+ * The sidebar of a password being created: the same sections, though only
+ * Security, the form's own `security`, holds anything before it is saved.
+ */
+export function NewPasswordSidebar({ security }: { security: ReactNode }) {
+  const aside = useAside();
+  if (aside.collapsed) {
+    return (
+      <PageAside label="Password sidebar">
+        <RailEntries
+          attachments={0}
+          related={0}
+          revisions={0}
+          onOpen={aside.expand}
+        />
+      </PageAside>
+    );
+  }
+  const later = (what: string) => (
+    <Text size="sm" c="dimmed">
+      {what} once the password is saved.
+    </Text>
+  );
+  return (
+    <PageAside label="Password sidebar">
+      <Stack gap="md" p="md" pt="lg">
+        <Section
+          title="Attachments"
+          icon={<IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />}
+        >
+          {later("Files can be attached")}
+        </Section>
+        <Divider />
+        <Section
+          title="Related Items"
+          icon={<IconTags aria-hidden size="1.25rem" stroke={1.5} />}
+        >
+          {later("Items can be related")}
+        </Section>
+        <Divider />
+        <Section
+          title="Revisions"
+          icon={<IconClock aria-hidden size="1.25rem" stroke={1.5} />}
+        >
+          {later("Versions are kept")}
+        </Section>
+        <Divider />
+        <Section
+          title="Security"
+          icon={
+            <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />
+          }
+        >
+          {security}
+        </Section>
+      </Stack>
+    </PageAside>
+  );
+}
+
+/**
  * The collapsed sidebar: an icon per section, with how many it holds. Any of
  * them opens the sidebar again.
  */
@@ -211,23 +306,47 @@ function Rail({ password, onOpen }: { password: string; onOpen: () => void }) {
   const attachments = useQuery(attachmentsQueryOptions(password)).data?.length;
   const related = useQuery(relatedQueryOptions(password)).data?.length;
   const revisions = useQuery(revisionsQueryOptions(password)).data?.length;
+  return (
+    <RailEntries
+      attachments={attachments ?? 0}
+      related={related ?? 0}
+      revisions={revisions ?? 0}
+      onOpen={onOpen}
+    />
+  );
+}
+
+function RailEntries({
+  attachments,
+  related,
+  revisions,
+  onOpen,
+}: {
+  attachments: number;
+  related: number;
+  revisions: number;
+  onOpen: () => void;
+}) {
   const entries: { label: string; icon: ReactNode; count?: number }[] = [
     {
       label: "Attachments",
       icon: <IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />,
-      count: attachments ?? 0,
+      count: attachments,
     },
     {
       label: "Related Items",
       icon: <IconTags aria-hidden size="1.25rem" stroke={1.5} />,
-      count: related ?? 0,
+      count: related,
     },
     {
       label: "Revisions",
       icon: <IconClock aria-hidden size="1.25rem" stroke={1.5} />,
-      count: revisions ?? 0,
+      count: revisions,
     },
-    { label: "Security", icon: <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} /> },
+    {
+      label: "Security",
+      icon: <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />,
+    },
   ];
   return (
     <Stack gap={0} pt="xl" className={classes.rail}>
@@ -235,7 +354,9 @@ function Rail({ password, onOpen }: { password: string; onOpen: () => void }) {
         <Tooltip key={e.label} label={e.label} position="left" openDelay={300}>
           <UnstyledButton
             className={classes.railEntry}
-            aria-label={e.count === undefined ? e.label : `${e.label}: ${String(e.count)}`}
+            aria-label={
+              e.count === undefined ? e.label : `${e.label}: ${String(e.count)}`
+            }
             onClick={onOpen}
           >
             {e.icon}
@@ -276,7 +397,13 @@ function Section({
         }}
       >
         {icon}
-        <Text id={`${id}-title`} component="h2" size="lg" fw={400} style={{ flex: 1 }}>
+        <Text
+          id={`${id}-title`}
+          component="h2"
+          size="lg"
+          fw={400}
+          style={{ flex: 1 }}
+        >
           {title}
         </Text>
         {opened ? (
@@ -300,7 +427,13 @@ function Failed({ what, error }: { what: string; error: Error }) {
   );
 }
 
-function Attachments({ password, writable }: { password: string; writable: boolean }) {
+function Attachments({
+  password,
+  writable,
+}: {
+  password: string;
+  writable: boolean;
+}) {
   const list = useQuery(attachmentsQueryOptions(password));
   const upload = useUploadAttachments(password);
   const remove = useDeleteAttachment(password);
@@ -389,19 +522,31 @@ function Attachments({ password, writable }: { password: string; writable: boole
           {remove.error.message}
         </Text>
       )}
-      {list.error !== null && <Failed what="The attachments" error={list.error} />}
+      {list.error !== null && (
+        <Failed what="The attachments" error={list.error} />
+      )}
       {list.data?.length === 0 && !writable && (
         <Text size="sm" c="dimmed">
           No attachments
         </Text>
       )}
       {list.data !== undefined && list.data.length > 0 && (
-        <Stack gap={4} component="ul" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        <Stack
+          gap={4}
+          component="ul"
+          style={{ listStyle: "none", padding: 0, margin: 0 }}
+        >
           {list.data.map((a) => (
             <li key={a.id} className={classes.row}>
               <IconDownload aria-hidden size="1rem" stroke={1.5} />
               <div className={classes.rowMain}>
-                <Anchor href={a.download_url} download={a.name} size="sm" truncate display="block">
+                <Anchor
+                  href={a.download_url}
+                  download={a.name}
+                  size="sm"
+                  truncate
+                  display="block"
+                >
                   {a.name}
                 </Anchor>
               </div>
@@ -470,7 +615,10 @@ function Attachments({ password, writable }: { password: string; writable: boole
 }
 
 /** What each kind of item is called, and its icon. */
-const ITEM_KINDS: Record<ItemKind, { singular: string; plural: string; icon: ReactNode }> = {
+const ITEM_KINDS: Record<
+  ItemKind,
+  { singular: string; plural: string; icon: ReactNode }
+> = {
   password: {
     singular: "Password",
     plural: "Passwords",
@@ -484,7 +632,13 @@ const ITEM_KINDS: Record<ItemKind, { singular: string; plural: string; icon: Rea
 };
 
 /** A related item's name: a link to its page, for items that have one. */
-function RelatedName({ organization, item: r }: { organization: string; item: RelatedItem }) {
+function RelatedName({
+  organization,
+  item: r,
+}: {
+  organization: string;
+  item: RelatedItem;
+}) {
   const name = `${r.name}${r.archived ? " (archived)" : ""}`;
   if (r.item_type === "password" && r.short_id !== null) {
     return (
@@ -523,35 +677,61 @@ function RelatedItems({
 }) {
   const related = useQuery(relatedQueryOptions(p.id));
   const [adding, setAdding] = useState(false);
-  const all = useQuery({ ...organizationItemsQueryOptions(organization), enabled: adding });
+  const all = useQuery({
+    ...organizationItemsQueryOptions(organization),
+    enabled: adding,
+  });
   const add = useAddRelated(p.id);
   const remove = useRemoveRelated();
-  const linked = new Set((related.data ?? []).map((r) => `${r.item_type}:${r.item_id}`));
+  const linked = new Set(
+    (related.data ?? []).map((r) => `${r.item_type}:${r.item_id}`),
+  );
   // Every kind of item, a group each, in the order the server lists them.
   const groups = new Map<ItemKind, { value: string; label: string }[]>();
   for (const o of all.data ?? []) {
     const key = `${o.item_type}:${o.item_id}`;
-    if (o.archived || linked.has(key) || (o.item_type === "password" && o.item_id === p.id)) continue;
+    if (
+      o.archived ||
+      linked.has(key) ||
+      (o.item_type === "password" && o.item_id === p.id)
+    )
+      continue;
     const list = groups.get(o.item_type) ?? [];
-    list.push({ value: key, label: o.detail === "" ? o.name : `${o.name} (${o.detail})` });
+    list.push({
+      value: key,
+      label: o.detail === "" ? o.name : `${o.name} (${o.detail})`,
+    });
     groups.set(o.item_type, list);
   }
-  const choices = [...groups].map(([kind, items]) => ({ group: ITEM_KINDS[kind].plural, items }));
+  const choices = [...groups].map(([kind, items]) => ({
+    group: ITEM_KINDS[kind].plural,
+    items,
+  }));
 
   return (
     <Stack gap="xs">
-      {related.error !== null && <Failed what="The related items" error={related.error} />}
+      {related.error !== null && (
+        <Failed what="The related items" error={related.error} />
+      )}
       {related.data?.length === 0 && (
         <Text size="xs" c="dimmed">
           No related items
         </Text>
       )}
       {related.data !== undefined && related.data.length > 0 && (
-        <Stack gap={4} component="ul" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        <Stack
+          gap={4}
+          component="ul"
+          style={{ listStyle: "none", padding: 0, margin: 0 }}
+        >
           {related.data.map((r) => (
             <li key={r.id} className={classes.row}>
               <Tooltip label={ITEM_KINDS[r.item_type].singular} openDelay={300}>
-                <Box component="span" display="inline-flex" aria-label={ITEM_KINDS[r.item_type].singular}>
+                <Box
+                  component="span"
+                  display="inline-flex"
+                  aria-label={ITEM_KINDS[r.item_type].singular}
+                >
                   {ITEM_KINDS[r.item_type].icon}
                 </Box>
               </Tooltip>
@@ -592,7 +772,9 @@ function RelatedItems({
             <Select
               style={{ flex: 1 }}
               label="Item"
-              placeholder={all.isPending ? "Loading…" : "Search this organization"}
+              placeholder={
+                all.isPending ? "Loading…" : "Search this organization"
+              }
               data={choices}
               searchable
               autoFocus
@@ -600,12 +782,18 @@ function RelatedItems({
               value={null}
               onChange={(value) => {
                 const [kind, id] = value?.split(":") ?? [];
-                if ((kind === "password" || kind === "location") && id !== undefined) {
-                  add.mutate({ item_type: kind, item_id: id }, {
-                    onSuccess: () => {
-                      setAdding(false);
+                if (
+                  (kind === "password" || kind === "location") &&
+                  id !== undefined
+                ) {
+                  add.mutate(
+                    { item_type: kind, item_id: id },
+                    {
+                      onSuccess: () => {
+                        setAdding(false);
+                      },
                     },
-                  });
+                  );
                 }
               }}
               disabled={add.isPending}
@@ -647,10 +835,16 @@ function Revisions({
   version: number | undefined;
 }) {
   const revisions = useQuery(revisionsQueryOptions(p.id));
-  if (revisions.error !== null) return <Failed what="The revisions" error={revisions.error} />;
-  if (revisions.data === undefined) return <Loader size="xs" aria-label="Loading revisions" />;
+  if (revisions.error !== null)
+    return <Failed what="The revisions" error={revisions.error} />;
+  if (revisions.data === undefined)
+    return <Loader size="xs" aria-label="Loading revisions" />;
   return (
-    <Stack gap={4} component="ol" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+    <Stack
+      gap={4}
+      component="ol"
+      style={{ listStyle: "none", padding: 0, margin: 0 }}
+    >
       {revisions.data.map((r) => {
         const shown = version === undefined ? r.live : r.version_id === version;
         return (
@@ -664,7 +858,10 @@ function Revisions({
                 renderRoot={(props) => (
                   <Link
                     to="/organizations/$shortId/passwords/$passwordId"
-                    params={{ shortId: organization, passwordId: String(p.short_id) }}
+                    params={{
+                      shortId: organization,
+                      passwordId: String(p.short_id),
+                    }}
                     search={r.live ? {} : { version_id: r.version_id }}
                     {...props}
                   />
@@ -748,8 +945,8 @@ function Security({
             disabled={!writable}
             label={
               <>
-                All Papyrus users with access to <strong>{organizationName}</strong> can access this
-                password
+                All Papyrus users with access to{" "}
+                <strong>{organizationName}</strong> can access this password
               </>
             }
           />
@@ -769,7 +966,12 @@ function Security({
                   multiline
                   w="16rem"
                 >
-                  <Box component="span" c="dimmed" display="inline-flex" aria-label="About Only me">
+                  <Box
+                    component="span"
+                    c="dimmed"
+                    display="inline-flex"
+                    aria-label="About Only me"
+                  >
                     <IconInfoCircle aria-hidden size="1rem" />
                   </Box>
                 </Tooltip>
@@ -780,11 +982,16 @@ function Security({
       </Radio.Group>
       {level === "specific" && (
         <Stack gap="sm">
-          {options.error !== null && <Failed what="The users and groups" error={options.error} />}
+          {options.error !== null && (
+            <Failed what="The users and groups" error={options.error} />
+          )}
           <MultiSelect
             label="Groups"
             placeholder="Search groups"
-            data={(options.data?.groups ?? []).map((g) => ({ value: g.id, label: g.name }))}
+            data={(options.data?.groups ?? []).map((g) => ({
+              value: g.id,
+              label: g.name,
+            }))}
             searchable
             clearable
             disabled={!writable}
@@ -797,7 +1004,10 @@ function Security({
             placeholder="Search users"
             data={(options.data?.users ?? []).map((u) => ({
               value: u.id,
-              label: u.name === "" ? (u.email ?? u.id) : `${u.name} (${u.email ?? ""})`,
+              label:
+                u.name === ""
+                  ? (u.email ?? u.id)
+                  : `${u.name} (${u.email ?? ""})`,
             }))}
             searchable
             clearable
@@ -807,7 +1017,8 @@ function Security({
             onChange={setUsers}
           />
           <Text size="xs" c="dimmed">
-            You{mine ? "" : ", its creator"} and administrators can always see it.
+            You{mine ? "" : ", its creator"} and administrators can always see
+            it.
           </Text>
           {writable && dirty && (
             <Group gap="sm">

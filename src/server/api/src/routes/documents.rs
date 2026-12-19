@@ -174,6 +174,8 @@ pub struct DocumentStatusRef {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DocumentFolderView {
     pub id: Uuid,
+    /// A shorter id for addresses, such as `?folder=123456789`.
+    pub short_id: i64,
     /// The folder it is in; `null` at the top level.
     #[schema(required = true)]
     pub parent_id: Option<Uuid>,
@@ -188,6 +190,7 @@ impl From<db::documents::Folder> for DocumentFolderView {
     fn from(f: db::documents::Folder) -> Self {
         Self {
             id: f.id,
+            short_id: f.short_id,
             parent_id: f.parent_id,
             name: f.name,
             created_at: f.created_at,

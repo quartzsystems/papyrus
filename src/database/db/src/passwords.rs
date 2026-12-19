@@ -44,6 +44,8 @@ fn aad(purpose: &[u8], id: Uuid) -> Vec<u8> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
     pub id: Uuid,
+    /// A shorter id for addresses, such as `?folder=123456789`.
+    pub short_id: i64,
     pub organization_id: OrganizationId,
     /// The folder it is in; `None` at the top level.
     pub parent_id: Option<Uuid>,
@@ -627,7 +629,7 @@ pub async fn folders<'e>(
     organization: OrganizationId,
 ) -> Result<Vec<Folder>, Error> {
     let rows = sqlx::query!(
-        "select id, organization_id, parent_id, name, created_at, updated_at from password_folders
+        "select id, short_id, organization_id, parent_id, name, created_at, updated_at from password_folders
          where organization_id = $1 order by lower(name), id",
         organization.as_uuid()
     )
@@ -637,6 +639,7 @@ pub async fn folders<'e>(
         .into_iter()
         .map(|r| Folder {
             id: r.id,
+            short_id: r.short_id,
             organization_id: OrganizationId::from_uuid(r.organization_id),
             parent_id: r.parent_id,
             name: r.name,
@@ -648,7 +651,7 @@ pub async fn folders<'e>(
 
 pub async fn folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Folder, Error> {
     let r = sqlx::query!(
-        "select id, organization_id, parent_id, name, created_at, updated_at from password_folders
+        "select id, short_id, organization_id, parent_id, name, created_at, updated_at from password_folders
          where id = $1",
         id
     )
@@ -657,6 +660,7 @@ pub async fn folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Folder, Err
     .ok_or(Error::NotFound)?;
     Ok(Folder {
         id: r.id,
+        short_id: r.short_id,
         organization_id: OrganizationId::from_uuid(r.organization_id),
         parent_id: r.parent_id,
         name: r.name,

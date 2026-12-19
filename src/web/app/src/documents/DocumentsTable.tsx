@@ -19,7 +19,7 @@ import { Link } from "@tanstack/react-router";
 import { useCan } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
 import classes from "../folders/FolderTable.module.css";
-import { holdsLabel } from "../folders/tree";
+import { folderSearch, holdsLabel } from "../folders/tree";
 import { useFolderDrag, type Dragging } from "../folders/useFolderDrag";
 import type { DocumentFolder, DocumentView } from "./queries";
 import { statusColor } from "./statuses";
@@ -210,7 +210,7 @@ export function DocumentsTable({
                     <Link
                       to="/organizations/$shortId/documents"
                       params={{ shortId: organization }}
-                      search={{ folder: r.folder.id }}
+                      search={folderSearch(r.folder)}
                       {...props}
                     />
                   )}
@@ -319,8 +319,8 @@ export function DocumentsTable({
           <Group gap={4} justify="flex-end" wrap="nowrap">
             {canEdit &&
               !archived &&
-              // A PDF is shown as it is: there is nothing of it to edit.
-              d.file?.file_type !== "pdf" &&
+              // An uploaded file is shown as it is: there is nothing of it to edit.
+              d.kind !== "file" &&
               (opens(d) ? (
                 <Tooltip label="Edit" openDelay={400}>
                   <ActionIcon

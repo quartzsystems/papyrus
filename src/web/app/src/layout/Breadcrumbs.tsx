@@ -10,14 +10,14 @@ import classes from "./Breadcrumbs.module.css";
 export interface TrailCrumb {
   label: string;
   /** The search of its link, on the page's own address. */
-  search: Record<string, string>;
+  search: Record<string, string | number>;
 }
 
 interface Crumb {
   id: string;
   label: string | ComponentType;
   to: LinkProps["to"];
-  search?: Record<string, string>;
+  search?: Record<string, string | number>;
 }
 
 /**

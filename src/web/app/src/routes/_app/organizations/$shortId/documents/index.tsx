@@ -48,17 +48,18 @@ import {
 } from "../../../../../documents/queries";
 import { DeleteFoldersModal } from "../../../../../folders/DeleteFoldersModal";
 import { FolderModal } from "../../../../../folders/FolderModal";
+import { folderByShortId, folderParam } from "../../../../../folders/tree";
 import type { Dragging } from "../../../../../folders/useFolderDrag";
 import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../../organizations/OrganizationPage";
 
 export interface DocumentsSearch {
   /** The folder being shown; absent for the top level. */
-  folder?: string;
+  folder?: number;
 }
 
 export const Route = createFileRoute("/_app/organizations/$shortId/documents/")({
   validateSearch: (search: Record<string, unknown>): DocumentsSearch =>
-    typeof search.folder === "string" && search.folder !== "" ? { folder: search.folder } : {},
+    folderParam(search),
   component: DocumentsPage,
 });
 
@@ -73,7 +74,7 @@ function matches(d: DocumentView, q: string): boolean {
 function DocumentsPage() {
   useOrganizationPageTitle("Documents");
   const { shortId } = Route.useParams();
-  const { folder: folderId } = Route.useSearch();
+  const { folder: folderShortId } = Route.useSearch();
   const org = useCurrentOrganization().data;
   const writable = org !== undefined && org.archived_at === null;
   const canCreate = useCan("documentation.create") && writable;
@@ -106,7 +107,9 @@ function DocumentsPage() {
   const q = search.trim().toLowerCase();
   const data = list.data;
   const folders = data?.folders ?? [];
-  const folder = folderId === undefined ? undefined : folders.find((f) => f.id === folderId);
+  // The address names the folder by its short id; the rest goes by its id.
+  const folder = folderByShortId(folders, folderShortId);
+  const folderId = folderShortId === undefined ? undefined : (folder?.id ?? String(folderShortId));
   const visible = (data?.documents ?? []).filter((d) => includeArchived || d.archived_at === null);
   const folderRow = (f: DocumentFolder): DocumentRow => ({
     kind: "folder",

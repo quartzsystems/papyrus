@@ -583,7 +583,7 @@ async fn pdf_and_text_files_upload_as_documents(pool: PgPool) {
         .json()["short_id"]
         .as_i64()
         .unwrap();
-    let folder = app
+    let manuals = app
         .send(
             Method::POST,
             &format!("/api/v1/organizations/{org}/document-folders"),
@@ -591,10 +591,11 @@ async fn pdf_and_text_files_upload_as_documents(pool: PgPool) {
             &ann,
         )
         .await
-        .json()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+        .json();
+    // Folders have a nine-digit id for addresses, as documents do.
+    let short = manuals["short_id"].as_i64().unwrap();
+    assert!((100_000_000..1_000_000_000).contains(&short));
+    let folder = manuals["id"].as_str().unwrap().to_owned();
     let upload = |name: String, data: Vec<u8>| {
         let app = &app;
         let ann = &ann;

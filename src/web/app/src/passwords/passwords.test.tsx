@@ -14,13 +14,18 @@ const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp");
 const ORG = String(ACME.short_id);
 const NETWORK = {
   id: "0192f0c4-0000-7000-8000-0000000000f1",
+  short_id: 500000001,
   parent_id: null,
   name: "Network",
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };
 
-function password(id: string, name: string, extra: Record<string, unknown> = {}) {
+function password(
+  id: string,
+  name: string,
+  extra: Record<string, unknown> = {},
+) {
   return {
     id,
     short_id: 200000000 + Number.parseInt(id.slice(-4), 16),
@@ -49,13 +54,19 @@ const ROUTER = password("0192f0c4-0000-7000-8000-0000000000b1", "Core Router", {
   category: "Network",
   has_otp: true,
 });
-const WIFI = password("0192f0c4-0000-7000-8000-0000000000b2", "Guest Wi-Fi", { category: "Wireless" });
+const WIFI = password("0192f0c4-0000-7000-8000-0000000000b2", "Guest Wi-Fi", {
+  category: "Wireless",
+});
 /** As GET /passwords/{id} answers. */
-function detail(p: ReturnType<typeof password>, extra: Record<string, unknown> = {}) {
+function detail(
+  p: ReturnType<typeof password>,
+  extra: Record<string, unknown> = {},
+) {
   return {
     ...p,
     notes: "",
     folder_name: null,
+    folder_short_id: null,
     access: "organization",
     access_user_ids: [],
     access_group_ids: [],
@@ -113,11 +124,15 @@ describe("Passwords", () => {
     signIn(ADA);
     const user = userEvent.setup();
     renderApp(`/organizations/${ORG}/passwords`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Passwords" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Passwords" }),
+    ).toBeTruthy();
     // No organization header above it.
     expect(screen.queryByRole("heading", { name: "Acme Corp" })).toBeNull();
 
-    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Passwords" }),
+    );
     expect(table.getByText("Network")).toBeTruthy();
     expect(table.getByText("1 Password")).toBeTruthy();
     // The sidebar counts them.
@@ -129,16 +144,23 @@ describe("Passwords", () => {
     expect(table.queryByText("Old VPN")).toBeNull();
     expect(screen.getByText("1 of 3")).toBeTruthy();
 
-    await user.click(screen.getByRole("checkbox", { name: "Include Archived" }));
+    await user.click(
+      screen.getByRole("checkbox", { name: "Include Archived" }),
+    );
     expect(table.getByText("Old VPN")).toBeTruthy();
     expect(table.getByText("Archived")).toBeTruthy();
     expect(screen.getByText("2 of 3")).toBeTruthy();
     expect(table.getByRole("button", { name: "Restore Old VPN" })).toBeTruthy();
 
     // Searching looks in folders too.
-    await user.type(screen.getByRole("textbox", { name: "Search passwords" }), "router");
+    await user.type(
+      screen.getByRole("textbox", { name: "Search passwords" }),
+      "router",
+    );
     expect(table.getByText("Core Router")).toBeTruthy();
-    expect(table.getByRole("img", { name: "Has a one-time password" })).toBeTruthy();
+    expect(
+      table.getByRole("img", { name: "Has a one-time password" }),
+    ).toBeTruthy();
     expect(screen.getByText("1 of 3")).toBeTruthy();
   });
 
@@ -151,26 +173,42 @@ describe("Passwords", () => {
       return result(200, { password: "s3cret!" });
     });
     renderApp(`/organizations/${ORG}/passwords`);
-    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Passwords" }),
+    );
     await user.click(table.getByRole("link", { name: "Network" }));
     // The folder is named in the breadcrumb bar; the heading stays.
-    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-    expect((await crumbs.findByRole("link", { name: "Network" })).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("heading", { level: 1, name: "Passwords" })).toBeTruthy();
+    const crumbs = within(
+      screen.getByRole("navigation", { name: "Breadcrumb" }),
+    );
+    expect(
+      (await crumbs.findByRole("link", { name: "Network" })).getAttribute(
+        "aria-current",
+      ),
+    ).toBe("page");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Passwords" }),
+    ).toBeTruthy();
     const inFolder = within(screen.getByRole("table", { name: "Passwords" }));
     expect(inFolder.getByText("Core Router")).toBeTruthy();
     expect(inFolder.queryByText("Guest Wi-Fi")).toBeNull();
 
-    await user.click(inFolder.getByRole("button", { name: "Copy username of Core Router" }));
+    await user.click(
+      inFolder.getByRole("button", { name: "Copy username of Core Router" }),
+    );
     await waitFor(async () => {
       expect(await copied()).toBe("admin");
     });
-    await user.click(inFolder.getByRole("button", { name: "Copy password of Core Router" }));
+    await user.click(
+      inFolder.getByRole("button", { name: "Copy password of Core Router" }),
+    );
     await waitFor(async () => {
       expect(await copied()).toBe("s3cret!");
     });
     expect(reveals).toBe(1);
-    const open = inFolder.getByRole("link", { name: "Open Core Router in a new tab" });
+    const open = inFolder.getByRole("link", {
+      name: "Open Core Router in a new tab",
+    });
     expect(open.getAttribute("href")).toBe("https://10.0.0.1:8443");
     expect(open.getAttribute("rel")).toBe("noopener noreferrer");
   });
@@ -178,26 +216,56 @@ describe("Passwords", () => {
   it.each([
     ["page", ""],
     ["edit page", "/edit"],
-  ])("names the folders a password is in in the breadcrumbs, on its %s", async (_, page) => {
-    signIn(ADA);
-    respond("GET", "/api/v1/passwords/{id}", 200, detail(ROUTER, { folder_name: "Network" }));
-    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}${page}`);
-    const crumbs = within(await screen.findByRole("navigation", { name: "Breadcrumb" }));
-    const network = await crumbs.findByRole("link", { name: "Network" });
-    expect(network.getAttribute("href")).toContain(`folder=${NETWORK.id}`);
-    const trail = crumbs.getAllByRole("link").map((l) => l.textContent);
-    const at = trail.indexOf("Passwords");
-    expect(trail.slice(at, at + 3)).toEqual(["Passwords", "Network", "Core Router"]);
-  });
+  ])(
+    "names the folders a password is in in the breadcrumbs, on its %s",
+    async (_, page) => {
+      signIn(ADA);
+      respond(
+        "GET",
+        "/api/v1/passwords/{id}",
+        200,
+        detail(ROUTER, {
+          folder_name: "Network",
+          folder_short_id: NETWORK.short_id,
+        }),
+      );
+      renderApp(
+        `/organizations/${ORG}/passwords/${String(ROUTER.short_id)}${page}`,
+      );
+      const crumbs = within(
+        await screen.findByRole("navigation", { name: "Breadcrumb" }),
+      );
+      const network = await crumbs.findByRole("link", { name: "Network" });
+      expect(network.getAttribute("href")).toContain(
+        `folder=${String(NETWORK.short_id)}`,
+      );
+      const trail = crumbs.getAllByRole("link").map((l) => l.textContent);
+      const at = trail.indexOf("Passwords");
+      expect(trail.slice(at, at + 3)).toEqual([
+        "Passwords",
+        "Network",
+        "Core Router",
+      ]);
+    },
+  );
 
   it("creates and renames folders from New and the folder's pencil", async () => {
     signIn(ADA);
     const user = userEvent.setup();
     const sent: unknown[] = [];
-    respondWith("POST", "/api/v1/organizations/{id}/password-folders", (body) => {
-      sent.push(body);
-      return result(201, { ...NETWORK, id: "0192f0c4-0000-7000-8000-0000000000f2", name: "Servers" });
-    });
+    respondWith(
+      "POST",
+      "/api/v1/organizations/{id}/password-folders",
+      (body) => {
+        sent.push(body);
+        return result(201, {
+          ...NETWORK,
+          id: "0192f0c4-0000-7000-8000-0000000000f2",
+          short_id: 500000012,
+          name: "Servers",
+        });
+      },
+    );
     respondWith("PATCH", "/api/v1/password-folders/{id}", (body) => {
       sent.push(body);
       return result(200, { ...NETWORK, name: "Networking" });
@@ -205,21 +273,30 @@ describe("Passwords", () => {
     renderApp(`/organizations/${ORG}/passwords`);
     await user.click(await screen.findByRole("button", { name: "New" }));
     await user.click(await screen.findByRole("menuitem", { name: "Folder" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "New Folder" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "New Folder" }),
+    );
     await user.type(dialog.getByRole("textbox", { name: "Name" }), "Servers");
     await user.click(dialog.getByRole("button", { name: "Create Folder" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    await user.click(screen.getByRole("button", { name: "Rename folder Network" }));
-    const rename = within(await screen.findByRole("dialog", { name: "Rename Folder" }));
+    await user.click(
+      screen.getByRole("button", { name: "Rename folder Network" }),
+    );
+    const rename = within(
+      await screen.findByRole("dialog", { name: "Rename Folder" }),
+    );
     const name = rename.getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "Networking");
     await user.click(rename.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(sent).toEqual([{ name: "Servers", parent_id: null }, { name: "Networking" }]);
+      expect(sent).toEqual([
+        { name: "Servers", parent_id: null },
+        { name: "Networking" },
+      ]);
     });
   });
 
@@ -232,13 +309,25 @@ describe("Passwords", () => {
       return result(201, detail(WIFI));
     });
     respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
-    renderApp(`/organizations/${ORG}/passwords?folder=${NETWORK.id}`);
+    renderApp(
+      `/organizations/${ORG}/passwords?folder=${String(NETWORK.short_id)}`,
+    );
     await user.click(await screen.findByRole("button", { name: "New" }));
     await user.click(await screen.findByRole("menuitem", { name: "Password" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Create Password" })).toBeTruthy();
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Guest Wi-Fi");
-    await user.type(screen.getByLabelText(/^Password/, { selector: "input" }), "password");
-    expect(screen.getByRole("img", { name: "Password strength: Very Weak" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Create Password" }),
+    ).toBeTruthy();
+    await user.type(
+      screen.getByRole("textbox", { name: "Name" }),
+      "Guest Wi-Fi",
+    );
+    await user.type(
+      screen.getByLabelText(/^Password/, { selector: "input" }),
+      "password",
+    );
+    expect(
+      screen.getByRole("img", { name: "Password strength: Very Weak" }),
+    ).toBeTruthy();
 
     // The Admin list first, then this organization's own, each once.
     await user.click(screen.getByLabelText("Category", { selector: "input" }));
@@ -252,15 +341,29 @@ describe("Passwords", () => {
     expect(listbox.getByText("Used in this organization")).toBeTruthy();
     await user.click(listbox.getByRole("option", { name: "Wireless" }));
 
-    // Security: shared with a user by name.
-    const security = within(screen.getByRole("complementary", { name: "Security" }));
-    expect(security.getByRole("radio", { name: /All users with access to Acme Corp/ })).toBeTruthy();
+    // Security, in the same sidebar as a saved password's: shared with a user by name.
+    const aside = within(
+      screen.getByRole("complementary", { name: "Password sidebar" }),
+    );
+    expect(
+      aside.getByText("Files can be attached once the password is saved."),
+    ).toBeTruthy();
+    const security = within(aside.getByRole("region", { name: "Security" }));
+    expect(
+      security.getByRole("radio", {
+        name: /All users with access to Acme Corp/,
+      }),
+    ).toBeTruthy();
     await user.click(security.getByRole("radio", { name: /Specific groups/ }));
     await user.click(security.getByLabelText("Users", { selector: "input" }));
-    await user.click(await screen.findByRole("option", { name: /Grace Hopper/ }));
+    await user.click(
+      await screen.findByRole("option", { name: /Grace Hopper/ }),
+    );
 
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ }),
+    ).toBeTruthy();
     expect(sent).toMatchObject({
       name: "Guest Wi-Fi",
       password: "password",
@@ -280,9 +383,15 @@ describe("Passwords", () => {
       "GET",
       "/api/v1/passwords/{id}",
       200,
-      detail(ROUTER, { notes: "Rack 2, top unit.", folder_name: "Network" }),
+      detail(ROUTER, {
+        notes: "Rack 2, top unit.",
+        folder_name: "Network",
+        folder_short_id: NETWORK.short_id,
+      }),
     );
-    respond("POST", "/api/v1/passwords/{id}/reveal", 200, { password: "s3cret!" });
+    respond("POST", "/api/v1/passwords/{id}/reveal", 200, {
+      password: "s3cret!",
+    });
     respond("POST", "/api/v1/passwords/{id}/otp", 200, {
       code: "123456",
       seconds_remaining: 20,
@@ -290,9 +399,16 @@ describe("Passwords", () => {
     });
     renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}`);
     // The category follows the name, as in the list.
-    expect(await screen.findByRole("heading", { level: 1, name: "Core Router Network" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Core Router Network",
+      }),
+    ).toBeTruthy();
     expect(document.title).toContain("Core Router");
-    expect(screen.getByRole("img", { name: "Password strength: Strong" })).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Password strength: Strong" }),
+    ).toBeTruthy();
     expect(screen.queryByText("s3cret!")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Show Password" }));
@@ -311,7 +427,9 @@ describe("Passwords", () => {
     expect(screen.getByText("Rack 2, top unit.")).toBeTruthy();
     expect(screen.getByText("Password Changed")).toBeTruthy();
     expect(screen.getByText(/ago$/)).toBeTruthy();
-    const sidebar = within(screen.getByRole("complementary", { name: "Password sidebar" }));
+    const sidebar = within(
+      screen.getByRole("complementary", { name: "Password sidebar" }),
+    );
     expect(sidebar.getByRole("link", { name: "Edit" })).toBeTruthy();
     expect(sidebar.getByRole("button", { name: "Archive" })).toBeTruthy();
   });
@@ -320,7 +438,9 @@ describe("Passwords", () => {
     signIn(ADA);
     respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
     renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
-    expect(await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ }),
+    ).toBeTruthy();
     expect(screen.getByText("Password Strength")).toBeTruthy();
     expect(screen.queryByText("One-Time Password")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show OTP" })).toBeNull();
@@ -339,7 +459,8 @@ describe("Passwords", () => {
         created_at: "2026-02-01T12:00:00Z",
         created_by: ADA.id,
         created_by_name: "Ada Lovelace",
-        download_url: "/api/v1/attachments/0192f0c4-0000-7000-8000-0000000000c1/download",
+        download_url:
+          "/api/v1/attachments/0192f0c4-0000-7000-8000-0000000000c1/download",
       },
     ]);
     respond("GET", "/api/v1/passwords/{id}/related-items", 200, [
@@ -358,12 +479,18 @@ describe("Passwords", () => {
       revision(300000001, "2026-08-20T11:57:00Z"),
     ]);
     const uploads: unknown[] = [];
-    respondWith("POST", "/api/v1/passwords/{id}/attachments", (_body, request) => {
-      uploads.push(request.params?.query);
-      return result(201, {});
-    });
+    respondWith(
+      "POST",
+      "/api/v1/passwords/{id}/attachments",
+      (_body, request) => {
+        uploads.push(request.params?.query);
+        return result(201, {});
+      },
+    );
     renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}`);
-    const sidebar = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+    const sidebar = within(
+      await screen.findByRole("complementary", { name: "Password sidebar" }),
+    );
 
     const file = await sidebar.findByRole("link", { name: "rack diagram.pdf" });
     expect(file.getAttribute("href")).toBe(
@@ -380,7 +507,9 @@ describe("Passwords", () => {
     });
 
     const wifi = await sidebar.findByRole("link", { name: "Guest Wi-Fi" });
-    expect(wifi.getAttribute("href")).toBe(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+    expect(wifi.getAttribute("href")).toBe(
+      `/organizations/${ORG}/passwords/${String(WIFI.short_id)}`,
+    );
 
     // The live version is current; an older one is addressed by its version id.
     const versions = await sidebar.findAllByRole("link", { name: /2026/ });
@@ -400,9 +529,30 @@ describe("Passwords", () => {
     const user = userEvent.setup();
     respond("GET", "/api/v1/passwords/{id}", 200, detail(ROUTER));
     respond("GET", "/api/v1/organizations/{id}/items", 200, [
-      { item_type: "password", item_id: ROUTER.id, short_id: ROUTER.short_id, name: "Core Router", detail: "Network", archived: false },
-      { item_type: "password", item_id: WIFI.id, short_id: WIFI.short_id, name: "Guest Wi-Fi", detail: "Wireless", archived: false },
-      { item_type: "location", item_id: "0192f0c4-0000-7000-8000-0000000000a7", short_id: null, name: "Head Office", detail: "Springfield", archived: false },
+      {
+        item_type: "password",
+        item_id: ROUTER.id,
+        short_id: ROUTER.short_id,
+        name: "Core Router",
+        detail: "Network",
+        archived: false,
+      },
+      {
+        item_type: "password",
+        item_id: WIFI.id,
+        short_id: WIFI.short_id,
+        name: "Guest Wi-Fi",
+        detail: "Wireless",
+        archived: false,
+      },
+      {
+        item_type: "location",
+        item_id: "0192f0c4-0000-7000-8000-0000000000a7",
+        short_id: null,
+        name: "Head Office",
+        detail: "Springfield",
+        archived: false,
+      },
     ]);
     let sent: unknown;
     respondWith("POST", "/api/v1/passwords/{id}/related-items", (body) => {
@@ -410,17 +560,26 @@ describe("Passwords", () => {
       return result(201, {});
     });
     renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}`);
-    const sidebar = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
-    await user.click(await sidebar.findByRole("button", { name: "Add Related Item" }));
+    const sidebar = within(
+      await screen.findByRole("complementary", { name: "Password sidebar" }),
+    );
+    await user.click(
+      await sidebar.findByRole("button", { name: "Add Related Item" }),
+    );
     await user.click(sidebar.getByLabelText("Item", { selector: "input" }));
     const listbox = within(await screen.findByRole("listbox"));
     expect(listbox.getByText("Passwords")).toBeTruthy();
     expect(listbox.getByText("Locations")).toBeTruthy();
     // Not the password itself.
     expect(listbox.queryByRole("option", { name: /Core Router/ })).toBeNull();
-    await user.click(listbox.getByRole("option", { name: "Head Office (Springfield)" }));
+    await user.click(
+      listbox.getByRole("option", { name: "Head Office (Springfield)" }),
+    );
     await waitFor(() => {
-      expect(sent).toEqual({ item_type: "location", item_id: "0192f0c4-0000-7000-8000-0000000000a7" });
+      expect(sent).toEqual({
+        item_type: "location",
+        item_id: "0192f0c4-0000-7000-8000-0000000000a7",
+      });
     });
   });
 
@@ -430,24 +589,36 @@ describe("Passwords", () => {
     respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
     respond("GET", "/api/v1/passwords/{id}/revisions", 200, [
       revision(300000002, "2026-08-20T11:58:00Z", true),
-      { ...revision(300000001, "2026-08-20T11:57:00Z"), created_by: null, created_by_name: null },
+      {
+        ...revision(300000001, "2026-08-20T11:57:00Z"),
+        created_by: null,
+        created_by_name: null,
+      },
     ]);
     renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
-    const aside = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+    const aside = within(
+      await screen.findByRole("complementary", { name: "Password sidebar" }),
+    );
     // A version saved by no one known shows no name, not "Unknown".
     expect(await aside.findAllByText("Ada Lovelace")).toHaveLength(1);
     expect(aside.queryByText("Unknown")).toBeNull();
 
-    await user.click(aside.getByRole("button", { name: "Collapse password sidebar" }));
-    expect(await aside.findByRole("button", { name: "Revisions: 2" })).toBeTruthy();
+    await user.click(
+      aside.getByRole("button", { name: "Collapse password sidebar" }),
+    );
+    expect(
+      await aside.findByRole("button", { name: "Revisions: 2" }),
+    ).toBeTruthy();
     expect(aside.getByRole("button", { name: "Attachments: 0" })).toBeTruthy();
     expect(aside.queryByRole("button", { name: "Archive" })).toBeNull();
     expect(localStorage.getItem("papyrus.aside.collapsed")).toBe("true");
     await user.click(aside.getByRole("button", { name: "Revisions: 2" }));
     expect(await aside.findByRole("button", { name: "Archive" })).toBeTruthy();
-    expect(aside.getByRole("separator", { name: "Resize password sidebar" }).getAttribute("aria-valuenow")).toBe(
-      "420",
-    );
+    expect(
+      aside
+        .getByRole("separator", { name: "Resize password sidebar" })
+        .getAttribute("aria-valuenow"),
+    ).toBe("420");
   });
 
   it("shows a saved version and replaces the live one with it", async () => {
@@ -468,24 +639,48 @@ describe("Passwords", () => {
       return result(200, { password: "older!" });
     });
     let restored: unknown;
-    respondWith("POST", "/api/v1/passwords/{id}/revisions/{version_id}/restore", (_body, request) => {
-      restored = request.params?.path;
-      return result(200, detail(ROUTER));
-    });
-    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}?version_id=300000001`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Old Router Network" })).toBeTruthy();
-    expect(screen.getByText(/You are viewing the Password version from/)).toBeTruthy();
+    respondWith(
+      "POST",
+      "/api/v1/passwords/{id}/revisions/{version_id}/restore",
+      (_body, request) => {
+        restored = request.params?.path;
+        return result(200, detail(ROUTER));
+      },
+    );
+    renderApp(
+      `/organizations/${ORG}/passwords/${String(ROUTER.short_id)}?version_id=300000001`,
+    );
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Old Router Network",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/You are viewing the Password version from/),
+    ).toBeTruthy();
     expect(screen.queryByText("One-Time Password")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show Password" }));
     expect(await screen.findByText("older!")).toBeTruthy();
     expect(revealed).toEqual([{ version_id: 300000001 }]);
 
-    await user.click(screen.getByRole("button", { name: "Replace live version with this version now." }));
+    await user.click(
+      screen.getByRole("button", {
+        name: "Replace live version with this version now.",
+      }),
+    );
     await waitFor(() => {
       expect(restored).toEqual({ id: ROUTER.id, version_id: 300000001 });
     });
-    expect(await screen.findByRole("heading", { level: 1, name: "Core Router Network" })).toBeTruthy();
-    expect(screen.queryByText(/You are viewing the Password version/)).toBeNull();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Core Router Network",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/You are viewing the Password version/),
+    ).toBeNull();
   });
 
   it("changes who can access a password from the sidebar's Security", async () => {
@@ -498,31 +693,50 @@ describe("Passwords", () => {
       return result(200, detail(WIFI, { access: "private" }));
     });
     renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
-    const sidebar = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+    const sidebar = within(
+      await screen.findByRole("complementary", { name: "Password sidebar" }),
+    );
     await user.click(sidebar.getByRole("button", { name: "Security" }));
     expect(
-      await sidebar.findByRole("radio", { name: /All Papyrus users with access to Acme Corp/ }),
+      await sidebar.findByRole("radio", {
+        name: /All Papyrus users with access to Acme Corp/,
+      }),
     ).toBeTruthy();
     await user.click(sidebar.getByRole("radio", { name: /Only me/ }));
     await waitFor(() => {
-      expect(sent).toEqual([{ access: "private", access_user_ids: [], access_group_ids: [] }]);
+      expect(sent).toEqual([
+        { access: "private", access_user_ids: [], access_group_ids: [] },
+      ]);
     });
   });
 
   it("edits a password without its access, which the sidebar keeps", async () => {
     signIn(ADA);
     const user = userEvent.setup();
-    respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI, { access: "specific" }));
+    respond(
+      "GET",
+      "/api/v1/passwords/{id}",
+      200,
+      detail(WIFI, { access: "specific" }),
+    );
     let sent: Record<string, unknown> | undefined;
     respondWith("PATCH", "/api/v1/passwords/{id}", (body) => {
       sent = body as Record<string, unknown>;
       return result(200, detail(WIFI));
     });
     renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}/edit`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Edit Password" })).toBeTruthy();
-    expect(screen.queryByRole("complementary", { name: "Security" })).toBeNull();
-    const sidebar = within(screen.getByRole("complementary", { name: "Password sidebar" }));
-    expect(sidebar.getByRole("link", { name: "Edit" }).getAttribute("aria-current")).toBe("page");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Edit Password" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("complementary", { name: "Security" }),
+    ).toBeNull();
+    const sidebar = within(
+      screen.getByRole("complementary", { name: "Password sidebar" }),
+    );
+    expect(
+      sidebar.getByRole("link", { name: "Edit" }).getAttribute("aria-current"),
+    ).toBe("page");
     await user.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(sent).toBeDefined();
@@ -535,7 +749,9 @@ describe("Passwords", () => {
     signIn(GRACE);
     respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
     renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
-    expect(await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ }),
+    ).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
@@ -564,11 +780,17 @@ describe("Passwords", () => {
       return result(204);
     });
     renderApp(`/organizations/${ORG}/passwords`);
-    const table = within(await screen.findByRole("table", { name: "Passwords" }));
-    await user.click(table.getByRole("checkbox", { name: "Select folder Network" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Passwords" }),
+    );
+    await user.click(
+      table.getByRole("checkbox", { name: "Select folder Network" }),
+    );
     expect(screen.getByText("1 selected")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Delete Folder" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Delete Folder" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Delete Folder" }),
+    );
     expect(dialog.getByText(/The 1 item in it move up one level/)).toBeTruthy();
     await user.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => {
@@ -584,12 +806,18 @@ describe("Passwords", () => {
       return result(200, detail(WIFI));
     });
     renderApp(`/organizations/${ORG}/passwords`);
-    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Passwords" }),
+    );
     const wifi = table.getByText("Guest Wi-Fi").closest("tr");
     const folder = table.getByText("Network").closest("tr");
     if (wifi === null || folder === null) throw new Error("rows not found");
     expect(wifi.getAttribute("draggable")).toBe("true");
-    const dataTransfer = { setData: () => undefined, effectAllowed: "", dropEffect: "" };
+    const dataTransfer = {
+      setData: () => undefined,
+      effectAllowed: "",
+      dropEffect: "",
+    };
     fireEvent.dragStart(wifi, { dataTransfer });
     fireEvent.dragOver(folder, { dataTransfer });
     expect(folder.hasAttribute("data-drop-target")).toBe(true);
@@ -602,10 +830,16 @@ describe("Passwords", () => {
   it("nests folders: shows a folder's own, names the path, and moves folders by dragging", async () => {
     signIn(ADA);
     const user = userEvent.setup();
-    const VPNS = { ...NETWORK, id: "0192f0c4-0000-7000-8000-0000000000f2", name: "VPNs" };
+    const VPNS = {
+      ...NETWORK,
+      id: "0192f0c4-0000-7000-8000-0000000000f2",
+      short_id: 500000012,
+      name: "VPNs",
+    };
     const SITE = {
       ...NETWORK,
       id: "0192f0c4-0000-7000-8000-0000000000f3",
+      short_id: 500000013,
       parent_id: NETWORK.id,
       name: "Site A",
     };
@@ -621,12 +855,18 @@ describe("Passwords", () => {
       return result(200, VPNS);
     });
     const created: unknown[] = [];
-    respondWith("POST", "/api/v1/organizations/{id}/password-folders", (body) => {
-      created.push(body);
-      return result(201, VPNS);
-    });
+    respondWith(
+      "POST",
+      "/api/v1/organizations/{id}/password-folders",
+      (body) => {
+        created.push(body);
+        return result(201, VPNS);
+      },
+    );
     renderApp(`/organizations/${ORG}/passwords`);
-    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Passwords" }),
+    );
     // Site A is inside Network: not at the top.
     expect(table.queryByText("Site A")).toBeNull();
     expect(table.getByText("1 Folder, 1 Password")).toBeTruthy();
@@ -636,7 +876,11 @@ describe("Passwords", () => {
     const network = table.getByText("Network").closest("tr");
     if (vpns === null || network === null) throw new Error("rows not found");
     expect(vpns.getAttribute("draggable")).toBe("true");
-    const dataTransfer = { setData: () => undefined, effectAllowed: "", dropEffect: "" };
+    const dataTransfer = {
+      setData: () => undefined,
+      effectAllowed: "",
+      dropEffect: "",
+    };
     fireEvent.dragStart(vpns, { dataTransfer });
     // Not onto itself.
     fireEvent.dragOver(vpns, { dataTransfer });
@@ -651,14 +895,18 @@ describe("Passwords", () => {
     // Inside Network, then Site A: the breadcrumbs name the whole path.
     await user.click(table.getByRole("link", { name: "Network" }));
     await user.click(await screen.findByRole("link", { name: "Site A" }));
-    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+    const crumbs = within(
+      screen.getByRole("navigation", { name: "Breadcrumb" }),
+    );
     expect(await crumbs.findByRole("link", { name: "Site A" })).toBeTruthy();
     expect(crumbs.getByRole("link", { name: "Network" })).toBeTruthy();
 
     // A new folder here goes inside Site A.
     await user.click(screen.getByRole("button", { name: "New" }));
     await user.click(await screen.findByRole("menuitem", { name: "Folder" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "New Folder" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "New Folder" }),
+    );
     await user.type(dialog.getByRole("textbox", { name: "Name" }), "Racks");
     await user.click(dialog.getByRole("button", { name: "Create Folder" }));
     await waitFor(() => {

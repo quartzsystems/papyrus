@@ -252,13 +252,18 @@ All notable changes to Papyrus are recorded here. Add entries under
   the file. Its page shows it: a PDF's pages drawn by pdf.js (its legacy
   build, for browsers without the newest JavaScript), bundled and served by
   Papyrus itself, and a text file as written, at its own size. It downloads
-  from the page and archives like any other document; a text file renames
-  under Edit, and a PDF has no Edit. Contents are sealed on disk with the attachments; PDFs may be up
+  from the page and archives like any other document. Contents are sealed on disk with the attachments; PDFs may be up
   to 512 MiB and text files 16 MiB. Uploading and opening one are audited
   (migration 0029).
 - A password's page and its edit page show the folders it is in in the
   breadcrumbs.
 - Reading a stored file no longer makes the server panic once the whole file
   is sent, which left attachment downloads and file documents unfinished.
+- Folders have nine-digit ids, as passwords and documents do, and a folder's
+  address uses it: `?folder=123456789` (migration 0030).
+- Uploaded files have no Edit, on their page or in the table: they are shown
+  as they are.
+- Create Password has the same sidebar as a password's page: Security there,
+  and Attachments, Related Items and Revisions once it is saved.
 - Buttons hover alike: neutral ones light up gray, and Delete and Archive fill
   with the red of the tables' Delete.

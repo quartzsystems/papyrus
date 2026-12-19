@@ -124,14 +124,16 @@ async fn as_of(
             String::from_utf8(notes.to_vec()).map_err(ApiError::internal)?
         }
     };
-    live.folder_name = match r.folder_id {
+    let folder = match r.folder_id {
         None => None,
         Some(f) => match db::passwords::folder(&mut *conn, f).await {
-            Ok(folder) => Some(folder.name),
+            Ok(folder) => Some(folder),
             Err(db::Error::NotFound) => None,
             Err(e) => return Err(e.into()),
         },
     };
+    live.folder_short_id = folder.as_ref().map(|f| f.short_id);
+    live.folder_name = folder.map(|f| f.name);
     live.access = AccessLevel::from(r.access);
     live.access_user_ids.clone_from(&r.access_user_ids);
     live.access_group_ids.clone_from(&r.access_group_ids);

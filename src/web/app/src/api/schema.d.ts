@@ -1610,6 +1610,11 @@ export interface components {
              * @description The folder it is in; `null` at the top level.
              */
             parent_id: string | null;
+            /**
+             * Format: int64
+             * @description A shorter id for addresses, such as `?folder=123456789`.
+             */
+            short_id: number;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1703,6 +1708,11 @@ export interface components {
              * @description The folder it is in; `null` at the top level.
              */
             parent_id: string | null;
+            /**
+             * Format: int64
+             * @description A shorter id for addresses, such as `?folder=123456789`.
+             */
+            short_id: number;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1970,6 +1980,11 @@ export interface components {
             created_by: string | null;
             /** @description The folder's name, if it is in one. */
             folder_name: string | null;
+            /**
+             * Format: int64
+             * @description The folder's short id, for its address, if it is in one.
+             */
+            folder_short_id: number | null;
             notes: string;
         };
         /** @description All of an organization's passwords and folders. */

@@ -5,19 +5,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, useParams, useSearch } from "@tanstack/react-router";
 import { documentListQueryOptions } from "../../../../../documents/queries";
-import { folderPath } from "../../../../../folders/tree";
+import { folderByShortId, folderPath, folderSearch } from "../../../../../folders/tree";
 import type { TrailCrumb } from "../../../../../layout/Breadcrumbs";
 
 /** The folder the list shows and those above it, after "Documents" in the breadcrumb bar. */
 function useFolderCrumb(): TrailCrumb[] {
   const { shortId } = useParams({ strict: false });
-  const { folder: id }: { folder?: string } = useSearch({ strict: false });
+  // The folder by its short id, as the address names it.
+  const { folder: id }: { folder?: number } = useSearch({ strict: false });
   const list = useQuery({ ...documentListQueryOptions(shortId ?? ""), enabled: id !== undefined });
-  if (id === undefined) return [];
-  return folderPath(list.data?.folders ?? [], id).map((f) => ({
-    label: f.name,
-    search: { folder: f.id },
-  }));
+  const folders = list.data?.folders ?? [];
+  const folder = folderByShortId(folders, id);
+  if (folder === undefined) return [];
+  return folderPath(folders, folder.id).map((f) => ({ label: f.name, search: folderSearch(f) }));
 }
 
 // An organization's documents: their own headings, without the organization's.

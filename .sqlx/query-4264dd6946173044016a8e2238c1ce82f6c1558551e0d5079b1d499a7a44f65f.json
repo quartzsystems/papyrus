@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, organization_id, parent_id, name, created_at, updated_at from password_folders\n         where id = $1",
+  "query": "select id, short_id, organization_id, parent_id, name, created_at, updated_at from password_folders\n         where organization_id = $1 order by lower(name), id",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "password_folders",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "organization_id",
         "type_info": "Uuid",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "parent_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -78,11 +89,12 @@
     "nullable": [
       false,
       false,
+      false,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "25dc635e32cc1b6bc5fce16cfb4d9e762625c82439cc33e933beb2f0694c2491"
+  "hash": "4264dd6946173044016a8e2238c1ce82f6c1558551e0d5079b1d499a7a44f65f"
 }

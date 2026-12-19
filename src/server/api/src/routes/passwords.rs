@@ -150,6 +150,9 @@ pub struct PasswordDetail {
     /// The folder's name, if it is in one.
     #[schema(required = true)]
     pub folder_name: Option<String>,
+    /// The folder's short id, for its address, if it is in one.
+    #[schema(required = true)]
+    pub folder_short_id: Option<i64>,
     pub access: AccessLevel,
     /// With `specific` access: the users who may see it.
     pub access_user_ids: Vec<Uuid>,
@@ -192,6 +195,8 @@ impl From<db::passwords::Candidate> for AccessCandidate {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FolderView {
     pub id: Uuid,
+    /// A shorter id for addresses, such as `?folder=123456789`.
+    pub short_id: i64,
     /// The folder it is in; `null` at the top level.
     #[schema(required = true)]
     pub parent_id: Option<Uuid>,
@@ -206,6 +211,7 @@ impl From<db::passwords::Folder> for FolderView {
     fn from(f: db::passwords::Folder) -> Self {
         Self {
             id: f.id,
+            short_id: f.short_id,
             parent_id: f.parent_id,
             name: f.name,
             created_at: f.created_at,
@@ -463,15 +469,16 @@ pub(crate) async fn detail(
     } else {
         String::new()
     };
-    let folder_name = match p.folder_id {
-        Some(f) => Some(db::passwords::folder(&mut *conn, f).await?.name),
+    let folder = match p.folder_id {
+        Some(f) => Some(db::passwords::folder(&mut *conn, f).await?),
         None => None,
     };
     let (users, groups) = db::passwords::access_lists(&mut *conn, id).await?;
     Ok(PasswordDetail {
         password: PasswordView::from(&p),
         notes,
-        folder_name,
+        folder_short_id: folder.as_ref().map(|f| f.short_id),
+        folder_name: folder.map(|f| f.name),
         access: p.access.into(),
         access_user_ids: users.into_iter().map(Uuid::from).collect(),
         access_group_ids: groups.into_iter().map(Uuid::from).collect(),

@@ -21,7 +21,7 @@ import { DataTable, type Column } from "../components/DataTable";
 import { CopyButton } from "./CopyButton";
 import { oneTimeCode, openableUrl, revealPassword, type Folder, type PasswordView } from "./queries";
 import classes from "../folders/FolderTable.module.css";
-import { holdsLabel } from "../folders/tree";
+import { folderSearch, holdsLabel } from "../folders/tree";
 import { useFolderDrag, type Dragging } from "../folders/useFolderDrag";
 
 /** A row: a folder (with how many folders and passwords it holds) or a password. */
@@ -162,7 +162,7 @@ export function PasswordsTable({
                 <Link
                   to="/organizations/$shortId/passwords"
                   params={{ shortId: organization }}
-                  search={{ folder: r.folder.id }}
+                  search={folderSearch(r.folder)}
                   {...props}
                 />
               )}

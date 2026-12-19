@@ -35,3 +35,24 @@ export function holdsLabel(folders: number, items: number, noun: { one: string; 
   const parts = folders > 0 ? [n(folders, "Folder", "Folders")] : [];
   return [...parts, n(items, noun.one, noun.many)].join(", ");
 }
+
+/** The folder an address names, `?folder=123456789`, by its short id. */
+export function folderByShortId<F extends { short_id: number }>(
+  folders: readonly F[],
+  shortId: number | undefined,
+): F | undefined {
+  return shortId === undefined ? undefined : folders.find((f) => f.short_id === shortId);
+}
+
+/** The search of a link to `folder`'s list. */
+export const folderSearch = (folder: { short_id: number }) => ({ folder: folder.short_id });
+
+/**
+ * Reads `?folder=` from an address: a folder's short id. A number, so the
+ * address shows it bare, as `?folder=123456789`.
+ */
+export function folderParam(search: Record<string, unknown>): { folder?: number } {
+  const raw = search.folder;
+  const n = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(n) && n > 0 ? { folder: n } : {};
+}

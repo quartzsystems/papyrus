@@ -5,7 +5,7 @@
 import { Alert, Badge, Button, Center, Group, Loader, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { IconAlertCircle, IconDownload } from "@tabler/icons-react";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { CanvasTitle } from "../canvas/CanvasTitle";
 import { DocumentActions, useDocumentRights } from "./DocumentActions";
 import classes from "./FileView.module.css";
@@ -23,18 +23,15 @@ export function FileView({
   document: DocumentView;
   organizationArchived: boolean;
 }) {
-  const rights = useDocumentRights(document, organizationArchived);
-  const [editing, setEditing] = useState(false);
+  // Shown as it is: there is nothing of it to edit, so no Edit.
+  const { canArchive } = useDocumentRights(document, organizationArchived);
   const file = document.file;
-  // A PDF is shown as it is: there is nothing of it to edit here.
-  const canEdit = rights.canEdit && file?.file_type !== "pdf";
-  const { canArchive } = rights;
 
   return (
     <div className={classes.page}>
       <div className={classes.header}>
         <Group gap="sm" wrap="nowrap" miw={0}>
-          <CanvasTitle canvas={document} editable={canEdit && editing} />
+          <CanvasTitle canvas={document} editable={false} />
           {document.archived_at !== null && (
             <Badge color="gray" variant="light">
               Archived
@@ -44,10 +41,10 @@ export function FileView({
         <DocumentActions
           organization={organization}
           document={document}
-          canEdit={canEdit}
+          canEdit={false}
           canArchive={canArchive}
-          editing={editing}
-          onEditing={setEditing}
+          editing={false}
+          onEditing={() => undefined}
         >
           {file !== null && (
             <Button

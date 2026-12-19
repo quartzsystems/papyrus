@@ -4,11 +4,13 @@
 
 import { Button, Group } from "@mantine/core";
 import { IconArchive, IconArchiveOff, IconCheck, IconPencil } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { useCan } from "../auth/guards";
 import { ArchiveDocumentsModal } from "./ArchiveDocumentsModal";
-import { useSetDocumentsArchived, type DocumentView } from "./queries";
+import { folderSearch } from "../folders/tree";
+import { documentListQueryOptions, useSetDocumentsArchived, type DocumentView } from "./queries";
 
 /** What the actor may do to an open document. */
 export function useDocumentRights(document: DocumentView, organizationArchived: boolean) {
@@ -48,6 +50,12 @@ export function DocumentActions({
   const archived = document.archived_at !== null;
   const [archiving, setArchiving] = useState(false);
   const restore = useSetDocumentsArchived();
+  // The folder it is in, for going back to it.
+  const folders = useQuery({
+    ...documentListQueryOptions(organization),
+    enabled: document.folder_id !== null,
+  }).data?.folders;
+  const folder = folders?.find((f) => f.id === document.folder_id);
 
   return (
     <Group gap="xs" wrap="nowrap" className={className}>
@@ -108,7 +116,7 @@ export function DocumentActions({
           void navigate({
             to: "/organizations/$shortId/documents",
             params: { shortId: organization },
-            search: document.folder_id === null ? {} : { folder: document.folder_id },
+            search: folder === undefined ? {} : folderSearch(folder),
           });
         }}
       />

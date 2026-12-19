@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, organization_id, parent_id, name, created_at, updated_at from document_folders\n         where id = $1",
+  "query": "select id, short_id, organization_id, parent_id, name, created_at, updated_at from document_folders\n         where organization_id = $1 order by lower(name), id",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "short_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "document_folders",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "organization_id",
         "type_info": "Uuid",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "parent_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -78,11 +89,12 @@
     "nullable": [
       false,
       false,
+      false,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "97609fdf4d2a9a7cf1912cc86738718b90a5d7e4cc6ee28e256979ba2db8ef4e"
+  "hash": "1d3acc0819be67b240442df8a716c6b05f1f840de82788c9a88cab5d39aecfb1"
 }

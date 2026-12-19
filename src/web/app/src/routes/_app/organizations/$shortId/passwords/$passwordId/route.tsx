@@ -9,7 +9,7 @@ import { createFileRoute, Outlet, useParams, useSearch } from "@tanstack/react-r
 import { ApiProblem } from "../../../../../../api/problem";
 import { useCurrentOrganization } from "../../../../../../organizations/OrganizationPage";
 import { PasswordSidebar } from "../../../../../../passwords/PasswordSidebar";
-import { folderPath } from "../../../../../../folders/tree";
+import { folderPath, folderSearch } from "../../../../../../folders/tree";
 import type { TrailCrumb } from "../../../../../../layout/Breadcrumbs";
 import {
   passwordListQueryOptions,
@@ -38,7 +38,7 @@ function useFolderCrumbs(): TrailCrumb[] {
   if (folder === null) return [];
   return folderPath(list.data?.folders ?? [], folder).map((f) => ({
     label: f.name,
-    search: { folder: f.id },
+    search: folderSearch(f),
   }));
 }
 

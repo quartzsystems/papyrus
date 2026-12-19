@@ -164,7 +164,7 @@ export function PasswordPage({ organization, password: p, version }: Props) {
                 <Link
                   to="/organizations/$shortId/passwords"
                   params={{ shortId: organization }}
-                  search={{ folder: p.folder_id ?? undefined }}
+                  search={{ folder: p.folder_short_id ?? undefined }}
                   {...props}
                 />
               )}

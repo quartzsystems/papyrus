@@ -10,7 +10,6 @@ import {
   Checkbox,
   Group,
   MultiSelect,
-  Paper,
   PasswordInput,
   Radio,
   Select,
@@ -18,12 +17,15 @@ import {
   Text,
   TextInput,
   Textarea,
-  Title,
   Tooltip,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useQuery } from "@tanstack/react-query";
-import { IconAlertCircle, IconInfoCircle, IconRefresh, IconShieldLock } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconInfoCircle,
+  IconRefresh,
+} from "@tabler/icons-react";
 import { ApiProblem } from "../api/problem";
 import { useCurrentUser } from "../auth/guards";
 import { categoryOptions } from "./categories";
@@ -35,6 +37,7 @@ import {
   type Folder,
   type PasswordDetail,
 } from "./queries";
+import { NewPasswordSidebar } from "./PasswordSidebar";
 import { StrengthMeter } from "./StrengthMeter";
 
 const GENERATED_LENGTH = 20;
@@ -46,7 +49,8 @@ export function generatePassword(length = GENERATED_LENGTH): string {
   const out: string[] = [];
   const buf = new Uint32Array(1);
   // Rejection sampling: no character is more likely than another.
-  const limit = Math.floor(0x1_0000_0000 / GENERATED_CHARS.length) * GENERATED_CHARS.length;
+  const limit =
+    Math.floor(0x1_0000_0000 / GENERATED_CHARS.length) * GENERATED_CHARS.length;
   while (out.length < length) {
     crypto.getRandomValues(buf);
     const n = buf[0] ?? 0;
@@ -85,7 +89,10 @@ export function PasswordForm({
 }: Props) {
   const isNew = password === null;
   const me = useCurrentUser();
-  const options = useQuery({ ...accessOptionsQueryOptions(organization), enabled: isNew });
+  const options = useQuery({
+    ...accessOptionsQueryOptions(organization),
+    enabled: isNew,
+  });
   const mine = isNew || password.created_by === me.id;
   const create = useCreatePassword(organization);
   const update = useUpdatePassword();
@@ -104,14 +111,16 @@ export function PasswordForm({
       otp_secret: "",
       remove_otp: false,
       notes: password?.notes ?? "",
-      access: (password?.access ?? "organization"),
+      access: password?.access ?? "organization",
       access_user_ids: password?.access_user_ids ?? [],
       access_group_ids: password?.access_group_ids ?? [],
     },
     validate: {
       name: (v) => (v.trim() === "" ? "Enter a name." : null),
       url: (v) =>
-        /^\s*(javascript|data|vbscript|file):/i.test(v) ? "Enter a web address." : null,
+        /^\s*(javascript|data|vbscript|file):/i.test(v)
+          ? "Enter a web address."
+          : null,
     },
   });
   const v = form.getValues();
@@ -122,7 +131,10 @@ export function PasswordForm({
       const field = /^(\w+):/.exec(e.message)?.[1];
       if (field === "otp_secret" || field === "url" || field === "password") {
         const message = e.message.slice(field.length + 1).trim();
-        form.setFieldError(field, message.charAt(0).toUpperCase() + message.slice(1));
+        form.setFieldError(
+          field,
+          message.charAt(0).toUpperCase() + message.slice(1),
+        );
       }
     };
     const fields = {
@@ -138,10 +150,13 @@ export function PasswordForm({
         {
           ...fields,
           access: values.access,
-          access_user_ids: values.access === "specific" ? values.access_user_ids : [],
-          access_group_ids: values.access === "specific" ? values.access_group_ids : [],
+          access_user_ids:
+            values.access === "specific" ? values.access_user_ids : [],
+          access_group_ids:
+            values.access === "specific" ? values.access_group_ids : [],
           password: values.password === "" ? null : values.password,
-          otp_secret: values.otp_secret.trim() === "" ? null : values.otp_secret.trim(),
+          otp_secret:
+            values.otp_secret.trim() === "" ? null : values.otp_secret.trim(),
         },
         { onSuccess: onDone, onError },
       );
@@ -152,19 +167,25 @@ export function PasswordForm({
     if (values.remove_password) body.password = "";
     else if (values.password !== "") body.password = values.password;
     if (values.remove_otp) body.otp_secret = "";
-    else if (values.otp_secret.trim() !== "") body.otp_secret = values.otp_secret.trim();
+    else if (values.otp_secret.trim() !== "")
+      body.otp_secret = values.otp_secret.trim();
     update.mutate({ id: password.id, body }, { onSuccess: onDone, onError });
   });
 
   const fieldError =
-    mutation.error instanceof ApiProblem && /^(otp_secret|url|password):/.test(mutation.error.message);
+    mutation.error instanceof ApiProblem &&
+    /^(otp_secret|url|password):/.test(mutation.error.message);
 
   return (
     <form onSubmit={submit} noValidate>
       <Group align="flex-start" gap="xl" wrap="wrap">
         <Stack gap="md" style={{ flex: "1 1 30rem" }} maw="52rem">
           {mutation.error !== null && !fieldError && (
-            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            <Alert
+              color="red"
+              variant="light"
+              icon={<IconAlertCircle aria-hidden />}
+            >
               {mutation.error.message}
             </Alert>
           )}
@@ -291,89 +312,105 @@ export function PasswordForm({
         </Stack>
 
         {isNew && (
-        <Paper withBorder p="md" style={{ flex: "0 1 24rem" }} miw="18rem" component="aside" aria-label="Security">
-          <Stack gap="md">
-            <Group gap="xs">
-              <IconShieldLock aria-hidden size="1.25rem" stroke={1.75} />
-              <Title order={2} size="h4" fw={400}>
-                Security
-              </Title>
-            </Group>
-            <Radio.Group
-              aria-label="Who can access this password"
-              key={form.key("access")}
-              {...form.getInputProps("access")}
-            >
-              <Stack gap="sm">
-                <Radio
-                  value="organization"
-                  label={
-                    <>
-                      All users with access to <strong>{organizationName}</strong> can access this
-                      password
-                    </>
-                  }
-                />
-                <Radio
-                  value="specific"
-                  label="Specific groups and/or users can access this password"
-                />
-                <Radio
-                  value="private"
-                  label={
-                    <Group gap={6} wrap="nowrap">
-                      <span>{mine ? "Only me" : "Only the user who created it"}</span>
-                      <Tooltip
-                        label="Administrators can see every password in the organizations they access."
-                        multiline
-                        w="16rem"
+          <NewPasswordSidebar
+            security={
+              <Stack gap="md">
+                <Radio.Group
+                  aria-label="Who can access this password"
+                  key={form.key("access")}
+                  {...form.getInputProps("access")}
+                >
+                  <Stack gap="sm">
+                    <Radio
+                      value="organization"
+                      label={
+                        <>
+                          All users with access to{" "}
+                          <strong>{organizationName}</strong> can access this
+                          password
+                        </>
+                      }
+                    />
+                    <Radio
+                      value="specific"
+                      label="Specific groups and/or users can access this password"
+                    />
+                    <Radio
+                      value="private"
+                      label={
+                        <Group gap={6} wrap="nowrap">
+                          <span>
+                            {mine ? "Only me" : "Only the user who created it"}
+                          </span>
+                          <Tooltip
+                            label="Administrators can see every password in the organizations they access."
+                            multiline
+                            w="16rem"
+                          >
+                            <Box
+                              component="span"
+                              c="dimmed"
+                              display="inline-flex"
+                              aria-label="About Only me"
+                            >
+                              <IconInfoCircle aria-hidden size="1rem" />
+                            </Box>
+                          </Tooltip>
+                        </Group>
+                      }
+                    />
+                  </Stack>
+                </Radio.Group>
+                {v.access === "specific" && (
+                  <Stack gap="sm">
+                    {options.error !== null && (
+                      <Alert
+                        color="red"
+                        variant="light"
+                        icon={<IconAlertCircle aria-hidden />}
                       >
-                        <Box component="span" c="dimmed" display="inline-flex" aria-label="About Only me">
-                          <IconInfoCircle aria-hidden size="1rem" />
-                        </Box>
-                      </Tooltip>
-                    </Group>
-                  }
-                />
-              </Stack>
-            </Radio.Group>
-            {v.access === "specific" && (
-              <Stack gap="sm">
-                {options.error !== null && (
-                  <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
-                    The users and groups could not be loaded. {options.error.message}
-                  </Alert>
+                        The users and groups could not be loaded.{" "}
+                        {options.error.message}
+                      </Alert>
+                    )}
+                    <MultiSelect
+                      label="Groups"
+                      placeholder="Search groups"
+                      data={(options.data?.groups ?? []).map((g) => ({
+                        value: g.id,
+                        label: g.name,
+                      }))}
+                      searchable
+                      clearable
+                      nothingFoundMessage="No such group"
+                      key={form.key("access_group_ids")}
+                      {...form.getInputProps("access_group_ids")}
+                    />
+                    <MultiSelect
+                      label="Users"
+                      placeholder="Search users"
+                      data={(options.data?.users ?? []).map((u) => ({
+                        value: u.id,
+                        label:
+                          u.name === ""
+                            ? (u.email ?? u.id)
+                            : `${u.name} (${u.email ?? ""})`,
+                      }))}
+                      searchable
+                      clearable
+                      nothingFoundMessage="No such user"
+                      key={form.key("access_user_ids")}
+                      {...form.getInputProps("access_user_ids")}
+                    />
+                    <Text size="xs" c="dimmed">
+                      You{mine ? "" : ", its creator"} and administrators can
+                      always see it.
+                    </Text>
+                  </Stack>
                 )}
-                <MultiSelect
-                  label="Groups"
-                  placeholder="Search groups"
-                  data={(options.data?.groups ?? []).map((g) => ({ value: g.id, label: g.name }))}
-                  searchable
-                  clearable
-                  nothingFoundMessage="No such group"
-                  key={form.key("access_group_ids")}
-                  {...form.getInputProps("access_group_ids")}
-                />
-                <MultiSelect
-                  label="Users"
-                  placeholder="Search users"
-                  data={(options.data?.users ?? []).map((u) => ({
-                    value: u.id,
-                    label: u.name === "" ? (u.email ?? u.id) : `${u.name} (${u.email ?? ""})`,
-                  }))}
-                  searchable
-                  clearable
-                  nothingFoundMessage="No such user"
-                  key={form.key("access_user_ids")}
-                  {...form.getInputProps("access_user_ids")}
-                />
-                <Text size="xs" c="dimmed">
-                  You{mine ? "" : ", its creator"} and administrators can always see it.
-                </Text>
               </Stack>
-            )}
-          </Stack>
-        </Paper>
+            }
+          />
         )}
       </Group>
     </form>

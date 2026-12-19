@@ -13,16 +13,17 @@ import {
 } from "../../../../../organizations/OrganizationPage";
 import { PasswordForm } from "../../../../../passwords/PasswordForm";
 import { passwordListQueryOptions } from "../../../../../passwords/queries";
+import { folderParam } from "../../../../../folders/tree";
 
 interface NewSearch {
   /** The folder to put it in. */
-  folder?: string;
+  folder?: number;
 }
 
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords/new")({
   staticData: { crumb: "Create Password" },
   validateSearch: (search: Record<string, unknown>): NewSearch =>
-    typeof search.folder === "string" && search.folder !== "" ? { folder: search.folder } : {},
+    folderParam(search),
   component: () => (
     <RequirePermission permission="documentation.create">
       <NewPasswordPage />
@@ -58,7 +59,7 @@ function NewPasswordPage() {
           folders={list.data.folders}
           categories={list.data.categories}
           standardCategories={list.data.standard_categories}
-          initialFolder={list.data.folders.some((f) => f.id === folder) ? folder : null}
+          initialFolder={list.data.folders.find((f) => f.short_id === folder)?.id ?? null}
           onDone={(saved) => {
             if (saved === null) {
               void navigate({

@@ -34,6 +34,7 @@ import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../..
 import { ArchivePasswordsModal } from "../../../../../passwords/ArchivePasswordsModal";
 import { DeleteFoldersModal } from "../../../../../folders/DeleteFoldersModal";
 import { FolderModal } from "../../../../../folders/FolderModal";
+import { folderByShortId, folderParam } from "../../../../../folders/tree";
 import type { Dragging } from "../../../../../folders/useFolderDrag";
 import { PasswordsTable, rowKey, type Row } from "../../../../../passwords/PasswordsTable";
 import {
@@ -49,12 +50,12 @@ import {
 
 interface PasswordsSearch {
   /** The folder being shown; absent for the top level. */
-  folder?: string;
+  folder?: number;
 }
 
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords/")({
   validateSearch: (search: Record<string, unknown>): PasswordsSearch =>
-    typeof search.folder === "string" && search.folder !== "" ? { folder: search.folder } : {},
+    folderParam(search),
   component: PasswordsPage,
 });
 
@@ -67,7 +68,7 @@ function matches(p: PasswordView, q: string): boolean {
 function PasswordsPage() {
   useOrganizationPageTitle("Passwords");
   const { shortId } = Route.useParams();
-  const { folder: folderId } = Route.useSearch();
+  const { folder: folderShortId } = Route.useSearch();
   const navigate = useNavigate();
   const org = useCurrentOrganization().data;
   const writable = org !== undefined && org.archived_at === null;
@@ -97,7 +98,9 @@ function PasswordsPage() {
   const q = search.trim().toLowerCase();
   const data = list.data;
   const folders = data?.folders ?? [];
-  const folder = folderId === undefined ? undefined : folders.find((f) => f.id === folderId);
+  // The address names the folder by its short id; the rest goes by its id.
+  const folder = folderByShortId(folders, folderShortId);
+  const folderId = folderShortId === undefined ? undefined : (folder?.id ?? String(folderShortId));
   const visible = (data?.passwords ?? []).filter((p) => includeArchived || p.archived_at === null);
   const folderRow = (f: Folder): Row => ({
     kind: "folder",
@@ -187,7 +190,7 @@ function PasswordsPage() {
                   void navigate({
                     to: "/organizations/$shortId/passwords/new",
                     params: { shortId },
-                    search: folderId === undefined ? {} : { folder: folderId },
+                    search: folderShortId === undefined ? {} : { folder: folderShortId },
                   });
                 }}
               >

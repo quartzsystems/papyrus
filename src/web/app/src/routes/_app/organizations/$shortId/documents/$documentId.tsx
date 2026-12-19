@@ -18,7 +18,7 @@ import {
   documentQueryOptions,
   type DocumentView,
 } from "../../../../../documents/queries";
-import { folderPath } from "../../../../../folders/tree";
+import { folderPath, folderSearch } from "../../../../../folders/tree";
 import type { TrailCrumb } from "../../../../../layout/Breadcrumbs";
 import { useCurrentOrganization } from "../../../../../organizations/OrganizationPage";
 
@@ -42,7 +42,7 @@ function useFolderCrumbs(): TrailCrumb[] {
   if (folder === null) return [];
   return folderPath(list.data?.folders ?? [], folder).map((f) => ({
     label: f.name,
-    search: { folder: f.id },
+    search: folderSearch(f),
   }));
 }
 
