@@ -10,7 +10,14 @@ import type { User } from "../auth/session";
  * A user's profile picture, or a gray default picture without one. Decorative:
  * the user's name is always shown or announced next to it.
  */
-export function UserAvatar({ user, size }: { user: User; size: MantineSize | (string & {}) }) {
+export function UserAvatar({
+  user,
+  size,
+}: {
+  /** Only its picture is used: a user, or an activity entry's actor. */
+  user: Pick<User, "avatar_url">;
+  size: MantineSize | (string & {});
+}) {
   return (
     <Avatar
       src={user.avatar_url}

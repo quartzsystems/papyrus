@@ -2,23 +2,26 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Alert, Avatar, Box, Button, Center, Group, Loader, Paper, Stack, Text, Title, Tooltip } from "@mantine/core";
+import { Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { IconActivity, IconAlertCircle } from "@tabler/icons-react";
 import { useState } from "react";
+import { UserAvatar } from "../../components/UserAvatar";
 import { relativeTime } from "../../passwords/PasswordPage";
 import { actionWords } from "../../activity/words";
 import { ItemLink } from "./Dashboard";
 import { activityQueryOptions, type ActivityEntry } from "./queries";
 import classes from "./Home.module.css";
 
-const PAGE = 20;
+/** Shown at first; Show more adds `MORE` at a time, up to `MOST`. */
+const FIRST = 6;
+const MORE = 20;
 const MOST = 100;
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** Who changed what in the organization lately, newest first. */
 export function ActivityFeed({ organization }: { organization: string }) {
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useState(FIRST);
   const feed = useQuery({
     ...activityQueryOptions(organization, limit),
     placeholderData: keepPreviousData,
@@ -63,7 +66,7 @@ export function ActivityFeed({ organization }: { organization: string }) {
               size="compact-sm"
               loading={feed.isFetching}
               onClick={() => {
-                setLimit((l) => Math.min(l + PAGE, MOST));
+                setLimit((l) => Math.min(l + MORE, MOST));
               }}
             >
               Show more
@@ -80,7 +83,7 @@ function Entry({ organization, entry: e }: { organization: string; entry: Activi
   const who = e.actor_name ?? "Someone";
   return (
     <li className={classes.entry}>
-      <Avatar src={e.actor_avatar_url} name={who} color="initials" radius="xl" size="md" alt="" aria-hidden />
+      <UserAvatar user={{ avatar_url: e.actor_avatar_url }} size="md" />
       <Stack gap={2} miw={0}>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
           <Text span inherit fw={600}>

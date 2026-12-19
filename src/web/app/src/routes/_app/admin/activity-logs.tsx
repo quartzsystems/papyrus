@@ -6,7 +6,6 @@ import {
   ActionIcon,
   Alert,
   Anchor,
-  Avatar,
   Center,
   Code,
   Group,
@@ -33,6 +32,7 @@ import { organizationsQueryOptions } from "../../../admin/organizationsQuery";
 import { usersQueryOptions } from "../../../admin/users";
 import { RequirePermission, useCan } from "../../../auth/guards";
 import { DataTable, type Column } from "../../../components/DataTable";
+import { UserAvatar } from "../../../components/UserAvatar";
 import { usePageTitle } from "../../../components/usePageTitle";
 import { relativeTime } from "../../../passwords/PasswordPage";
 
@@ -116,7 +116,7 @@ function ActivityLogsPage() {
           </Text>
         ) : (
           <Group gap="xs" wrap="nowrap">
-            <Avatar src={e.actor_avatar_url} name={e.actor_name} color="initials" size="sm" alt="" aria-hidden />
+            <UserAvatar user={{ avatar_url: e.actor_avatar_url }} size="sm" />
             <Anchor
               component="button"
               type="button"

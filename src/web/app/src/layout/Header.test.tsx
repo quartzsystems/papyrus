@@ -271,7 +271,7 @@ describe("sign out", () => {
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
   });
 
-  it("changes the password from the menu, with a code when two-factor is on", async () => {
+  it("changes the password in Account Settings, with a code when two-factor is on", async () => {
     const user = userEvent.setup();
     signIn({ ...ADA, mfa_enabled: true });
     let sent: unknown;
@@ -279,32 +279,34 @@ describe("sign out", () => {
       sent = body;
       return result(204);
     });
-    renderApp("/dashboard");
+    const { router } = renderApp("/dashboard");
     await mainNav();
     await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Change password" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Change Password" }));
-    await user.click(dialog.getByRole("button", { name: "Change Password" }));
-    expect(dialog.getByText("Enter your current password.")).toBeTruthy();
-    expect(dialog.getByText("Enter a code from your authenticator app.")).toBeTruthy();
+    await user.click(await screen.findByRole("menuitem", { name: "Account Settings" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Account Settings" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/account");
+    const page = screen;
+    await user.click(page.getByRole("button", { name: "Change Password" }));
+    expect(page.getByText("Enter your current password.")).toBeTruthy();
+    expect(page.getByText("Enter a code from your authenticator app.")).toBeTruthy();
 
-    await user.type(dialog.getByLabelText("Current password"), "old password");
-    await user.type(dialog.getByLabelText("New password"), "too short");
-    await user.type(dialog.getByLabelText("Repeat new password"), "different");
-    await user.type(dialog.getByLabelText("Authentication code"), "123456");
-    await user.click(dialog.getByRole("button", { name: "Change Password" }));
-    expect(dialog.getByText("Use at least 12 characters.")).toBeTruthy();
-    expect(dialog.getByText("The passwords do not match.")).toBeTruthy();
+    await user.type(page.getByLabelText("Current password"), "old password");
+    await user.type(page.getByLabelText("New password"), "too short");
+    await user.type(page.getByLabelText("Repeat new password"), "different");
+    await user.type(page.getByLabelText("Authentication code"), "123456");
+    await user.click(page.getByRole("button", { name: "Change Password" }));
+    expect(page.getByText("Use at least 12 characters.")).toBeTruthy();
+    expect(page.getByText("The passwords do not match.")).toBeTruthy();
     expect(sent).toBeUndefined();
 
-    await user.clear(dialog.getByLabelText("New password"));
-    await user.type(dialog.getByLabelText("New password"), "a brand new password");
-    await user.clear(dialog.getByLabelText("Repeat new password"));
-    await user.type(dialog.getByLabelText("Repeat new password"), "a brand new password");
-    await user.click(dialog.getByRole("button", { name: "Change Password" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog")).toBeNull();
-    });
+    await user.clear(page.getByLabelText("New password"));
+    await user.type(page.getByLabelText("New password"), "a brand new password");
+    await user.clear(page.getByLabelText("Repeat new password"));
+    await user.type(page.getByLabelText("Repeat new password"), "a brand new password");
+    await user.click(page.getByRole("button", { name: "Change Password" }));
+    expect(await screen.findByText("Your password was changed.")).toBeTruthy();
+    // A fresh form, empty.
+    expect(screen.getByLabelText<HTMLInputElement>("Current password").value).toBe("");
     expect(sent).toEqual({
       current_password: "old password",
       new_password: "a brand new password",
@@ -316,18 +318,16 @@ describe("sign out", () => {
     const user = userEvent.setup();
     signIn(ADA);
     respond("POST", "/api/v1/me/password", 401, { code: "invalid_credentials" });
-    const { router } = renderApp("/dashboard");
-    await mainNav();
-    await user.click(screen.getByRole("button", { name: "Ada Lovelace" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Change password" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Change Password" }));
-    expect(dialog.queryByLabelText("Authentication code")).toBeNull();
-    await user.type(dialog.getByLabelText("Current password"), "wrong password");
-    await user.type(dialog.getByLabelText("New password"), "a brand new password");
-    await user.type(dialog.getByLabelText("Repeat new password"), "a brand new password");
-    await user.click(dialog.getByRole("button", { name: "Change Password" }));
-    expect(await dialog.findByText("Incorrect password.")).toBeTruthy();
-    expect(router.state.location.pathname).toBe("/dashboard");
+    const { router } = renderApp("/account");
+    const page = within(await screen.findByRole("main"));
+    expect(await page.findByRole("heading", { level: 1, name: "Account Settings" })).toBeTruthy();
+    expect(page.queryByLabelText("Authentication code")).toBeNull();
+    await user.type(page.getByLabelText("Current password"), "wrong password");
+    await user.type(page.getByLabelText("New password"), "a brand new password");
+    await user.type(page.getByLabelText("Repeat new password"), "a brand new password");
+    await user.click(page.getByRole("button", { name: "Change Password" }));
+    expect(await page.findByText("Incorrect password.")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/account");
   });
 
   it("lists the user's sessions and signs out another one", async () => {

@@ -2,13 +2,13 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Group, Menu, Modal, Stack, Text, UnstyledButton } from "@mantine/core";
-import { IconChevronDown, IconDevices, IconKey, IconLogout } from "@tabler/icons-react";
+import { Group, Menu, Stack, Text, UnstyledButton } from "@mantine/core";
+import { IconChevronDown, IconDevices, IconLogout, IconUserCog } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { displayName } from "../auth/displayName";
 import { useCurrentUser } from "../auth/guards";
 import { useSignOut } from "../auth/logout";
-import { ChangePasswordForm } from "../components/ChangePasswordForm";
 import { UserAvatar } from "../components/UserAvatar";
 import classes from "./Header.module.css";
 import { SessionsModal } from "./SessionsModal";
@@ -21,11 +21,7 @@ export function UserMenu() {
   const user = useCurrentUser();
   const name = displayName(user);
   const signOut = useSignOut();
-  const [changing, setChanging] = useState(false);
   const [listing, setListing] = useState(false);
-  const close = () => {
-    setChanging(false);
-  };
   return (
     <>
     <Menu position="bottom-end" offset={0} shadow="md" width="16rem">
@@ -53,12 +49,10 @@ export function UserMenu() {
         </Group>
         <Menu.Divider />
         <Menu.Item
-          leftSection={<IconKey aria-hidden size="1rem" stroke={1.75} className={classes.menuIcon} />}
-          onClick={() => {
-            setChanging(true);
-          }}
+          leftSection={<IconUserCog aria-hidden size="1rem" stroke={1.75} className={classes.menuIcon} />}
+          renderRoot={(props) => <Link to="/account" {...props} />}
         >
-          Change password
+          Account Settings
         </Menu.Item>
         <Menu.Item
           leftSection={<IconDevices aria-hidden size="1rem" stroke={1.75} className={classes.menuIcon} />}
@@ -79,20 +73,6 @@ export function UserMenu() {
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
-    <Modal opened={changing} onClose={close} title="Change Password" centered>
-      <Stack gap="md">
-        <Text size="sm" c="dimmed">
-          You stay signed in here; your other sessions are signed out.
-        </Text>
-        <ChangePasswordForm
-          currentPassword={null}
-          mfa={user.mfa_enabled}
-          submitLabel="Change Password"
-          onChanged={close}
-          onCancel={close}
-        />
-      </Stack>
-    </Modal>
     <SessionsModal
       opened={listing}
       onClose={() => {

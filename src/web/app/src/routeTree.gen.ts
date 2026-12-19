@@ -18,6 +18,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppOrganizationsRouteRouteImport } from './routes/_app/organizations/route'
@@ -83,6 +84,11 @@ const LoginRoute = LoginRouteImport.update({
 const AppSplatRoute = AppSplatRouteImport.update({
   id: '/$',
   path: '/$',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAdminRoute = AppAdminRouteImport.update({
@@ -325,6 +331,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/organizations': typeof AppOrganizationsRouteRouteWithChildren
   '/$': typeof AppSplatRoute
+  '/account': typeof AppAccountRoute
   '/admin': typeof AppAdminRouteWithChildren
   '/dashboard': typeof AppDashboardRoute
   '/admin/groups': typeof AppAdminGroupsRouteRouteWithChildren
@@ -372,6 +379,7 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/$': typeof AppSplatRoute
+  '/account': typeof AppAccountRoute
   '/dashboard': typeof AppDashboardRoute
   '/admin/activity-logs': typeof AppAdminActivityLogsRoute
   '/admin/document-statuses': typeof AppAdminDocumentStatusesRoute
@@ -414,6 +422,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/_app/organizations': typeof AppOrganizationsRouteRouteWithChildren
   '/_app/$': typeof AppSplatRoute
+  '/_app/account': typeof AppAccountRoute
   '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/admin/groups': typeof AppAdminGroupsRouteRouteWithChildren
@@ -464,6 +473,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/organizations'
     | '/$'
+    | '/account'
     | '/admin'
     | '/dashboard'
     | '/admin/groups'
@@ -511,6 +521,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/login'
     | '/$'
+    | '/account'
     | '/dashboard'
     | '/admin/activity-logs'
     | '/admin/document-statuses'
@@ -552,6 +563,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/_app/organizations'
     | '/_app/$'
+    | '/_app/account'
     | '/_app/admin'
     | '/_app/dashboard'
     | '/_app/admin/groups'
@@ -637,6 +649,13 @@ declare module '@tanstack/react-router' {
       path: '/$'
       fullPath: '/$'
       preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/admin': {
@@ -1125,6 +1144,7 @@ const AppAdminRouteWithChildren = AppAdminRoute._addFileChildren(
 interface AppRouteChildren {
   AppOrganizationsRouteRoute: typeof AppOrganizationsRouteRouteWithChildren
   AppSplatRoute: typeof AppSplatRoute
+  AppAccountRoute: typeof AppAccountRoute
   AppAdminRoute: typeof AppAdminRouteWithChildren
   AppDashboardRoute: typeof AppDashboardRoute
 }
@@ -1132,6 +1152,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppOrganizationsRouteRoute: AppOrganizationsRouteRouteWithChildren,
   AppSplatRoute: AppSplatRoute,
+  AppAccountRoute: AppAccountRoute,
   AppAdminRoute: AppAdminRouteWithChildren,
   AppDashboardRoute: AppDashboardRoute,
 }

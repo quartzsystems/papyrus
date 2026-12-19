@@ -236,7 +236,11 @@ describe("Organizations", () => {
     const user = userEvent.setup();
     respond("GET", "/api/v1/organizations/{id}", 200, ACME);
     respond("GET", "/api/v1/organizations/{id}/home", 200, HOME);
-    respond("GET", "/api/v1/organizations/{id}/activity", 200, ACTIVITY);
+    const limits: unknown[] = [];
+    respondWith("GET", "/api/v1/organizations/{id}/activity", (_body, request: MockRequest) => {
+      limits.push(request.params?.query?.limit);
+      return result(200, ACTIVITY);
+    });
     const { router } = renderApp("/organizations");
     const table = within(await screen.findByRole("table", { name: "Organizations" }));
     await user.click(table.getByRole("link", { name: "Acme Corp" }));
@@ -257,6 +261,8 @@ describe("Organizations", () => {
     expect(feed.getByText("Ada Lovelace")).toBeTruthy();
     expect(feed.getByText(/updated the Password/)).toBeTruthy();
     expect(feed.getByText("3 hours ago")).toBeTruthy();
+    // Six lines to start with.
+    expect(limits).toEqual([6]);
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(crumbs.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Organizations",
