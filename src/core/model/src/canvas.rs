@@ -98,6 +98,9 @@ pub struct CanvasNode {
     /// The attachment a media node shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachment: Option<Uuid>,
+    /// A group folded down to its title, hiding what it holds.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collapsed: bool,
 }
 
 /// Everything on a canvas, drawn in order: later nodes are on top.
@@ -166,6 +169,9 @@ impl CanvasContent {
             {
                 return bad(format!("node {} has an unknown colour", n.id));
             }
+            if n.collapsed && n.kind != NodeKind::Group {
+                return bad(format!("node {}: only a group folds", n.id));
+            }
             if (n.kind == NodeKind::Media) != n.attachment.is_some() {
                 return bad(format!(
                     "node {}: media, and only media, shows an attachment",
@@ -205,6 +211,7 @@ mod tests {
             align: None,
             outline: None,
             attachment: None,
+            collapsed: false,
         }
     }
 

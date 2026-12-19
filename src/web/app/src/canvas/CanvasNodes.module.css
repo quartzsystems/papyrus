@@ -22,12 +22,6 @@
   &[data-editable] {
     cursor: grab;
   }
-
-  &[data-selected] {
-    outline: calc(0.125rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
-    outline-offset: calc(0.1875rem * var(--mantine-scale));
-    border-radius: calc(0.25rem * var(--mantine-scale));
-  }
 }
 
 /* The shape, drawn under the text and stretched to the node. */
@@ -42,6 +36,11 @@
     vector-effect: non-scaling-stroke;
     stroke-width: calc(0.09375rem * var(--mantine-scale));
   }
+
+  /* Selected: the shape's own outline, in the selection colour. */
+  & path[data-selected] {
+    stroke-width: calc(0.1875rem * var(--mantine-scale));
+  }
 }
 
 /* A card's text, in Markdown. */
@@ -51,7 +50,8 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: calc(0.5rem * var(--mantine-scale)) calc(0.75rem * var(--mantine-scale));
+  padding: calc(0.5rem * var(--mantine-scale))
+    calc(0.75rem * var(--mantine-scale));
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -108,7 +108,8 @@
   resize: none;
   border: none;
   outline: none;
-  padding: calc(0.5rem * var(--mantine-scale)) calc(0.75rem * var(--mantine-scale));
+  padding: calc(0.5rem * var(--mantine-scale))
+    calc(0.75rem * var(--mantine-scale));
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-sm);
   line-height: 1.4;
@@ -122,34 +123,80 @@
 .group {
   position: absolute;
   inset: 0;
-  border-radius: calc(0.75rem * var(--mantine-scale));
-  border-width: calc(0.125rem * var(--mantine-scale));
+  border-radius: var(--mantine-radius-md);
+  border-width: calc(0.0625rem * var(--mantine-scale));
+  border-style: solid;
+  border-color: var(--mantine-color-dark-3);
+  background-color: color-mix(
+    in srgb,
+    var(--mantine-color-dark-5) 25%,
+    transparent
+  );
+
+  &[data-selected] {
+    border-width: calc(0.1875rem * var(--mantine-scale));
+    border-color: var(--mantine-primary-color-filled);
+  }
 }
 
-.groupTitle {
+/* Over a group's top left corner: the fold button and the title. */
+.groupHead {
   position: absolute;
   left: 0;
   bottom: 100%;
-  margin-bottom: calc(0.25rem * var(--mantine-scale));
-  font-size: var(--mantine-font-size-lg);
-  font-weight: 600;
+  margin-bottom: calc(0.375rem * var(--mantine-scale));
+  display: flex;
+  align-items: stretch;
+  gap: calc(0.5rem * var(--mantine-scale));
   white-space: nowrap;
-  color: var(--mantine-color-text);
+}
+
+.groupToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(2rem * var(--mantine-scale));
+  padding: 0;
+  border: none;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-dimmed);
+  background-color: var(--mantine-color-dark-6);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--mantine-color-text);
+    background-color: var(--mantine-color-dark-5);
+  }
+}
+
+.groupTitle {
+  padding: calc(0.125rem * var(--mantine-scale))
+    calc(0.5rem * var(--mantine-scale));
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-xl);
+  color: var(--mantine-color-dimmed);
+  background-color: var(--mantine-color-dark-6);
+
+  &[data-selected] {
+    color: var(--mantine-color-text);
+  }
 }
 
 .groupTitleInput {
   position: absolute;
-  left: 0;
+  left: calc(2.5rem * var(--mantine-scale));
   bottom: 100%;
-  margin-bottom: calc(0.25rem * var(--mantine-scale));
+  margin-bottom: calc(0.375rem * var(--mantine-scale));
   min-width: calc(12rem * var(--mantine-scale));
-  font-size: var(--mantine-font-size-lg);
-  font-weight: 600;
+  padding: calc(0.125rem * var(--mantine-scale))
+    calc(0.5rem * var(--mantine-scale));
+  font-size: var(--mantine-font-size-xl);
   color: var(--mantine-color-text);
-  background-color: var(--mantine-color-body);
-  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
-  border-radius: calc(0.25rem * var(--mantine-scale));
-  padding-inline: calc(0.25rem * var(--mantine-scale));
+  background-color: var(--mantine-color-dark-6);
+  border: calc(0.0625rem * var(--mantine-scale)) solid
+    var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-sm);
+  outline: none;
 }
 
 .media {
@@ -162,17 +209,75 @@
   user-select: none;
 }
 
-/* The squares on a selected node's sides and corners that resize it. */
+/* Where a selected node is grabbed to resize it: unseen, along each side
+   and over each corner, showing only as the pointer's shape. */
 .handle {
   position: absolute;
-  width: calc(0.625rem * var(--mantine-scale));
-  height: calc(0.625rem * var(--mantine-scale));
-  margin: calc(-0.3125rem * var(--mantine-scale));
-  background-color: var(--mantine-color-body);
-  border: calc(0.125rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
-  border-radius: calc(0.125rem * var(--mantine-scale));
+  width: calc(1rem * var(--mantine-scale));
+  height: calc(1rem * var(--mantine-scale));
+  transform: translate(-50%, -50%);
   pointer-events: auto;
+  z-index: 2;
+
+  &[data-side] {
+    z-index: 1;
+  }
+}
+
+/* Round several selected nodes, faintly. */
+.selectionBox {
+  position: absolute;
+  pointer-events: none;
+  border: calc(0.0625rem * var(--mantine-scale)) solid
+    color-mix(in srgb, var(--mantine-primary-color-filled) 45%, transparent);
+}
+
+/* The lines that show what a moving node lines up with, in screen pixels. */
+.guides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
   z-index: 1;
+
+  & line {
+    stroke: var(--mantine-primary-color-filled);
+    stroke-width: 1;
+    opacity: 0.7;
+  }
+
+  & circle {
+    fill: var(--mantine-primary-color-filled);
+  }
+}
+
+/* The palette's colours, round. */
+.swatch {
+  display: block;
+  width: calc(1.5rem * var(--mantine-scale));
+  height: calc(1.5rem * var(--mantine-scale));
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+
+  &[data-active] {
+    outline: calc(0.125rem * var(--mantine-scale)) solid
+      var(--mantine-color-text);
+    outline-offset: calc(0.125rem * var(--mantine-scale));
+  }
+}
+
+/* The last swatch, which opens the colour picker. */
+.rainbow {
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+/* The colour picker's own hue bar is not used: ours sits by the eyedropper. */
+.hidden {
+  display: none;
 }
 
 /* Floating over the canvas, in screen pixels: the selection's toolbar and
@@ -183,7 +288,8 @@
   transform: translate(-50%, -100%);
   padding: calc(0.25rem * var(--mantine-scale));
   background-color: var(--mantine-color-body);
-  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  border: calc(0.0625rem * var(--mantine-scale)) solid
+    var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
   box-shadow: var(--mantine-shadow-md);
 }

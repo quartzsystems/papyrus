@@ -1824,6 +1824,8 @@ export interface components {
              * @description The attachment of this canvas a media node shows.
              */
             attachment?: string | null;
+            /** @description A group folded down to its title, hiding what it holds. */
+            collapsed?: boolean;
             /**
              * @description `red`, `orange`, `yellow`, `green`, `cyan`, `purple` or `#rrggbb`;
              *     absent for the default.

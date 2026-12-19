@@ -2,7 +2,13 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { useMemo, useState, type CSSProperties, type PointerEvent } from "react";
+import {
+  useMemo,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
+import { IconCircleMinus, IconCirclePlus } from "@tabler/icons-react";
 import { renderMarkdown } from "../documents/markdown/render";
 import {
   colorOf,
@@ -17,18 +23,23 @@ import {
 import classes from "./CanvasNodes.module.css";
 import { pictureUrl } from "./queries";
 
-const DASHES = { solid: undefined, dashed: "8 6", dotted: "2 5", none: undefined } as const;
+const DASHES = {
+  solid: undefined,
+  dashed: "8 6",
+  dotted: "2 5",
+  none: undefined,
+} as const;
 
-/** Where each handle sits on the node, as fractions of its sides. */
-const AT: Record<Handle, { left: string; top: string; cursor: string }> = {
-  nw: { left: "0%", top: "0%", cursor: "nwse-resize" },
-  n: { left: "50%", top: "0%", cursor: "ns-resize" },
-  ne: { left: "100%", top: "0%", cursor: "nesw-resize" },
-  e: { left: "100%", top: "50%", cursor: "ew-resize" },
+/** Where each grip sits: along a whole side, or over a corner. */
+const AT: Record<Handle, CSSProperties> = {
+  nw: { left: 0, top: 0, cursor: "nwse-resize" },
+  n: { left: "50%", top: 0, width: "100%", cursor: "ns-resize" },
+  ne: { left: "100%", top: 0, cursor: "nesw-resize" },
+  e: { left: "100%", top: "50%", height: "100%", cursor: "ew-resize" },
   se: { left: "100%", top: "100%", cursor: "nwse-resize" },
-  s: { left: "50%", top: "100%", cursor: "ns-resize" },
-  sw: { left: "0%", top: "100%", cursor: "nesw-resize" },
-  w: { left: "0%", top: "50%", cursor: "ew-resize" },
+  s: { left: "50%", top: "100%", width: "100%", cursor: "ns-resize" },
+  sw: { left: 0, top: "100%", cursor: "nesw-resize" },
+  w: { left: 0, top: "50%", height: "100%", cursor: "ew-resize" },
 };
 
 /** One node, placed in canvas units. */
@@ -38,10 +49,12 @@ export function NodeView({
   selected,
   resizable,
   editingText,
+  collapsed,
   onPointerDown,
   onDoubleClick,
   onHandleDown,
   onTextDone,
+  onToggle,
 }: {
   node: CanvasNode;
   /** The canvas is being edited: the node can be picked up. */
@@ -51,11 +64,15 @@ export function NodeView({
   resizable: boolean;
   /** Its text is being typed. */
   editingText: boolean;
+  /** A group folded down to its title. */
+  collapsed: boolean;
   onPointerDown: (e: PointerEvent<HTMLDivElement>) => void;
   onDoubleClick: () => void;
   onHandleDown: (handle: Handle, e: PointerEvent<HTMLDivElement>) => void;
   /** The text as typed, once typing ends. */
   onTextDone: (text: string) => void;
+  /** Folds or unfolds a group. */
+  onToggle: () => void;
 }) {
   const color = colorOf(n.color ?? undefined);
   const outline = n.outline ?? "solid";
@@ -63,7 +80,7 @@ export function NodeView({
     left: n.x,
     top: n.y,
     width: n.width,
-    height: n.height,
+    height: collapsed ? 0 : n.height,
   };
   const label =
     n.kind === "group"
@@ -87,18 +104,68 @@ export function NodeView({
         onDoubleClick();
       }}
     >
-      {n.kind === "card" && <Card node={n} color={color} outline={outline} />}
+      {n.kind === "card" && (
+        <Card node={n} color={color} outline={outline} selected={selected} />
+      )}
       {n.kind === "group" && (
         <>
-          <div
-            className={classes.group}
-            style={{
-              borderStyle: outline === "none" ? "none" : outline,
-              borderColor: color,
-              backgroundColor: `color-mix(in srgb, ${color} 6%, transparent)`,
-            }}
-          />
-          {!editingText && <div className={classes.groupTitle}>{n.text}</div>}
+          {!collapsed && (
+            <div
+              className={classes.group}
+              data-selected={selected || undefined}
+              style={{
+                borderStyle:
+                  outline === "none" && !selected
+                    ? "none"
+                    : outline === "none"
+                      ? "solid"
+                      : outline,
+                borderColor: selected
+                  ? undefined
+                  : n.color == null
+                    ? undefined
+                    : color,
+                backgroundColor:
+                  n.color == null
+                    ? undefined
+                    : `color-mix(in srgb, ${color} 8%, transparent)`,
+              }}
+            />
+          )}
+          <div className={classes.groupHead}>
+            <button
+              type="button"
+              className={classes.groupToggle}
+              aria-label={collapsed ? "Expand group" : "Collapse group"}
+              aria-expanded={!collapsed}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
+            >
+              {collapsed ? (
+                <IconCirclePlus aria-hidden size="1rem" stroke={1.5} />
+              ) : (
+                <IconCircleMinus aria-hidden size="1rem" stroke={1.5} />
+              )}
+            </button>
+            {!editingText && (
+              <div
+                className={classes.groupTitle}
+                data-selected={selected || undefined}
+              >
+                {n.text === undefined || n.text === ""
+                  ? "Untitled group"
+                  : n.text}
+              </div>
+            )}
+          </div>
         </>
       )}
       {n.kind === "media" && n.attachment != null && (
@@ -108,9 +175,16 @@ export function NodeView({
           alt=""
           draggable={false}
           style={
-            outline === "none"
-              ? undefined
-              : { outline: `calc(0.09375rem * var(--mantine-scale)) ${outline} ${color}` }
+            selected
+              ? {
+                  outline:
+                    "calc(0.125rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled)",
+                }
+              : outline === "none"
+                ? undefined
+                : {
+                    outline: `calc(0.09375rem * var(--mantine-scale)) ${outline} ${color}`,
+                  }
           }
         />
       )}
@@ -123,11 +197,13 @@ export function NodeView({
       )}
       {resizable &&
         !editingText &&
+        !collapsed &&
         HANDLES.map((h) => (
           <div
             key={h}
             className={classes.handle}
-            style={{ left: AT[h].left, top: AT[h].top, cursor: AT[h].cursor }}
+            data-side={h.length === 1 || undefined}
+            style={AT[h]}
             aria-hidden
             data-handle={h}
             onPointerDown={(e) => {
@@ -144,16 +220,24 @@ function Card({
   node: n,
   color,
   outline,
+  selected,
 }: {
   node: CanvasNode;
   color: string;
   outline: "solid" | "dashed" | "dotted" | "none";
+  /** Drawn round its own outline in the selection colour. */
+  selected: boolean;
 }) {
   const shape = n.shape ?? DEFAULT_SHAPE;
   const detail = shapeDetail(shape, n.width, n.height);
   const inset = textInset(shape);
   const html = useMemo(() => renderMarkdown(n.text ?? ""), [n.text]);
-  const stroke = outline === "none" ? "none" : color;
+  const stroke = selected
+    ? "var(--mantine-primary-color-filled)"
+    : outline === "none"
+      ? "none"
+      : color;
+  const dash = selected ? undefined : DASHES[outline];
   return (
     <>
       <svg
@@ -170,10 +254,17 @@ function Card({
               : `color-mix(in srgb, ${color} 18%, var(--mantine-color-body))`
           }
           stroke={stroke}
-          strokeDasharray={DASHES[outline]}
+          strokeDasharray={dash}
+          data-selected={selected || undefined}
         />
         {detail !== null && (
-          <path d={detail} fill="none" stroke={stroke} strokeDasharray={DASHES[outline]} />
+          <path
+            d={detail}
+            fill="none"
+            stroke={stroke}
+            strokeDasharray={dash}
+            data-selected={selected || undefined}
+          />
         )}
       </svg>
       <div

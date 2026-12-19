@@ -35,10 +35,15 @@
   pointer-events: none;
   /* The same corners as buttons and inputs. */
   border-radius: var(--mantine-radius-default);
-  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
+  border: calc(0.0625rem * var(--mantine-scale)) solid
+    var(--mantine-primary-color-filled);
   /* See-through, so the grid still shows under it. Mantine's light shade is
      mixed with the page and would hide it. */
-  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--mantine-primary-color-filled) 10%,
+    transparent
+  );
 }
 
 /* The canvas's title, over the grid in the top left. */

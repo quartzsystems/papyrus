@@ -50,7 +50,11 @@ export function AddMediaModal({
     <Modal opened={opened} onClose={onClose} title="Add Media" size="lg">
       <Stack gap="md">
         {failed !== null && (
-          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+          <Alert
+            color="red"
+            variant="light"
+            icon={<IconAlertCircle aria-hidden />}
+          >
             {failed}
           </Alert>
         )}
@@ -64,7 +68,9 @@ export function AddMediaModal({
               uploadPicture(documentId, file).then(
                 (a) => {
                   setUploading(false);
-                  void queryClient.invalidateQueries({ queryKey: queryKeys.passwordAttachments });
+                  void queryClient.invalidateQueries({
+                    queryKey: queryKeys.passwordAttachments,
+                  });
                   onChoose(a);
                 },
                 (e: unknown) => {
@@ -87,7 +93,9 @@ export function AddMediaModal({
             )}
           </FileButton>
         </Group>
-        {attachments.isPending && <Loader size="sm" aria-label="Loading pictures" />}
+        {attachments.isPending && (
+          <Loader size="sm" aria-label="Loading pictures" />
+        )}
         {attachments.data !== undefined && pictures.length === 0 && (
           <Text size="sm" c="dimmed">
             No pictures are attached to this canvas yet.
@@ -108,7 +116,13 @@ export function AddMediaModal({
                   }}
                 >
                   <Stack gap={4}>
-                    <Image src={a.download_url} alt="" h="6rem" fit="contain" radius="sm" />
+                    <Image
+                      src={a.download_url}
+                      alt=""
+                      h="6rem"
+                      fit="contain"
+                      radius="sm"
+                    />
                     <Text size="xs" truncate>
                       {a.name}
                     </Text>

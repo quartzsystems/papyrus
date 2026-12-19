@@ -3,10 +3,18 @@
 // root directory of this project.
 
 import { Button, Tooltip } from "@mantine/core";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import classes from "./Canvas.module.css";
 import {
   edgePan,
+  fitView,
   gridSpacing,
   HOME,
   pan,
@@ -25,9 +33,21 @@ export interface CanvasHelpers {
   toCanvas: (e: { clientX: number; clientY: number }) => Point;
   /** The surface's size, in pixels. */
   size: () => { width: number; height: number };
+  /** The box being dragged out to select, corner to corner on the canvas. */
+  selection: { from: Point; to: Point; adding: boolean } | null;
+  /** Moves and zooms the view to show `box` whole. */
+  zoomTo: (box: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) => void;
 }
 
-const PERCENT = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
+const PERCENT = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  maximumFractionDigits: 0,
+});
 
 const storageKey = (id: string) => `papyrus.canvas.${id}.view`;
 
@@ -114,9 +134,15 @@ export function Canvas({
     viewNow.current = view;
   }, [view]);
 
-  const pointAt = (e: { clientX: number; clientY: number }, view: Viewport): Point => {
+  const pointAt = (
+    e: { clientX: number; clientY: number },
+    view: Viewport,
+  ): Point => {
     const box = surface.current?.getBoundingClientRect();
-    const at = { x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) };
+    const at = {
+      x: e.clientX - (box?.left ?? 0),
+      y: e.clientY - (box?.top ?? 0),
+    };
     pointer.current = at;
     return toWorld(view, at.x, at.y);
   };
@@ -189,7 +215,12 @@ export function Canvas({
           if (e.target !== e.currentTarget) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           const at = pointAt(e, view);
-          setSelecting({ pointer: e.pointerId, from: at, to: at, adding: e.shiftKey || e.ctrlKey || e.metaKey });
+          setSelecting({
+            pointer: e.pointerId,
+            from: at,
+            to: at,
+            adding: e.shiftKey || e.ctrlKey || e.metaKey,
+          });
           return;
         }
         // Middle or right button: move the canvas.
@@ -207,7 +238,12 @@ export function Canvas({
         if (drag?.pointer !== e.pointerId) return;
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
-        setDrag({ ...drag, x: e.clientX, y: e.clientY, moved: drag.moved + Math.hypot(dx, dy) });
+        setDrag({
+          ...drag,
+          x: e.clientX,
+          y: e.clientY,
+          moved: drag.moved + Math.hypot(dx, dy),
+        });
         setView((v) => pan(v, dx, dy));
       }}
       onPointerUp={(e) => {
@@ -216,7 +252,10 @@ export function Canvas({
           // A right click, not a drag: the menu.
           if (e.button === 2 && drag.moved < 4 && onMenu !== undefined) {
             const box = surface.current?.getBoundingClientRect();
-            const screen = { x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) };
+            const screen = {
+              x: e.clientX - (box?.left ?? 0),
+              y: e.clientY - (box?.top ?? 0),
+            };
             onMenu(toWorld(view, screen.x, screen.y), screen);
           }
         }
@@ -237,12 +276,26 @@ export function Canvas({
         view,
         toCanvas: (e) => {
           const box = surfaceEl?.getBoundingClientRect();
-          return toWorld(view, e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0));
+          return toWorld(
+            view,
+            e.clientX - (box?.left ?? 0),
+            e.clientY - (box?.top ?? 0),
+          );
         },
         size: () => ({
           width: surfaceEl?.clientWidth ?? 0,
           height: surfaceEl?.clientHeight ?? 0,
         }),
+        selection: selecting,
+        zoomTo: (box) => {
+          setView(
+            fitView(
+              box,
+              surfaceEl?.clientWidth ?? 0,
+              surfaceEl?.clientHeight ?? 0,
+            ),
+          );
+        },
       })}
       {selecting !== null && (
         <div

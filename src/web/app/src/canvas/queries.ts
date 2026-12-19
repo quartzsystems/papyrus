@@ -14,9 +14,12 @@ export const canvasQueryOptions = (id: string) =>
   queryOptions({
     queryKey: [...queryKeys.canvases, id],
     queryFn: async (): Promise<CanvasView> => {
-      const { data, error, response } = await api.GET("/api/v1/documents/{id}/canvas", {
-        params: { path: { id } },
-      });
+      const { data, error, response } = await api.GET(
+        "/api/v1/documents/{id}/canvas",
+        {
+          params: { path: { id } },
+        },
+      );
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
@@ -24,11 +27,17 @@ export const canvasQueryOptions = (id: string) =>
     staleTime: Infinity,
   });
 
-export async function saveCanvas(id: string, nodes: readonly CanvasNode[]): Promise<CanvasView> {
-  const { data, error, response } = await api.PUT("/api/v1/documents/{id}/canvas", {
-    params: { path: { id } },
-    body: { nodes: [...nodes] },
-  });
+export async function saveCanvas(
+  id: string,
+  nodes: readonly CanvasNode[],
+): Promise<CanvasView> {
+  const { data, error, response } = await api.PUT(
+    "/api/v1/documents/{id}/canvas",
+    {
+      params: { path: { id } },
+      body: { nodes: [...nodes] },
+    },
+  );
   if (data === undefined) throw new ApiProblem(response.status, error);
   return data;
 }
@@ -36,17 +45,30 @@ export async function saveCanvas(id: string, nodes: readonly CanvasNode[]): Prom
 export type Attachment = Schemas["AttachmentView"];
 
 /** Attaches a picture to the canvas, for a media node to show. */
-export async function uploadPicture(documentId: string, file: File): Promise<Attachment> {
-  const { data, error, response } = await api.POST("/api/v1/documents/{id}/attachments", {
-    params: { path: { id: documentId }, query: { name: file.name === "" ? "image.png" : file.name } },
-    // The file goes as it is, not as JSON.
-    body: file as unknown as number[],
-    bodySerializer: (body: unknown) => body as Blob,
-    headers: { "Content-Type": file.type === "" ? "application/octet-stream" : file.type },
-  });
+export async function uploadPicture(
+  documentId: string,
+  file: File,
+): Promise<Attachment> {
+  const { data, error, response } = await api.POST(
+    "/api/v1/documents/{id}/attachments",
+    {
+      params: {
+        path: { id: documentId },
+        query: { name: file.name === "" ? "image.png" : file.name },
+      },
+      // The file goes as it is, not as JSON.
+      body: file as unknown as number[],
+      bodySerializer: (body: unknown) => body as Blob,
+      headers: {
+        "Content-Type":
+          file.type === "" ? "application/octet-stream" : file.type,
+      },
+    },
+  );
   if (data === undefined) throw new ApiProblem(response.status, error);
   return data;
 }
 
 /** Where a media node's picture is fetched from. */
-export const pictureUrl = (attachment: string) => `/api/v1/attachments/${attachment}/download`;
+export const pictureUrl = (attachment: string) =>
+  `/api/v1/attachments/${attachment}/download`;

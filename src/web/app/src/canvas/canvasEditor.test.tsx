@@ -39,7 +39,16 @@ const CANVAS = {
 };
 
 interface Saved {
-  nodes: { kind: string; text?: string; shape?: string }[];
+  nodes: {
+    id: string;
+    kind: string;
+    text?: string;
+    shape?: string;
+    color?: string;
+    collapsed?: boolean;
+    x: number;
+    y: number;
+  }[];
 }
 
 let saved: Saved[] = [];
@@ -125,12 +134,63 @@ describe("Canvas editing", () => {
       name: /^Card \*\*Core\*\* switch/,
     });
     expect(within(card).getByText("Core").tagName).toBe("STRONG");
-    // Selected: its eight handles, and the toolbar above it.
+    // Selected: grips on its four sides and corners, and the toolbar above it.
     expect(card.querySelectorAll("[data-handle]")).toHaveLength(8);
     const toolbar = within(screen.getByRole("toolbar", { name: "Selection" }));
     expect(
       toolbar.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Delete", "Color", "Edit", "Text align", "Shape", "Outline"]);
+    ).toEqual([
+      "Delete",
+      "Color",
+      "Zoom to selection",
+      "Edit",
+      "Text align",
+      "Shape",
+      "Outline",
+    ]);
+
+    // The palette: gray, then the six colours, then any colour.
+    await user.click(toolbar.getByRole("button", { name: "Color" }));
+    const palette = within(
+      await screen.findByRole("dialog", { name: "Color" }),
+    );
+    expect(
+      palette.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
+    ).toEqual([
+      "Default color",
+      "Red",
+      "Orange",
+      "Yellow",
+      "Green",
+      "Cyan",
+      "Purple",
+      "Custom color",
+    ]);
+    await user.click(palette.getByRole("button", { name: "Purple" }));
+    await waitFor(
+      () => {
+        expect(last()[0]?.color).toBe("purple");
+      },
+      { timeout: 3000 },
+    );
+    await user.click(toolbar.getByRole("button", { name: "Color" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Custom color" }),
+    );
+    const picker = within(
+      await screen.findByRole("dialog", { name: "Custom color" }),
+    );
+    expect(picker.getByRole("slider", { name: "Hue" })).toBeTruthy();
+    const red = picker.getByRole("textbox", { name: "Red" });
+    await user.clear(red);
+    await user.type(red, "255");
+    await waitFor(
+      () => {
+        expect(last()[0]?.color).toBe("#ff0000");
+      },
+      { timeout: 3000 },
+    );
+    await user.keyboard("{Escape}");
 
     await user.click(toolbar.getByRole("button", { name: "Shape" }));
     await user.click(await screen.findByRole("button", { name: "Decision" }));
@@ -207,4 +267,137 @@ describe("Canvas editing", () => {
     fireEvent.pointerDown(card, { button: 0, pointerId: 2 });
     expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
   });
+
+  it("folds groups, lays out what they hold, and selects as the box is dragged", async () => {
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/documents/{id}/canvas", 200, {
+      nodes: [
+        {
+          id: "g",
+          kind: "group",
+          x: 0,
+          y: 0,
+          width: 600,
+          height: 400,
+          text: "Rack",
+        },
+        {
+          id: "a",
+          kind: "card",
+          x: 40,
+          y: 40,
+          width: 200,
+          height: 60,
+          text: "Router",
+        },
+        {
+          id: "b",
+          kind: "card",
+          x: 300,
+          y: 200,
+          width: 200,
+          height: 60,
+          text: "Switch",
+        },
+      ],
+      editable: true,
+    });
+    renderApp(
+      `/organizations/${String(ACME.short_id)}/documents/${String(CANVAS.short_id)}`,
+    );
+    expect(
+      await screen.findByRole(
+        "group",
+        { name: "Card Router" },
+        { timeout: 5000 },
+      ),
+    ).toBeTruthy();
+    // Reading, a group still folds, but nothing is saved.
+    await user.click(screen.getByRole("button", { name: "Collapse group" }));
+    expect(screen.queryByRole("group", { name: "Card Router" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Expand group" }));
+    expect(screen.getByRole("group", { name: "Card Router" })).toBeTruthy();
+
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    // The box selects what it touches while it is still being dragged.
+    const surface = screen.getByRole("application", { name: "Network Map" });
+    fireEvent.pointerDown(surface, {
+      button: 0,
+      pointerId: 3,
+      clientX: 650,
+      clientY: 30,
+    });
+    fireEvent.pointerMove(surface, {
+      button: 0,
+      pointerId: 3,
+      clientX: 230,
+      clientY: 230,
+    });
+    expect(
+      screen
+        .getByRole("group", { name: "Card Router" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(
+      screen
+        .getByRole("group", { name: "Card Switch" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.pointerUp(surface, {
+      button: 0,
+      pointerId: 3,
+      clientX: 230,
+      clientY: 230,
+    });
+
+    // The group alone: Arrange lays out what it holds.
+    await user.keyboard("{Escape}");
+    fireEvent.pointerDown(screen.getByRole("group", { name: "Group Rack" }), {
+      button: 0,
+      pointerId: 4,
+    });
+    fireEvent.pointerUp(screen.getByRole("group", { name: "Group Rack" }), {
+      button: 0,
+      pointerId: 4,
+    });
+    const toolbar = within(screen.getByRole("toolbar", { name: "Selection" }));
+    await user.click(toolbar.getByRole("button", { name: "Arrange" }));
+    const arrange = within(await screen.findByRole("menu"));
+    expect(arrange.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Align left",
+      "Align center",
+      "Align right",
+      "Align top",
+      "Align middle",
+      "Align bottom",
+      "Arrange in a row",
+      "Arrange in a column",
+      "Arrange in a grid",
+      "Distribute horizontal spacing",
+      "Distribute vertical spacing",
+      "Justify horizontally",
+      "Justify vertically",
+    ]);
+    await user.click(
+      arrange.getByRole("menuitem", { name: "Arrange in a row" }),
+    );
+    await waitFor(
+      () => {
+        const at = Object.fromEntries(last().map((n) => [n.id, [n.x, n.y]]));
+        // Side by side, 20 apart, and the group fitted round them.
+        expect(at).toEqual({ g: [0, 0], a: [40, 40], b: [260, 40] });
+      },
+      { timeout: 3000 },
+    );
+
+    // Folding while editing is saved with the canvas.
+    await user.click(screen.getByRole("button", { name: "Collapse group" }));
+    expect(screen.queryByRole("group", { name: "Card Switch" })).toBeNull();
+    await waitFor(
+      () => {
+        expect(last().find((n) => n.id === "g")?.collapsed).toBe(true);
+      },
+      { timeout: 3000 },
+    );
+  }, 20000);
 });

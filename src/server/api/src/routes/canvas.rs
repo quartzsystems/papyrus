@@ -107,6 +107,9 @@ pub struct CanvasNode {
     /// The attachment of this canvas a media node shows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachment: Option<Uuid>,
+    /// A group folded down to its title, hiding what it holds.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub collapsed: bool,
 }
 
 /// What a canvas holds, drawn in order: later nodes are on top.

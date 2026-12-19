@@ -16,28 +16,42 @@ import {
   IconLayoutAlignMiddle,
   IconPhoto,
 } from "@tabler/icons-react";
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { queryKeys } from "../api/queryKeys";
 import { Canvas, type CanvasHelpers } from "./Canvas";
 import { AddMediaModal } from "./AddMediaModal";
 import classes from "./CanvasNodes.module.css";
 import {
+  alignGuides,
+  arrange,
   between,
   bounds,
   copiedNodes,
   copyText,
+  directMembers,
   drawOrder,
+  fitAround,
+  hiddenIds,
   intersects,
   moving,
   newCard,
   newGroup,
   newId,
   pasted,
+  inside,
   rectOf,
   resize,
   SNAP_DISTANCE,
   snapMove,
+  type Arrangement,
   type CanvasNode,
+  type Guide,
   type Handle,
   type Rect,
 } from "./nodes";
@@ -45,6 +59,15 @@ import { NodeToolbar, type NodePatch } from "./NodeToolbar";
 import { NodeView } from "./NodeView";
 import { saveCanvas, uploadPicture, type Attachment } from "./queries";
 import { toWorld, type Point } from "./viewport";
+
+/** How tall a folded group's title is, in canvas units, for picking it out. */
+const FOLDED_HEIGHT = 40;
+
+/** Where a node can be picked: a folded group is only its title. */
+const hitRect = (n: CanvasNode, folded: boolean): Rect =>
+  folded
+    ? { x: n.x, y: n.y - FOLDED_HEIGHT, width: n.width, height: FOLDED_HEIGHT }
+    : rectOf(n);
 
 /** How long after the last change it is saved. */
 export const SAVE_MS = 800;
@@ -66,7 +89,14 @@ type Gesture =
       wasSelected: boolean;
       moved: boolean;
     }
-  | { kind: "resize"; pointer: number; start: Point; id: string; from: Rect; handle: Handle };
+  | {
+      kind: "resize";
+      pointer: number;
+      start: Point;
+      id: string;
+      from: Rect;
+      handle: Handle;
+    };
 
 /**
  * A canvas and what it holds. While `editing`, nodes can be added from the
@@ -91,7 +121,10 @@ export function CanvasEditor({
   const [nodes, setNodes] = useState<CanvasNode[]>(() => [...initial]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [typing, setTyping] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ at: Point; screen: { x: number; y: number } } | null>(null);
+  const [menu, setMenu] = useState<{
+    at: Point;
+    screen: { x: number; y: number };
+  } | null>(null);
   const [media, setMedia] = useState<Point | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [snapGrid, setSnapGrid] = useLocalStorage({
@@ -111,6 +144,10 @@ export function CanvasEditor({
   const [historyLength, setHistoryLength] = useState(0);
   // A node is being moved or resized: the toolbar keeps out of the way.
   const [dragging, setDragging] = useState(false);
+  // What the node being moved lines up with.
+  const [guides, setGuides] = useState<Guide[]>([]);
+  // Groups folded or unfolded by someone only reading the canvas: not saved.
+  const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map());
   const nodesNow = useRef(nodes);
   useEffect(() => {
     nodesNow.current = nodes;
@@ -132,7 +169,9 @@ export function CanvasEditor({
     saveCanvas(documentId, sent).then(
       (view) => {
         queryClient.setQueryData([...queryKeys.canvases, documentId], view);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.documentDetails });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.documentDetails,
+        });
         setSaveState(dirty.current ? "saving" : "saved");
       },
       () => {
@@ -195,7 +234,9 @@ export function CanvasEditor({
     setHistoryLength(past.current.length);
     nodesNow.current = prev;
     setNodes(prev);
-    setSelected((s) => new Set([...s].filter((id) => prev.some((n) => n.id === id))));
+    setSelected(
+      (s) => new Set([...s].filter((id) => prev.some((n) => n.id === id))),
+    );
     changed();
   };
   const redo = () => {
@@ -210,7 +251,9 @@ export function CanvasEditor({
   };
 
   const patchNodes = (ids: ReadonlySet<string>, patch: Partial<CanvasNode>) => {
-    commit(nodesNow.current.map((n) => (ids.has(n.id) ? { ...n, ...patch } : n)));
+    commit(
+      nodesNow.current.map((n) => (ids.has(n.id) ? { ...n, ...patch } : n)),
+    );
   };
   const remove = (ids: ReadonlySet<string>) => {
     if (ids.size === 0) return;
@@ -272,7 +315,9 @@ export function CanvasEditor({
   const pastePicture = (file: File, at: Point) => {
     uploadPicture(documentId, file).then(
       (a) => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.passwordAttachments });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.passwordAttachments,
+        });
         addPicture(a, at);
       },
       () => {
@@ -314,7 +359,8 @@ export function CanvasEditor({
     if (!editing) return;
     const typingInField = (t: EventTarget | null) =>
       t instanceof HTMLElement &&
-      (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+      (t.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
     const onKey = (e: KeyboardEvent) => {
       if (typingInField(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -365,7 +411,11 @@ export function CanvasEditor({
   });
 
   // Picking up a node: select it, then move it and what goes with it.
-  const onNodeDown = (n: CanvasNode, e: PointerEvent<HTMLDivElement>, h: CanvasHelpers) => {
+  const onNodeDown = (
+    n: CanvasNode,
+    e: PointerEvent<HTMLDivElement>,
+    h: CanvasHelpers,
+  ) => {
     if (!editing || e.button !== 0) return;
     e.stopPropagation();
     if (typing === n.id) return;
@@ -390,13 +440,20 @@ export function CanvasEditor({
       start: h.toCanvas(e),
       origin: new Map(chosen.map((x) => [x.id, { x: x.x, y: x.y }])),
       box: bounds(chosen) ?? rectOf(n),
-      others: nodesNow.current.filter((x) => !going.has(x.id)).map(rectOf),
+      others: nodesNow.current
+        .filter((x) => !going.has(x.id) && !hidden.has(x.id))
+        .map((x) => hitRect(x, folded(x))),
       clicked: n.id,
       wasSelected,
       moved: false,
     };
   };
-  const onHandleDown = (n: CanvasNode, handle: Handle, e: PointerEvent, h: CanvasHelpers) => {
+  const onHandleDown = (
+    n: CanvasNode,
+    handle: Handle,
+    e: PointerEvent,
+    h: CanvasHelpers,
+  ) => {
     if (e.button !== 0) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     gesture.current = {
@@ -429,6 +486,14 @@ export function CanvasEditor({
       objects: snapObjects,
       reach: SNAP_DISTANCE / h.view.zoom,
     });
+    setGuides(
+      snapObjects
+        ? alignGuides(
+            { ...g.box, x: g.box.x + d.dx, y: g.box.y + d.dy },
+            g.others,
+          )
+        : [],
+    );
     live(
       nodesNow.current.map((n) => {
         const o = g.origin.get(n.id);
@@ -441,6 +506,7 @@ export function CanvasEditor({
     if (g?.pointer !== e.pointerId) return;
     gesture.current = null;
     setDragging(false);
+    setGuides([]);
     endGesture();
     // Clicking a node already selected, alone, types into it.
     if (g.kind === "move" && !g.moved && g.wasSelected && selected.size === 1) {
@@ -449,13 +515,104 @@ export function CanvasEditor({
     }
   };
 
+  /** A group is folded: as saved while editing, or as the reader left it. */
+  const folded = (n: CanvasNode) =>
+    n.kind === "group" &&
+    (editing
+      ? n.collapsed === true
+      : (folds.get(n.id) ?? n.collapsed === true));
+  const hidden = hiddenIds(
+    nodes.map((n) => (n.kind === "group" ? { ...n, collapsed: folded(n) } : n)),
+  );
+  const toggle = (n: CanvasNode) => {
+    if (editing) {
+      patchNodes(new Set([n.id]), { collapsed: !folded(n) });
+      // What it held can no longer be seen, so it is no longer selected.
+      setSelected(
+        (s) =>
+          new Set(
+            [...s].filter(
+              (id) =>
+                id === n.id ||
+                !inside(nodesNow.current.find((x) => x.id === id) ?? n, n),
+            ),
+          ),
+      );
+    } else {
+      setFolds((f) => new Map(f).set(n.id, !folded(n)));
+    }
+  };
+
   const chosen = nodes.filter((n) => selected.has(n.id));
   const only = chosen.length === 1 ? chosen[0] : undefined;
+
+  /** Lays out the selection, or what the one group selected holds, and fits the group round it. */
+  const arrangeSelection = (how: Arrangement) => {
+    const all = nodesNow.current;
+    const group =
+      only?.kind === "group" ? all.find((n) => n.id === only.id) : undefined;
+    const targets =
+      group !== undefined
+        ? directMembers(all, group)
+        : all.filter((n) => selected.has(n.id));
+    if (targets.length === 0) return;
+    const placed = arrange(targets, how);
+    // A group laid out carries what it holds, unless it was resized.
+    const shift = new Map<string, Point>();
+    for (const t of targets) {
+      const r = placed.get(t.id);
+      if (
+        r === undefined ||
+        t.kind !== "group" ||
+        r.width !== t.width ||
+        r.height !== t.height
+      )
+        continue;
+      for (const m of all) {
+        if (m.id !== t.id && inside(m, t))
+          shift.set(m.id, { x: r.x - t.x, y: r.y - t.y });
+      }
+    }
+    let next = all.map((n) => {
+      const r = placed.get(n.id);
+      if (r !== undefined) return { ...n, ...r };
+      const d = shift.get(n.id);
+      return d === undefined ? n : { ...n, x: n.x + d.x, y: n.y + d.y };
+    });
+    if (group !== undefined) {
+      const frame = fitAround(
+        next.filter((n) => targets.some((t) => t.id === n.id)),
+      );
+      if (frame !== null)
+        next = next.map((n) => (n.id === group.id ? { ...n, ...frame } : n));
+    }
+    commit(next);
+  };
 
   const layer = (h: CanvasHelpers) => {
     helpersNow.current = h;
     const { view } = h;
-    const box = bounds(chosen);
+    const box = bounds(chosen.map((n) => hitRect(n, folded(n))));
+    // While a box is dragged out, what it would select shows as selected.
+    const area =
+      h.selection === null ? null : between(h.selection.from, h.selection.to);
+    const showing =
+      editing && h.selection !== null && area !== null
+        ? new Set([
+            ...(h.selection.adding ? selected : []),
+            ...nodes
+              .filter(
+                (n) =>
+                  !hidden.has(n.id) && intersects(hitRect(n, folded(n)), area),
+              )
+              .map((n) => n.id),
+          ])
+        : selected;
+    const shown = nodes.filter((n) => showing.has(n.id));
+    const around =
+      shown.length > 1 ? bounds(shown.map((n) => hitRect(n, folded(n)))) : null;
+    const px = (x: number) => x * view.zoom + view.x;
+    const py = (y: number) => y * view.zoom + view.y;
     return (
       <>
         <div
@@ -469,14 +626,29 @@ export function CanvasEditor({
           onPointerUp={onUp}
           onPointerCancel={onUp}
         >
-          {drawOrder(nodes).map((n) => (
+          {around !== null && (
+            <div
+              className={classes.selectionBox}
+              style={{
+                left: around.x - 8,
+                top: around.y - 8,
+                width: around.width + 16,
+                height: around.height + 16,
+              }}
+            />
+          )}
+          {drawOrder(nodes.filter((n) => !hidden.has(n.id))).map((n) => (
             <NodeView
               key={n.id}
               node={n}
               editable={editing}
-              selected={editing && selected.has(n.id)}
-              resizable={editing && only?.id === n.id}
+              selected={editing && showing.has(n.id)}
+              resizable={editing && only?.id === n.id && h.selection === null}
               editingText={editing && typing === n.id}
+              collapsed={folded(n)}
+              onToggle={() => {
+                toggle(n);
+              }}
               onPointerDown={(e) => {
                 onNodeDown(n, e, h);
               }}
@@ -491,31 +663,81 @@ export function CanvasEditor({
               }}
               onTextDone={(text) => {
                 setTyping(null);
-                if (text !== (n.text ?? "")) patchNodes(new Set([n.id]), { text });
+                if (text !== (n.text ?? ""))
+                  patchNodes(new Set([n.id]), { text });
               }}
             />
           ))}
         </div>
-        {editing && box !== null && typing === null && !dragging && (
-          <NodeToolbar
-            nodes={chosen}
-            left={(box.x + box.width / 2) * view.zoom + view.x}
-            top={box.y * view.zoom + view.y - (chosen.some((n) => n.kind === "group") ? 40 : 14)}
-            onDelete={() => {
-              remove(selected);
-            }}
-            onEdit={
-              only !== undefined && only.kind !== "media"
-                ? () => {
-                    setTyping(only.id);
-                  }
-                : undefined
-            }
-            onPatch={(patch: NodePatch) => {
-              patchNodes(selected, patch);
-            }}
-          />
+        {guides.length > 0 && (
+          <svg className={classes.guides} aria-hidden>
+            {guides.map((g) =>
+              g.axis === "x" ? (
+                <line
+                  key={`x${String(g.at)}`}
+                  x1={px(g.at)}
+                  x2={px(g.at)}
+                  y1={py(g.from)}
+                  y2={py(g.to)}
+                />
+              ) : (
+                <line
+                  key={`y${String(g.at)}`}
+                  x1={px(g.from)}
+                  x2={px(g.to)}
+                  y1={py(g.at)}
+                  y2={py(g.at)}
+                />
+              ),
+            )}
+            {guides.flatMap((g) =>
+              g.points.map((p) => (
+                <circle
+                  key={`${g.axis}${String(p.x)},${String(p.y)}`}
+                  cx={px(p.x)}
+                  cy={py(p.y)}
+                  r={3}
+                />
+              )),
+            )}
+          </svg>
         )}
+        {editing &&
+          box !== null &&
+          typing === null &&
+          !dragging &&
+          h.selection === null && (
+            <NodeToolbar
+              nodes={chosen}
+              left={(box.x + box.width / 2) * view.zoom + view.x}
+              top={
+                box.y * view.zoom +
+                view.y -
+                (chosen.some((n) => n.kind === "group" && !folded(n)) ? 48 : 14)
+              }
+              onDelete={() => {
+                remove(selected);
+              }}
+              onZoom={() => {
+                h.zoomTo(box);
+              }}
+              onArrange={
+                chosen.length > 1 || (only?.kind === "group" && !folded(only))
+                  ? arrangeSelection
+                  : undefined
+              }
+              onEdit={
+                only !== undefined && only.kind !== "media"
+                  ? () => {
+                      setTyping(only.id);
+                    }
+                  : undefined
+              }
+              onPatch={(patch: NodePatch) => {
+                patchNodes(selected, patch);
+              }}
+            />
+          )}
         {editing && menu !== null && (
           <Menu
             opened
@@ -528,7 +750,10 @@ export function CanvasEditor({
             withinPortal
           >
             <Menu.Target>
-              <div className={classes.anchor} style={{ left: menu.screen.x, top: menu.screen.y }} />
+              <div
+                className={classes.anchor}
+                style={{ left: menu.screen.x, top: menu.screen.y }}
+              />
             </Menu.Target>
             <Menu.Dropdown aria-label="Canvas">
               <Menu.Item
@@ -579,7 +804,9 @@ export function CanvasEditor({
               <Menu.Item
                 aria-checked={snapGrid}
                 leftSection={<IconGridDots aria-hidden size="1rem" />}
-                rightSection={snapGrid ? <IconCheck aria-hidden size="1rem" /> : null}
+                rightSection={
+                  snapGrid ? <IconCheck aria-hidden size="1rem" /> : null
+                }
                 closeMenuOnClick={false}
                 onClick={() => {
                   setSnapGrid(!snapGrid);
@@ -590,7 +817,9 @@ export function CanvasEditor({
               <Menu.Item
                 aria-checked={snapObjects}
                 leftSection={<IconLayoutAlignMiddle aria-hidden size="1rem" />}
-                rightSection={snapObjects ? <IconCheck aria-hidden size="1rem" /> : null}
+                rightSection={
+                  snapObjects ? <IconCheck aria-hidden size="1rem" /> : null
+                }
                 closeMenuOnClick={false}
                 onClick={() => {
                   setSnapObjects(!snapObjects);
@@ -623,7 +852,13 @@ export function CanvasEditor({
                   if (!adding) setSelected(new Set());
                   return;
                 }
-                const hit = nodesNow.current.filter((n) => intersects(n, box)).map((n) => n.id);
+                const hit = nodesNow.current
+                  .filter(
+                    (n) =>
+                      !hidden.has(n.id) &&
+                      intersects(hitRect(n, folded(n)), box),
+                  )
+                  .map((n) => n.id);
                 setSelected(new Set([...(adding ? selected : []), ...hit]));
               }
             : undefined
@@ -649,7 +884,11 @@ export function CanvasEditor({
               </>
             ) : (
               <>
-                <IconAlertCircle aria-hidden size="1rem" color="var(--mantine-color-red-6)" />
+                <IconAlertCircle
+                  aria-hidden
+                  size="1rem"
+                  color="var(--mantine-color-red-6)"
+                />
                 <Text size="xs" c="red">
                   Not saved.{" "}
                   <Text
