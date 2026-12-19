@@ -238,9 +238,10 @@ describe("Documents", () => {
       ]);
     });
 
-    // The canvas fills the page, its title top left.
+    // The canvas fills the page, its title top left. It loads apart, which
+    // takes longer than a second when every test file runs at once.
     expect(
-      await screen.findByRole("application", { name: "Untitled Canvas" }),
+      await screen.findByRole("application", { name: "Untitled Canvas" }, { timeout: 5000 }),
     ).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     // The breadcrumbs name the folder it is in, before it.
