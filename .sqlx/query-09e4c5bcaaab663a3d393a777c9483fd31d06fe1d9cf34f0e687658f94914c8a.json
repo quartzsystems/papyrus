@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with recursive above as (\n                   select id, parent_id from password_folders where id = $1\n                   union all\n                   select f.id, f.parent_id from password_folders f join above a on f.id = a.parent_id\n               )\n               select exists (select 1 from above where id = $2) as \"inside!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inside!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "09e4c5bcaaab663a3d393a777c9483fd31d06fe1d9cf34f0e687658f94914c8a"
+}

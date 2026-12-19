@@ -15,6 +15,7 @@ const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp");
 const ORG = String(ACME.short_id);
 const NETWORK = {
   id: "0192f0c4-0000-7000-8000-0000000000f1",
+  parent_id: null,
   name: "Network",
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -27,6 +28,7 @@ function doc(id: string, name: string, extra: Record<string, unknown> = {}) {
     organization_id: ACME.id,
     folder_id: null,
     name,
+    status: null,
     created_by: ADA.id,
     created_by_name: "Ada Lovelace",
     created_at: "2026-08-17T09:46:00Z",
@@ -38,12 +40,15 @@ function doc(id: string, name: string, extra: Record<string, unknown> = {}) {
   };
 }
 
+const COMPLETE = { id: "0192f0c4-0000-7000-8000-0000000000e1", name: "Complete", color: "green" };
+const DRAFT = { id: "0192f0c4-0000-7000-8000-0000000000e2", name: "Draft", color: "gray" };
 const SHARES = doc("0192f0c4-0000-7000-8000-0000000000d1", "File Shares", {
+  status: COMPLETE,
   updated_at: "2026-09-10T16:55:00Z",
   updated_by: "0192f0c4-0000-7000-8000-0000000000c2",
   updated_by_name: "Grace Hopper",
 });
-const SUBS = doc("0192f0c4-0000-7000-8000-0000000000d2", "Subscriptions");
+const SUBS = doc("0192f0c4-0000-7000-8000-0000000000d2", "Subscriptions", { status: DRAFT });
 const VLANS = doc("0192f0c4-0000-7000-8000-0000000000d3", "VLANs", { folder_id: NETWORK.id });
 const OLD = doc("0192f0c4-0000-7000-8000-0000000000d4", "Old Runbook", {
   archived_at: "2026-03-01T00:00:00Z",
@@ -60,6 +65,7 @@ beforeEach(() => {
   respond("GET", "/api/v1/organizations/{id}/documents", 200, {
     folders: [NETWORK],
     documents: [SHARES, OLD, SUBS, VLANS],
+    statuses: [COMPLETE, DRAFT],
   });
 });
 
@@ -96,6 +102,24 @@ describe("Documents", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Search documents" }), "vlan");
     expect(table.getByText("VLANs")).toBeTruthy();
+  });
+
+  it("shows each document's status as a dot, sortable from the flag column", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    renderApp(`/organizations/${ORG}/documents`);
+    const table = within(await screen.findByRole("table", { name: "Documents" }));
+    expect(table.getByRole("img", { name: "Status: Complete" })).toBeTruthy();
+    expect(table.getByRole("img", { name: "Status: Draft" })).toBeTruthy();
+    // Sorted by status: folders first, then Complete before Draft.
+    await user.click(table.getByRole("button", { name: "Status" }));
+    const names = table
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.textContent);
+    expect(names[0]).toContain("Network");
+    expect(names[1]).toContain("File Shares");
+    expect(names[2]).toContain("Subscriptions");
   });
 
   it("names the open folder in the breadcrumb bar, not the heading", async () => {
@@ -135,7 +159,7 @@ describe("Documents", () => {
     await user.type(dialog.getByRole("textbox", { name: "Name" }), "Servers");
     await user.click(dialog.getByRole("button", { name: "Create Folder" }));
     await waitFor(() => {
-      expect(sent).toEqual([{ name: "Servers" }]);
+      expect(sent).toEqual([{ name: "Servers", parent_id: null }]);
     });
   });
 
@@ -163,7 +187,7 @@ describe("Documents", () => {
 
     await user.click(table.getByRole("button", { name: "Delete folder Network" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Delete Folder" }));
-    expect(dialog.getByText(/The 1 document in it move to the top level/)).toBeTruthy();
+    expect(dialog.getByText(/The 1 item in it move up one level/)).toBeTruthy();
     await user.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => {
       expect(deleted).toBe(NETWORK.id);

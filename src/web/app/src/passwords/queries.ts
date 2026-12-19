@@ -107,12 +107,20 @@ export function useSetArchived() {
 export function useSaveFolder(organization: string) {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({ id, name }: { id: string | null; name: string }): Promise<Folder> => {
+    mutationFn: async ({
+      id,
+      name,
+      parent = null,
+    }: {
+      id: string | null;
+      name: string;
+      parent?: string | null;
+    }): Promise<Folder> => {
       const { data, error, response } =
         id === null
           ? await api.POST("/api/v1/organizations/{id}/password-folders", {
               params: { path: { id: organization } },
-              body: { name },
+              body: { name, parent_id: parent },
             })
           : await api.PATCH("/api/v1/password-folders/{id}", {
               params: { path: { id } },
@@ -351,5 +359,22 @@ export function useRemoveRelated() {
       if (!response.ok) throw new ApiProblem(response.status, error);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.passwordRelated }),
+  });
+}
+
+/** Moves folders into another folder, or with `null` to the top level. */
+export function useMovePasswordFolders() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ ids, parent }: { ids: readonly string[]; parent: string | null }) => {
+      for (const id of ids) {
+        const { error, response } = await api.PATCH("/api/v1/password-folders/{id}", {
+          params: { path: { id } },
+          body: { parent_id: parent },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
   });
 }

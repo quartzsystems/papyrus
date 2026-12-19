@@ -72,12 +72,20 @@ export function useMoveDocuments() {
 export function useSaveDocumentFolder(organization: string) {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({ id, name }: { id: string | null; name: string }): Promise<DocumentFolder> => {
+    mutationFn: async ({
+      id,
+      name,
+      parent = null,
+    }: {
+      id: string | null;
+      name: string;
+      parent?: string | null;
+    }): Promise<DocumentFolder> => {
       const { data, error, response } =
         id === null
           ? await api.POST("/api/v1/organizations/{id}/document-folders", {
               params: { path: { id: organization } },
-              body: { name },
+              body: { name, parent_id: parent },
             })
           : await api.PATCH("/api/v1/document-folders/{id}", {
               params: { path: { id } },
@@ -98,6 +106,23 @@ export function useDeleteDocumentFolders() {
       for (const id of ids) {
         const { error, response } = await api.DELETE("/api/v1/document-folders/{id}", {
           params: { path: { id } },
+        });
+        if (!response.ok) throw new ApiProblem(response.status, error);
+      }
+    },
+    onSettled: refresh,
+  });
+}
+
+/** Moves folders into another folder, or with `null` to the top level. */
+export function useMoveDocumentFolders() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ ids, parent }: { ids: readonly string[]; parent: string | null }) => {
+      for (const id of ids) {
+        const { error, response } = await api.PATCH("/api/v1/document-folders/{id}", {
+          params: { path: { id } },
+          body: { parent_id: parent },
         });
         if (!response.ok) throw new ApiProblem(response.status, error);
       }

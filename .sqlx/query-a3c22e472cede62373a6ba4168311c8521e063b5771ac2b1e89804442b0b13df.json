@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update documents set status_id = $2, updated_at = now(), updated_by = $3 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a3c22e472cede62373a6ba4168311c8521e063b5771ac2b1e89804442b0b13df"
+}

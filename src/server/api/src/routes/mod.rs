@@ -4,7 +4,9 @@
 
 pub mod admin;
 pub mod auth;
+pub mod document_statuses;
 pub mod documents;
+pub mod folders;
 pub mod groups;
 pub mod health;
 pub mod items;

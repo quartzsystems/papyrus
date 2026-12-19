@@ -34,10 +34,12 @@ import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../..
 import { ArchivePasswordsModal } from "../../../../../passwords/ArchivePasswordsModal";
 import { DeleteFoldersModal } from "../../../../../folders/DeleteFoldersModal";
 import { FolderModal } from "../../../../../folders/FolderModal";
+import type { Dragging } from "../../../../../folders/useFolderDrag";
 import { PasswordsTable, rowKey, type Row } from "../../../../../passwords/PasswordsTable";
 import {
   passwordListQueryOptions,
   useDeleteFolders,
+  useMovePasswordFolders,
   useMovePasswords,
   useSaveFolder,
   useSetArchived,
@@ -74,6 +76,7 @@ function PasswordsPage() {
   const list = useQuery(passwordListQueryOptions(shortId));
   const restore = useSetArchived();
   const move = useMovePasswords();
+  const moveFolders = useMovePasswordFolders();
   const saveFolder = useSaveFolder(shortId);
   const deleteFolders = useDeleteFolders();
 
@@ -85,45 +88,46 @@ function PasswordsPage() {
   const [deletingFolders, setDeletingFolders] = useState<{ folder: Folder; count: number }[] | null>(
     null,
   );
-  const [dragging, setDragging] = useState<string[] | null>(null);
+  const clear = () => {
+    setSelected(new Set());
+  };
+  const [dragging, setDragging] = useState<Dragging | null>(null);
   const [overTop, setOverTop] = useState(false);
 
   const q = search.trim().toLowerCase();
   const data = list.data;
-  const folder = folderId === undefined ? undefined : data?.folders.find((f) => f.id === folderId);
+  const folders = data?.folders ?? [];
+  const folder = folderId === undefined ? undefined : folders.find((f) => f.id === folderId);
   const visible = (data?.passwords ?? []).filter((p) => includeArchived || p.archived_at === null);
+  const folderRow = (f: Folder): Row => ({
+    kind: "folder",
+    folder: f,
+    count: visible.filter((p) => p.folder_id === f.id).length,
+    subfolders: folders.filter((x) => x.parent_id === f.id).length,
+  });
+  const passwordRow = (p: PasswordView): Row => ({ kind: "password", password: p });
 
-  // Searching looks in every folder; otherwise, the folder being shown.
+  // Searching looks in every folder; otherwise, what the folder being shown
+  // (or the top level) holds.
   let rows: Row[] = [];
   if (data !== undefined) {
-    if (q !== "") {
-      rows = [
-        ...data.folders
-          .filter((f) => f.name.toLowerCase().includes(q))
-          .map((f): Row => ({
-            kind: "folder",
-            folder: f,
-            count: visible.filter((p) => p.folder_id === f.id).length,
-          })),
-        ...visible.filter((p) => matches(p, q)).map((p): Row => ({ kind: "password", password: p })),
-      ];
-    } else if (folderId !== undefined) {
-      rows = visible
-        .filter((p) => p.folder_id === folderId)
-        .map((p): Row => ({ kind: "password", password: p }));
-    } else {
-      rows = [
-        ...data.folders.map((f): Row => ({
-          kind: "folder",
-          folder: f,
-          count: visible.filter((p) => p.folder_id === f.id).length,
-        })),
-        ...visible
-          .filter((p) => p.folder_id === null)
-          .map((p): Row => ({ kind: "password", password: p })),
-      ];
-    }
+    const level = folderId ?? null;
+    rows =
+      q !== ""
+        ? [
+            ...folders.filter((f) => f.name.toLowerCase().includes(q)).map(folderRow),
+            ...visible.filter((p) => matches(p, q)).map(passwordRow),
+          ]
+        : [
+            ...folders.filter((f) => f.parent_id === level).map(folderRow),
+            ...visible.filter((p) => p.folder_id === level).map(passwordRow),
+          ];
   }
+  const moveAll = (d: Dragging, target: string | null) => {
+    if (d.items.length > 0) move.mutate({ ids: d.items, folder: target });
+    if (d.folders.length > 0) moveFolders.mutate({ ids: d.folders, parent: target });
+    clear();
+  };
   const shown = rows.filter((r) => r.kind === "password").length;
   const total = data?.passwords.length ?? 0;
   const chosen = rows.flatMap((r) =>
@@ -132,13 +136,12 @@ function PasswordsPage() {
       : [],
   );
   const chosenFolders = rows.flatMap((r) =>
-    r.kind === "folder" && selected.has(rowKey(r)) ? [{ folder: r.folder, count: r.count }] : [],
+    r.kind === "folder" && selected.has(rowKey(r))
+      ? [{ folder: r.folder, count: r.count + r.subfolders }]
+      : [],
   );
   const chosenCount = rows.filter((r) => selected.has(rowKey(r))).length;
 
-  const clear = () => {
-    setSelected(new Set());
-  };
 
   return (
     <Stack gap="lg">
@@ -161,10 +164,7 @@ function PasswordsPage() {
           onDrop={(e) => {
             e.preventDefault();
             setOverTop(false);
-            if (dragging !== null && folderId !== undefined) {
-              move.mutate({ ids: dragging, folder: null });
-              clear();
-            }
+            if (dragging !== null && folderId !== undefined) moveAll(dragging, null);
             setDragging(null);
           }}
         >
@@ -285,6 +285,11 @@ function PasswordsPage() {
             The passwords could not be moved. {move.error.message}
           </Alert>
         )}
+        {moveFolders.isError && (
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            The folders could not be moved. {moveFolders.error.message}
+          </Alert>
+        )}
         {list.isPending && (
           <Center py="xl">
             <Loader size="sm" aria-label="Loading passwords" />
@@ -313,6 +318,7 @@ function PasswordsPage() {
           <PasswordsTable
             organization={shortId}
             rows={rows}
+            folders={folders}
             selected={selected}
             onSelectedChange={setSelected}
             onRenameFolder={setEditingFolder}
@@ -322,10 +328,7 @@ function PasswordsPage() {
             onArchive={setArchiving}
             dragging={dragging}
             onDraggingChange={setDragging}
-            onMove={(ids, folder) => {
-              move.mutate({ ids, folder });
-              clear();
-            }}
+            onMove={moveAll}
             onRestore={(p) => {
               restore.mutate({ ids: [p.id], restore: true });
             }}
@@ -335,6 +338,7 @@ function PasswordsPage() {
 
       <FolderModal
         folder={editingFolder}
+        parent={folderId ?? null}
         save={saveFolder}
         onClose={() => {
           setEditingFolder(null);
@@ -343,7 +347,7 @@ function PasswordsPage() {
       <DeleteFoldersModal
         folders={deletingFolders}
         remove={deleteFolders}
-        noun={{ one: "password", many: "passwords" }}
+        noun={{ one: "item", many: "items" }}
         onClose={() => {
           setDeletingFolders(null);
         }}

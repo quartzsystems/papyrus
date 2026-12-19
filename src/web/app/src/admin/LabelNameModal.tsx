@@ -2,11 +2,24 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Alert, Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  ColorSwatch,
+  Group,
+  Input,
+  Modal,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { IconAlertCircle } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck } from "@tabler/icons-react";
 import { useEffect } from "react";
 import { ApiProblem } from "../api/problem";
+import { STATUS_COLORS, statusColor } from "../documents/statuses";
 import type { LabelList, LabelRow } from "./labelLists";
 
 const MAX_CHARS = 50;
@@ -25,7 +38,7 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
   const rename = list.useRename();
   const save = editing === "new" ? create : rename;
   const form = useForm({
-    initialValues: { name: "" },
+    initialValues: { name: "", color: "gray" },
     validate: {
       name: (v) =>
         v.trim() === ""
@@ -40,7 +53,11 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
   const { reset: resetRename } = rename;
   useEffect(() => {
     if (editing === null) return;
-    setValues({ name: editing === "new" ? "" : editing.name });
+    setValues(
+      editing === "new"
+        ? { name: "", color: "gray" }
+        : { name: editing.name, color: editing.color ?? "gray" },
+    );
     resetDirty();
     clearErrors();
     resetCreate();
@@ -51,18 +68,23 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
   const onError = (e: Error) => {
     if (isTaken(e)) form.setFieldError("name", `There is already a ${text.noun} with this name.`);
   };
-  const submit = form.onSubmit(({ name }) => {
-    const trimmed = name.trim();
+  const submit = form.onSubmit(({ name, color }) => {
+    const input = { name: name.trim(), ...(list.withColor === true ? { color } : {}) };
     if (editing === "new") {
-      create.mutate(trimmed, { onSuccess: onClose, onError });
+      create.mutate(input, { onSuccess: onClose, onError });
     } else if (editing !== null) {
-      rename.mutate({ id: editing.id, name: trimmed }, { onSuccess: onClose, onError });
+      rename.mutate({ id: editing.id, ...input }, { onSuccess: onClose, onError });
     }
   });
   // A taken name shows under the field; anything else above the form.
   const failure = save.error !== null && !isTaken(save.error) ? save.error : null;
 
-  const title = editing === "new" ? `New ${text.singular}` : `Rename ${text.singular}`;
+  const title =
+    editing === "new"
+      ? `New ${text.singular}`
+      : list.withColor === true
+        ? `Edit ${text.singular}`
+        : `Rename ${text.singular}`;
   return (
     <Modal opened={editing !== null} onClose={onClose} title={title} centered>
       <form onSubmit={submit} noValidate>
@@ -80,6 +102,31 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
             key={form.key("name")}
             {...form.getInputProps("name")}
           />
+          {list.withColor === true && (
+            <Input.Wrapper label="Color" component="fieldset" withAsterisk>
+              <Group gap={6} role="radiogroup" aria-label="Color" mt={4}>
+                {STATUS_COLORS.map((c) => {
+                  const on = form.values.color === c;
+                  return (
+                    <Tooltip key={c} label={c} openDelay={400}>
+                      <UnstyledButton
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={c}
+                        onClick={() => {
+                          form.setFieldValue("color", c);
+                        }}
+                      >
+                        <ColorSwatch color={statusColor(c)} size="1.5rem" c="white">
+                          {on && <IconCheck aria-hidden size="0.875rem" stroke={3} />}
+                        </ColorSwatch>
+                      </UnstyledButton>
+                    </Tooltip>
+                  );
+                })}
+              </Group>
+            </Input.Wrapper>
+          )}
           {editing !== "new" && text.renameNote !== undefined && (
             <Text size="sm" c="dimmed">
               {text.renameNote}

@@ -270,8 +270,244 @@ async fn documents_folders_and_who_changed_them(pool: PgPool) {
             "document.archive",
             "document.restore",
             "document.update",
-            "document_folder.rename",
+            "document_folder.update",
             "document_folder.delete",
         ]
     );
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn folders_nest_for_documents_and_passwords(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("ann@example.com", PW, model::Role::Admin)
+        .await;
+    let ann = app.login("ann@example.com", PW).await;
+    let org = app
+        .send(
+            Method::POST,
+            "/api/v1/organizations",
+            Some(json!({ "name": "Acme" })),
+            &ann,
+        )
+        .await
+        .json()["short_id"]
+        .as_i64()
+        .unwrap();
+    for (kind, items) in [("document", "documents"), ("password", "passwords")] {
+        let new_folder = |name: &str, parent: Value| {
+            let app = &app;
+            let s = ann.clone();
+            let path = format!("/api/v1/organizations/{org}/{kind}-folders");
+            let body = json!({ "name": name, "parent_id": parent });
+            async move { app.send(Method::POST, &path, Some(body), &s).await }
+        };
+        let res = new_folder("Network", Value::Null).await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+        let network = res.json()["id"].clone();
+        let res = new_folder("VPNs", network.clone()).await;
+        assert_eq!(res.json()["parent_id"], network);
+        let vpns = res.json()["id"].clone();
+        // The same name is fine elsewhere, not beside itself.
+        assert_eq!(
+            new_folder("VPNs", Value::Null).await.status,
+            StatusCode::CREATED
+        );
+        assert_eq!(
+            new_folder("vpns", network.clone()).await.status,
+            StatusCode::CONFLICT
+        );
+
+        // Not into itself or a folder inside it.
+        let folder_path = |id: &Value| format!("/api/v1/{kind}-folders/{}", id.as_str().unwrap());
+        let res = app
+            .send(
+                Method::PATCH,
+                &folder_path(&network),
+                Some(json!({ "parent_id": vpns })),
+                &ann,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{kind}");
+        // Out to the top level, where a "VPNs" already is.
+        let res = app
+            .send(
+                Method::PATCH,
+                &folder_path(&vpns),
+                Some(json!({ "parent_id": null })),
+                &ann,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::CONFLICT, "{kind}");
+        let res = app
+            .send(
+                Method::PATCH,
+                &folder_path(&vpns),
+                Some(json!({ "name": "Tunnels", "parent_id": null })),
+                &ann,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+        assert_eq!(res.json()["parent_id"], Value::Null);
+        assert_eq!(res.json()["name"], "Tunnels");
+        let res = app
+            .send(
+                Method::PATCH,
+                &folder_path(&vpns),
+                Some(json!({ "parent_id": network })),
+                &ann,
+            )
+            .await;
+        assert_eq!(res.json()["parent_id"], network);
+
+        // Deleting Network moves Tunnels up to the top level.
+        let res = app
+            .send(Method::DELETE, &folder_path(&network), None, &ann)
+            .await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT);
+        let list = app
+            .send(
+                Method::GET,
+                &format!("/api/v1/organizations/{org}/{items}"),
+                None,
+                &ann,
+            )
+            .await
+            .json();
+        let tunnels = list["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["id"] == vpns)
+            .unwrap();
+        assert_eq!(tunnels["parent_id"], Value::Null);
+    }
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
+async fn document_statuses_are_an_admin_list_documents_show(pool: PgPool) {
+    let app = TestApp::new(pool);
+    app.create_user("ann@example.com", PW, model::Role::Admin)
+        .await;
+    app.create_user("ed@example.com", PW, model::Role::Editor)
+        .await;
+    let ann = app.login("ann@example.com", PW).await;
+    let ed = app.login("ed@example.com", PW).await;
+
+    let res = app
+        .send(Method::GET, "/api/v1/document-statuses", None, &ann)
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    let names: Vec<_> = res
+        .json()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].clone())
+        .collect();
+    assert_eq!(names, ["Complete", "Draft", "Needs Revision", "Unverified"]);
+    let res = app
+        .send(Method::GET, "/api/v1/document-statuses", None, &ed)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/document-statuses",
+            Some(json!({ "name": "Audit Due", "color": "#ff0000" })),
+            &ann,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = app
+        .send(
+            Method::POST,
+            "/api/v1/document-statuses",
+            Some(json!({ "name": "Audit Due", "color": "violet" })),
+            &ann,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    let audit_due = res.json()["id"].clone();
+
+    let org = app
+        .send(
+            Method::POST,
+            "/api/v1/organizations",
+            Some(json!({ "name": "Acme" })),
+            &ann,
+        )
+        .await
+        .json()["short_id"]
+        .as_i64()
+        .unwrap();
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{org}/documents"),
+            Some(json!({ "name": "Runbook", "status_id": audit_due })),
+            &ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    assert_eq!(res.json()["status"]["name"], "Audit Due");
+    assert_eq!(res.json()["status"]["color"], "violet");
+    let doc = res.json()["id"].as_str().unwrap().to_owned();
+
+    // Recoloring shows on the document; the list offers every status.
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/document-statuses/{}", audit_due.as_str().unwrap()),
+            Some(json!({ "color": "red" })),
+            &ann,
+        )
+        .await;
+    assert_eq!(res.json()["document_count"], 1);
+    let list = app
+        .send(
+            Method::GET,
+            &format!("/api/v1/organizations/{org}/documents"),
+            None,
+            &ed,
+        )
+        .await
+        .json();
+    assert_eq!(list["documents"][0]["status"]["color"], "red");
+    assert_eq!(list["statuses"].as_array().unwrap().len(), 5);
+
+    // Changing the status is a change to the document.
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/documents/{doc}"),
+            Some(json!({ "status_id": null })),
+            &ed,
+        )
+        .await;
+    assert_eq!(res.json()["status"], Value::Null);
+    assert_ne!(res.json()["updated_at"], Value::Null);
+
+    // An archived status is no longer offered, and cannot be given.
+    let res = app
+        .send(
+            Method::POST,
+            &format!(
+                "/api/v1/document-statuses/{}/archive",
+                audit_due.as_str().unwrap()
+            ),
+            None,
+            &ann,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT);
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/documents/{doc}"),
+            Some(json!({ "status_id": audit_due })),
+            &ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
 }

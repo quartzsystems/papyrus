@@ -14,18 +14,24 @@ export interface FolderLike {
   name: string;
 }
 
-/** Creates (`id` null) or renames a folder. */
-export type SaveFolder = UseMutationResult<unknown, Error, { id: string | null; name: string }>;
+/** Creates (`id` null, inside `parent`) or renames a folder. */
+export type SaveFolder = UseMutationResult<
+  unknown,
+  Error,
+  { id: string | null; name: string; parent?: string | null }
+>;
 
 interface Props {
   /** `null` while closed; "new" for a new folder; else the folder to rename. */
   folder: FolderLike | "new" | null;
+  /** Where a new folder goes: the folder being shown, or `null` for the top level. */
+  parent?: string | null;
   save: SaveFolder;
   onClose: () => void;
 }
 
 /** New folder, or rename one. */
-export function FolderModal({ folder, save, onClose }: Props) {
+export function FolderModal({ folder, parent = null, save, onClose }: Props) {
   const close = () => {
     save.reset();
     onClose();
@@ -38,7 +44,12 @@ export function FolderModal({ folder, save, onClose }: Props) {
       centered
     >
       {folder !== null && (
-        <FolderForm folder={folder === "new" ? null : folder} save={save} onClose={close} />
+        <FolderForm
+          folder={folder === "new" ? null : folder}
+          parent={parent}
+          save={save}
+          onClose={close}
+        />
       )}
     </Modal>
   );
@@ -46,10 +57,12 @@ export function FolderModal({ folder, save, onClose }: Props) {
 
 function FolderForm({
   folder,
+  parent,
   save,
   onClose,
 }: {
   folder: FolderLike | null;
+  parent: string | null;
   save: SaveFolder;
   onClose: () => void;
 }) {
@@ -64,12 +77,14 @@ function FolderForm({
       noValidate
       onSubmit={form.onSubmit((v) => {
         save.mutate(
-          { id: folder?.id ?? null, name: v.name.trim() },
+          folder === null
+            ? { id: null, name: v.name.trim(), parent }
+            : { id: folder.id, name: v.name.trim() },
           {
             onSuccess: onClose,
             onError: (e) => {
               if (e instanceof ApiProblem && e.code === "folder_name_taken") {
-                form.setFieldError("name", "There is already a folder with this name.");
+                form.setFieldError("name", "There is already a folder with this name here.");
               }
             },
           },

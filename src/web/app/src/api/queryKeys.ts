@@ -31,6 +31,8 @@ export const queryKeys = {
   /** An organization's documents and folders, by organization short id. */
   documents: ["documents"],
   documentLists: ["documents", "list"],
+  /** The Admin list of document statuses, with counts. */
+  documentStatuses: ["document-statuses"],
   /** The Admin list of password categories, with counts. */
   passwordCategories: ["password-categories"],
 } as const;

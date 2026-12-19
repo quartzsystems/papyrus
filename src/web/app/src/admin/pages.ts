@@ -6,6 +6,7 @@ import {
   IconCategory,
   IconDatabaseExport,
   IconDatabaseImport,
+  IconFlag,
   IconHistory,
   IconProgressCheck,
   IconSettings,
@@ -28,7 +29,8 @@ export interface AdminPage {
     | "/admin/export"
     | "/admin/organization-types"
     | "/admin/organization-statuses"
-    | "/admin/password-categories";
+    | "/admin/password-categories"
+    | "/admin/document-statuses";
   icon: typeof IconSettings;
   /** The sidebar group it is listed under, if any; grouped pages come last. */
   section?: "Default Types";
@@ -68,6 +70,13 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
     label: "Password Categories",
     to: "/admin/password-categories",
     icon: IconTags,
+    requires: "settings.manage",
+    section: "Default Types",
+  },
+  {
+    label: "Document Statuses",
+    to: "/admin/document-statuses",
+    icon: IconFlag,
     requires: "settings.manage",
     section: "Default Types",
   },

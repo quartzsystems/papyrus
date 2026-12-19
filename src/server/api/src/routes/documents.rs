@@ -22,8 +22,9 @@ use crate::{
     error::{ApiError, ApiResult, Problem},
     extract::{Json, Path},
     routes::{
+        folders::{self, NewFolder, UpdateFolder},
         organizations::{authorize_in, resolve as resolve_organization},
-        passwords::{FolderBody, audit, missing, present},
+        passwords::{audit, missing, present},
     },
     session::{ClientIp, CurrentSession},
 };
@@ -38,6 +39,9 @@ pub struct DocumentView {
     #[schema(required = true)]
     pub folder_id: Option<Uuid>,
     pub name: String,
+    /// Its status, shown as a dot of its color; `null` without one.
+    #[schema(required = true)]
+    pub status: Option<DocumentStatusRef>,
     /// Who made it: its owner. Absent once that account is gone.
     #[schema(required = true)]
     pub created_by: Option<Uuid>,
@@ -68,6 +72,11 @@ impl From<db::documents::Document> for DocumentView {
             organization_id: d.organization_id.as_uuid(),
             folder_id: d.folder_id,
             name: d.name,
+            status: d.status.map(|s| DocumentStatusRef {
+                id: s.id,
+                name: s.name,
+                color: s.color,
+            }),
             created_by: d.created_by.map(Uuid::from),
             created_by_name: d.created_by_name,
             created_at: d.created_at,
@@ -79,10 +88,22 @@ impl From<db::documents::Document> for DocumentView {
     }
 }
 
+/// A document's status, as a document shows it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DocumentStatusRef {
+    pub id: Uuid,
+    pub name: String,
+    /// A palette color name, such as `green`.
+    pub color: String,
+}
+
 /// A folder of documents.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DocumentFolderView {
     pub id: Uuid,
+    /// The folder it is in; `null` at the top level.
+    #[schema(required = true)]
+    pub parent_id: Option<Uuid>,
     pub name: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -94,6 +115,7 @@ impl From<db::documents::Folder> for DocumentFolderView {
     fn from(f: db::documents::Folder) -> Self {
         Self {
             id: f.id,
+            parent_id: f.parent_id,
             name: f.name,
             created_at: f.created_at,
             updated_at: f.updated_at,
@@ -107,6 +129,8 @@ pub struct DocumentList {
     pub folders: Vec<DocumentFolderView>,
     /// Every document, archived ones included, by name.
     pub documents: Vec<DocumentView>,
+    /// The statuses a document can be given, by name.
+    pub statuses: Vec<DocumentStatusRef>,
 }
 
 /// A new document.
@@ -116,6 +140,9 @@ pub struct CreateDocument {
     pub name: String,
     #[serde(default)]
     pub folder_id: Option<Uuid>,
+    /// One of the statuses still offered.
+    #[serde(default)]
+    pub status_id: Option<Uuid>,
 }
 
 /// Changes to a document. Absent fields stay as they are.
@@ -129,6 +156,11 @@ pub struct UpdateDocument {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<Uuid>)]
     pub folder_id: Option<Option<Uuid>>,
+    /// Another status, one still offered; `null` clears it. A change to the
+    /// document.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>)]
+    pub status_id: Option<Option<Uuid>>,
 }
 
 /// Reads a document id from the path: its id or its short id.
@@ -160,24 +192,6 @@ async fn readable(
     Ok(org)
 }
 
-/// The folder's organization, if the actor may read it.
-async fn readable_folder(
-    conn: &mut PgConnection,
-    current: &CurrentSession,
-    id: Uuid,
-) -> ApiResult<db::documents::Folder> {
-    let folder = db::documents::folder(&mut *conn, id)
-        .await
-        .map_err(|e| missing(e, "No such folder."))?;
-    current
-        .authorize(
-            Action::DocumentRead,
-            Resource::Organization(folder.organization_id),
-        )
-        .map_err(|_| ApiError::not_found("No such folder."))?;
-    Ok(folder)
-}
-
 /// Documents of archived organizations are read-only.
 async fn writable(conn: &mut PgConnection, org: OrganizationId) -> ApiResult<()> {
     if db::organizations::get(&mut *conn, org).await?.is_archived() {
@@ -189,13 +203,10 @@ async fn writable(conn: &mut PgConnection, org: OrganizationId) -> ApiResult<()>
     Ok(())
 }
 
-fn folder_problem(e: db::Error) -> ApiError {
+/// A document's folder or status the database refused.
+fn item_problem(e: db::Error) -> ApiError {
     match e {
-        db::Error::Conflict("folder_name_taken") => ApiError::conflict(
-            "folder_name_taken",
-            "There is already a folder with this name.",
-        ),
-        db::Error::Invalid(what) => ApiError::validation(format!("folder_id: {what}.")),
+        db::Error::Invalid(what) => ApiError::validation(what.to_owned() + "."),
         other => other.into(),
     }
 }
@@ -226,9 +237,18 @@ pub async fn list(
     authorize_in(&current, Action::DocumentRead, org)?;
     let folders = db::documents::folders(&mut *conn, org).await?;
     let documents = db::documents::list(&mut *conn, org).await?;
+    let statuses = db::document_statuses::list(&mut *conn).await?;
     Ok(axum::Json(DocumentList {
         folders: folders.into_iter().map(DocumentFolderView::from).collect(),
         documents: documents.into_iter().map(DocumentView::from).collect(),
+        statuses: statuses
+            .into_iter()
+            .map(|s| DocumentStatusRef {
+                id: s.id,
+                name: s.name,
+                color: s.color,
+            })
+            .collect(),
     }))
 }
 
@@ -270,12 +290,13 @@ pub async fn create(
         &db::documents::NewDocument {
             organization: org,
             folder: body.folder_id,
+            status: body.status_id,
             name: &name,
             created_by: current.user().id,
         },
     )
     .await
-    .map_err(folder_problem)?;
+    .map_err(item_problem)?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -285,7 +306,11 @@ pub async fn create(
             org,
             "document",
             document.id,
-            serde_json::json!({ "name": document.name, "folder_id": document.folder_id }),
+            serde_json::json!({
+                "name": document.name,
+                "folder_id": document.folder_id,
+                "status_id": document.status.as_ref().map(|s| s.id),
+            }),
         ),
     )
     .await?;
@@ -372,10 +397,20 @@ pub async fn update(
             serde_json::json!({ "from": before.name, "to": name }),
         );
     }
+    let status_before = before.status.as_ref().map(|s| s.id);
+    if let Some(status) = body.status_id.filter(|s| *s != status_before) {
+        db::documents::set_status(&mut tx, id, status, current.user().id)
+            .await
+            .map_err(item_problem)?;
+        changes.insert(
+            "status_id".into(),
+            serde_json::json!({ "from": status_before, "to": status }),
+        );
+    }
     if let Some(folder) = body.folder_id.filter(|f| *f != before.folder_id) {
         db::documents::set_folder(&mut tx, id, org, folder)
             .await
-            .map_err(folder_problem)?;
+            .map_err(item_problem)?;
         changes.insert(
             "folder_id".into(),
             serde_json::json!({ "from": before.folder_id, "to": folder }),
@@ -498,22 +533,23 @@ pub async fn restore(
     set_archived(&state, ip, &current, id, false).await
 }
 
-/// Add a folder of documents to an organization.
+/// Add a folder of documents to an organization, at the top level or inside
+/// another folder.
 #[utoipa::path(
     post,
     path = "/organizations/{id}/document-folders",
     tag = "documents",
     operation_id = "createDocumentFolder",
     params(("id" = String, Path, description = "Organization id or short id")),
-    request_body = FolderBody,
+    request_body = NewFolder,
     security(("session" = [], "csrf" = [])),
     responses(
         (status = CREATED, description = "Created", body = DocumentFolderView),
         (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The name is taken, or the organization is archived",
+        (status = CONFLICT, description = "The name is taken there, or the organization is archived",
             body = Problem, content_type = "application/problem+json"),
-        (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
+        (status = UNPROCESSABLE_ENTITY, description = "Invalid name or parent",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -522,16 +558,16 @@ pub async fn create_folder(
     ClientIp(ip): ClientIp,
     current: CurrentSession,
     Path(org): Path<String>,
-    Json(body): Json<FolderBody>,
+    Json(body): Json<NewFolder>,
 ) -> ApiResult<impl IntoResponse> {
     let name = model::password_folder_name(&body.name)?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut tx, &org).await?;
-    authorize_in(&current, Action::DocumentCreate, org)?;
+    crate::routes::organizations::authorize_in(&current, Action::DocumentCreate, org)?;
     writable(&mut tx, org).await?;
-    let folder = db::documents::create_folder(&mut *tx, org, &name)
+    let folder = db::documents::create_folder(&mut tx, org, body.parent_id, &name)
         .await
-        .map_err(folder_problem)?;
+        .map_err(folders::problem)?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -541,7 +577,7 @@ pub async fn create_folder(
             org,
             "document_folder",
             folder.id,
-            serde_json::json!({ "name": folder.name }),
+            serde_json::json!({ "name": folder.name, "parent_id": folder.parent_id }),
         ),
     )
     .await?;
@@ -552,7 +588,8 @@ pub async fn create_folder(
     ))
 }
 
-/// Delete a folder of documents. Its documents are kept, at the top level.
+/// Delete a folder of documents. What it holds, folders and documents alike,
+/// moves up one level; nothing in it is deleted.
 #[utoipa::path(
     delete,
     path = "/document-folders/{id}",
@@ -566,7 +603,7 @@ pub async fn create_folder(
             body = Problem, content_type = "application/problem+json"),
         (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The organization is archived",
+        (status = CONFLICT, description = "The organization is archived, or a folder in it would clash with one a level up",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -577,11 +614,18 @@ pub async fn delete_folder(
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let folder = readable_folder(&mut tx, &current, id).await?;
+    let folder = db::documents::folder(&mut *tx, id)
+        .await
+        .map_err(|e| missing(e, "No such folder."))?;
     let org = folder.organization_id;
+    current
+        .authorize(Action::DocumentRead, Resource::Organization(org))
+        .map_err(|_| ApiError::not_found("No such folder."))?;
     current.authorize(Action::DocumentArchive, Resource::Organization(org))?;
     writable(&mut tx, org).await?;
-    db::documents::delete_folder(&mut *tx, id).await?;
+    db::documents::delete_folder(&mut tx, id)
+        .await
+        .map_err(folders::delete_problem)?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -591,7 +635,7 @@ pub async fn delete_folder(
             org,
             "document_folder",
             id,
-            serde_json::json!({ "name": folder.name }),
+            serde_json::json!({ "name": folder.name, "parent_id": folder.parent_id }),
         ),
     )
     .await?;
@@ -599,54 +643,80 @@ pub async fn delete_folder(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Rename a folder of documents.
+/// Rename a folder of documents, or move it into another folder or to the top
+/// level.
 #[utoipa::path(
     patch,
     path = "/document-folders/{id}",
     tag = "documents",
-    operation_id = "renameDocumentFolder",
+    operation_id = "updateDocumentFolder",
     params(("id" = Uuid, Path, description = "Folder id")),
-    request_body = FolderBody,
+    request_body = UpdateFolder,
     security(("session" = [], "csrf" = [])),
     responses(
-        (status = OK, description = "Renamed", body = DocumentFolderView),
+        (status = OK, description = "Changed", body = DocumentFolderView),
         (status = NOT_FOUND, description = "No such folder",
             body = Problem, content_type = "application/problem+json"),
         (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The name is taken, or the organization is archived",
+        (status = CONFLICT, description = "The name is taken there, or the organization is archived",
             body = Problem, content_type = "application/problem+json"),
-        (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
+        (status = UNPROCESSABLE_ENTITY, description = "Invalid name, or a parent inside the folder",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn rename_folder(
+pub async fn update_folder(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     current: CurrentSession,
     Path(id): Path<Uuid>,
-    Json(body): Json<FolderBody>,
+    Json(body): Json<UpdateFolder>,
 ) -> ApiResult<axum::Json<DocumentFolderView>> {
-    let name = model::password_folder_name(&body.name)?;
+    let name = body
+        .name
+        .as_deref()
+        .map(model::password_folder_name)
+        .transpose()?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let before = readable_folder(&mut tx, &current, id).await?;
+    let before = db::documents::folder(&mut *tx, id)
+        .await
+        .map_err(|e| missing(e, "No such folder."))?;
     let org = before.organization_id;
+    current
+        .authorize(Action::DocumentRead, Resource::Organization(org))
+        .map_err(|_| ApiError::not_found("No such folder."))?;
     current.authorize(Action::DocumentUpdate, Resource::Organization(org))?;
     writable(&mut tx, org).await?;
-    if before.name != name {
+    let mut changes = serde_json::Map::new();
+    if let Some(name) = name.filter(|n| *n != before.name) {
         db::documents::rename_folder(&mut *tx, id, &name)
             .await
-            .map_err(folder_problem)?;
+            .map_err(folders::problem)?;
+        changes.insert(
+            "name".into(),
+            serde_json::json!({ "from": before.name, "to": name }),
+        );
+    }
+    if let Some(parent) = body.parent_id.filter(|p| *p != before.parent_id) {
+        db::documents::move_folder(&mut tx, id, org, parent)
+            .await
+            .map_err(folders::problem)?;
+        changes.insert(
+            "parent_id".into(),
+            serde_json::json!({ "from": before.parent_id, "to": parent }),
+        );
+    }
+    if !changes.is_empty() {
         db::audit::record(
             &mut *tx,
             &audit(
                 &current,
                 ip,
-                "document_folder.rename",
+                "document_folder.update",
                 org,
                 "document_folder",
                 id,
-                serde_json::json!({ "name": { "from": before.name, "to": name } }),
+                serde_json::Value::Object(changes),
             ),
         )
         .await?;

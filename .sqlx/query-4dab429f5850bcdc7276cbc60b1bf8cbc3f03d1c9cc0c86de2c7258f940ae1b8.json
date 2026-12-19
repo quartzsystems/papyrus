@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into password_folders (id, organization_id, parent_id, name) values ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4dab429f5850bcdc7276cbc60b1bf8cbc3f03d1c9cc0c86de2c7258f940ae1b8"
+}

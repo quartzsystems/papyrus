@@ -5,6 +5,7 @@
 import {
   ActionIcon,
   Alert,
+  Box,
   Button,
   Center,
   Group,
@@ -18,6 +19,7 @@ import { IconAlertCircle, IconArchive, IconPencil, IconPlus } from "@tabler/icon
 import { useState } from "react";
 import { RequirePermission } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
+import { statusColor } from "../documents/statuses";
 import { usePageTitle } from "../components/usePageTitle";
 import { ArchiveLabelModal } from "./ArchiveLabelModal";
 import type { AdminLabelKind } from "./labelKinds";
@@ -49,9 +51,20 @@ function Labels({ list }: { list: LabelList }) {
       header: "Name",
       sortValue: (l) => l.name,
       render: (l) => (
-        <Text size="sm" fw={500} truncate>
-          {l.name}
-        </Text>
+        <Group gap="xs" wrap="nowrap">
+          {l.color !== undefined && (
+            <Box
+              aria-hidden
+              w="0.625rem"
+              h="0.625rem"
+              bdrs="xl"
+              style={{ flex: "none", backgroundColor: statusColor(l.color) }}
+            />
+          )}
+          <Text size="sm" fw={500} truncate>
+            {l.name}
+          </Text>
+        </Group>
       ),
     },
     {
@@ -66,11 +79,11 @@ function Labels({ list }: { list: LabelList }) {
       align: "right",
       render: (l) => (
         <Group gap={4} justify="flex-end" wrap="nowrap">
-          <Tooltip label="Rename" openDelay={400}>
+          <Tooltip label={list.withColor === true ? "Edit" : "Rename"} openDelay={400}>
             <ActionIcon
               variant="subtle"
               color="gray"
-              aria-label={`Rename ${l.name}`}
+              aria-label={`${list.withColor === true ? "Edit" : "Rename"} ${l.name}`}
               onClick={() => {
                 setEditing(l);
               }}

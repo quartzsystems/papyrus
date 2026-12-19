@@ -12,6 +12,7 @@
 pub mod attachments;
 pub mod audit;
 pub mod avatars;
+pub mod document_statuses;
 pub mod documents;
 mod error;
 pub mod groups;

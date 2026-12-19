@@ -10,7 +10,7 @@
   margin-top: calc(0.125rem * var(--mantine-scale));
 }
 
-/* An item row that can be dragged onto a folder. */
+/* A row that can be dragged onto a folder: an item, or a folder itself. */
 .draggable {
   cursor: grab;
 
@@ -24,4 +24,9 @@
   background-color: var(--mantine-primary-color-light);
   outline: calc(0.125rem * var(--mantine-scale)) dashed var(--mantine-primary-color-filled);
   outline-offset: calc(-0.125rem * var(--mantine-scale));
+}
+
+/* An icon as a column's name: on the line of the other headers' text. */
+.headerIcon {
+  display: block;
 }

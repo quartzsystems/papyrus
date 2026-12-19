@@ -8,17 +8,17 @@ import type { UseMutationResult } from "@tanstack/react-query";
 import type { FolderLike } from "./FolderModal";
 
 interface Props {
-  /** The folders to delete, with how many items each holds; `null` while closed. */
+  /** The folders to delete, with how many things (folders and items) each holds; `null` while closed. */
   folders: readonly { folder: FolderLike; count: number }[] | null;
   /** Deletes folders by id. */
   remove: UseMutationResult<unknown, Error, readonly string[]>;
-  /** What the folders hold, such as "password" and "passwords". */
+  /** What the count counts, such as "item" and "items". */
   noun: { one: string; many: string };
   onClose: () => void;
   onDeleted: () => void;
 }
 
-/** Confirms deleting folders. What is in them is kept. */
+/** Confirms deleting folders. What is in them is kept, one level up. */
 export function DeleteFoldersModal({ folders, remove, noun, onClose, onDeleted }: Props) {
   const one = folders?.length === 1 ? folders[0] : undefined;
   const held = folders?.reduce((n, f) => n + f.count, 0) ?? 0;
@@ -50,7 +50,7 @@ export function DeleteFoldersModal({ folders, remove, noun, onClose, onDeleted }
             )}{" "}
             {held === 0
               ? "Nothing is in them."
-              : `The ${items} in ${one === undefined ? "them" : "it"} move to the top level; none are deleted.`}
+              : `The ${items} in ${one === undefined ? "them" : "it"} move up one level; none are deleted.`}
           </Text>
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} data-autofocus>

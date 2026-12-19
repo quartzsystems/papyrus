@@ -214,17 +214,23 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::passwords::one_time_code))
         .routes(routes!(routes::passwords::create_folder))
         .routes(routes!(
-            routes::passwords::rename_folder,
+            routes::passwords::update_folder,
             routes::passwords::delete_folder
         ))
         .routes(routes!(routes::passwords::access_options))
+        .routes(routes!(
+            routes::document_statuses::list,
+            routes::document_statuses::create
+        ))
+        .routes(routes!(routes::document_statuses::update))
+        .routes(routes!(routes::document_statuses::archive))
         .routes(routes!(routes::documents::list, routes::documents::create))
         .routes(routes!(routes::documents::get, routes::documents::update))
         .routes(routes!(routes::documents::archive))
         .routes(routes!(routes::documents::restore))
         .routes(routes!(routes::documents::create_folder))
         .routes(routes!(
-            routes::documents::rename_folder,
+            routes::documents::update_folder,
             routes::documents::delete_folder
         ))
         .routes(routes!(routes::password_revisions::list))

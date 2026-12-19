@@ -221,3 +221,15 @@ All notable changes to Papyrus are recorded here. Add entries under
   `/api/v1/document-folders/{id}`; organization details carry
   `document_count`. Renaming a document records who changed it and when;
   moving or archiving it does not.
+- Folders inside folders, for passwords and documents: drag a folder onto
+  another (not into itself or one inside it), or onto the page heading for the
+  top level; New Folder adds one inside the folder being shown; the breadcrumb
+  bar names the whole path. Deleting a folder moves what it holds up one
+  level. Folder names are unique among siblings. Folders carry `parent_id`;
+  `PATCH /api/v1/password-folders/{id}` and `/document-folders/{id}` rename
+  and move (migration 0027).
+- Document statuses under Admin, Default Types: a name and a dot color from
+  the theme's palette each, shown in the Documents flag column, which sorts by
+  them. Defaults: Draft, Unverified, Needs Revision and Complete
+  (`/api/v1/document-statuses`). Documents carry `status`; changing it counts
+  as a change to the document.

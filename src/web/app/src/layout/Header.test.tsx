@@ -175,6 +175,7 @@ describe("sign out", () => {
       ["Organization Types", "/admin/organization-types"],
       ["Organization Statuses", "/admin/organization-statuses"],
       ["Password Categories", "/admin/password-categories"],
+      ["Document Statuses", "/admin/document-statuses"],
     ];
     expect(sidebar.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual(
       pages,

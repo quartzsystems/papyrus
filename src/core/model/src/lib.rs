@@ -20,7 +20,10 @@ pub use access::{
     OrganizationAccess, Permission, PermissionSet, Role, RoleInput,
 };
 pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
-pub use document::{MAX_DOCUMENT_NAME_CHARS, document_name};
+pub use document::{
+    DOCUMENT_STATUS_COLORS, MAX_DOCUMENT_NAME_CHARS, MAX_DOCUMENT_STATUS_CHARS, document_name,
+    document_status_color, document_status_name,
+};
 pub use error::ValidationError;
 pub use id::{
     AuditId, GroupId, LocationId, OrganizationId, OrganizationStatusId, OrganizationTypeId, RoleId,

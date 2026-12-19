@@ -131,12 +131,79 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a folder of documents. Its documents are kept, at the top level. */
+        /**
+         * Delete a folder of documents. What it holds, folders and documents alike,
+         *     moves up one level; nothing in it is deleted.
+         */
         delete: operations["deleteDocumentFolder"];
         options?: never;
         head?: never;
-        /** Rename a folder of documents. */
-        patch: operations["renameDocumentFolder"];
+        /**
+         * Rename a folder of documents, or move it into another folder or to the top
+         *     level.
+         */
+        patch: operations["updateDocumentFolder"];
+        trace?: never;
+    };
+    "/api/v1/document-statuses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every document status still offered, by name, with how many documents
+         *     have it.
+         */
+        get: operations["listDocumentStatuses"];
+        put?: never;
+        /** Add a document status, for every organization's documents. */
+        post: operations["createDocumentStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-statuses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a document status or change its color. Documents that have it
+         *     show the change.
+         */
+        patch: operations["updateDocumentStatus"];
+        trace?: never;
+    };
+    "/api/v1/document-statuses/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a document status. It is no longer offered; documents that have
+         *     it keep it.
+         */
+        post: operations["archiveDocumentStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/documents/{id}": {
@@ -650,7 +717,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a folder of documents to an organization. */
+        /**
+         * Add a folder of documents to an organization, at the top level or inside
+         *     another folder.
+         */
         post: operations["createDocumentFolder"];
         delete?: never;
         options?: never;
@@ -765,7 +835,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a folder of passwords to an organization. */
+        /**
+         * Add a folder of passwords to an organization, at the top level or inside
+         *     another folder.
+         */
         post: operations["createPasswordFolder"];
         delete?: never;
         options?: never;
@@ -862,12 +935,18 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a folder of passwords. Its passwords are kept, at the top level. */
+        /**
+         * Delete a folder of passwords. What it holds, folders and passwords alike,
+         *     moves up one level; nothing in it is deleted.
+         */
         delete: operations["deletePasswordFolder"];
         options?: never;
         head?: never;
-        /** Rename a folder of passwords. */
-        patch: operations["renamePasswordFolder"];
+        /**
+         * Rename a folder of passwords, or move it into another folder or to the top
+         *     level.
+         */
+        patch: operations["updatePasswordFolder"];
         trace?: never;
     };
     "/api/v1/password-policy": {
@@ -1364,6 +1443,11 @@ export interface components {
             /** Format: uuid */
             folder_id?: string | null;
             name: string;
+            /**
+             * Format: uuid
+             * @description One of the statuses still offered.
+             */
+            status_id?: string | null;
         };
         CreateOrganization: {
             description?: string;
@@ -1461,6 +1545,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * Format: uuid
+             * @description The folder it is in; `null` at the top level.
+             */
+            parent_id: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1469,6 +1558,29 @@ export interface components {
             /** @description Every document, archived ones included, by name. */
             documents: components["schemas"]["DocumentView"][];
             folders: components["schemas"]["DocumentFolderView"][];
+            /** @description The statuses a document can be given, by name. */
+            statuses: components["schemas"]["DocumentStatusRef"][];
+        };
+        /** @description A document's status, as a document shows it. */
+        DocumentStatusRef: {
+            /** @description A palette color name, such as `green`. */
+            color: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /**
+         * @description A document status still offered, with how many documents (not archived)
+         *     in any organization have it.
+         */
+        DocumentStatusSummary: {
+            /** @description A palette color name, such as `green`. */
+            color: string;
+            /** Format: int64 */
+            document_count: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         /** @description A document of an organization. */
         DocumentView: {
@@ -1494,6 +1606,7 @@ export interface components {
              * @description A shorter id for addresses, such as `/documents/123456789`.
              */
             short_id: number;
+            status: components["schemas"]["DocumentStatusRef"] | null;
             /**
              * Format: date-time
              * @description When it was last changed; `null` until it is.
@@ -1511,10 +1624,6 @@ export interface components {
         EnrollRequest: {
             password: string;
         };
-        /** @description A folder's name. */
-        FolderBody: {
-            name: string;
-        };
         /** @description A folder of passwords. */
         FolderView: {
             /** Format: date-time */
@@ -1522,6 +1631,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /**
+             * Format: uuid
+             * @description The folder it is in; `null` at the top level.
+             */
+            parent_id: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -1668,6 +1782,24 @@ export interface components {
             required: boolean;
             /** @description You sign in with an authenticator app. */
             totp_enabled: boolean;
+        };
+        /** @description A new document status. */
+        NewDocumentStatus: {
+            /**
+             * @description One of gray, red, pink, grape, violet, indigo, blue, cyan, teal,
+             *     green, lime, yellow or orange.
+             */
+            color: string;
+            name: string;
+        };
+        /** @description A new folder. */
+        NewFolder: {
+            name: string;
+            /**
+             * Format: uuid
+             * @description The folder to put it in; absent or `null` for the top level.
+             */
+            parent_id?: string | null;
         };
         /** @description The current one-time code of a stored password. */
         OneTimeCode: {
@@ -2086,6 +2218,27 @@ export interface components {
             folder_id?: string | null;
             /** @description A new name: a change to the document. */
             name?: string | null;
+            /**
+             * Format: uuid
+             * @description Another status, one still offered; `null` clears it. A change to the
+             *     document.
+             */
+            status_id?: string | null;
+        };
+        /** @description Changes to a document status. Absent fields stay as they are. */
+        UpdateDocumentStatus: {
+            color?: string | null;
+            name?: string | null;
+        };
+        /** @description Changes to a folder. Absent fields stay as they are. */
+        UpdateFolder: {
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description Another folder to put it in; `null` moves it to the top level. Not
+             *     itself, nor a folder inside it.
+             */
+            parent_id?: string | null;
         };
         /**
          * @description Partial update: omitted fields are unchanged; `null` clears an optional
@@ -2504,7 +2657,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The organization is archived */
+            /** @description The organization is archived, or a folder in it would clash with one a level up */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2515,7 +2668,7 @@ export interface operations {
             };
         };
     };
-    renameDocumentFolder: {
+    updateDocumentFolder: {
         parameters: {
             query?: never;
             header?: never;
@@ -2527,11 +2680,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FolderBody"];
+                "application/json": components["schemas"]["UpdateFolder"];
             };
         };
         responses: {
-            /** @description Renamed */
+            /** @description Changed */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2558,7 +2711,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The name is taken, or the organization is archived */
+            /** @description The name is taken there, or the organization is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2567,8 +2720,190 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name */
+            /** @description Invalid name, or a parent inside the folder */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDocumentStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStatusSummary"][];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createDocumentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDocumentStatus"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStatusSummary"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name or color */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateDocumentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Status id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDocumentStatus"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentStatusSummary"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such status, or it is archived */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid name or color */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archiveDocumentStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Status id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archived */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such status, or it is already archived */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4017,7 +4352,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FolderBody"];
+                "application/json": components["schemas"]["NewFolder"];
             };
         };
         responses: {
@@ -4039,7 +4374,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The name is taken, or the organization is archived */
+            /** @description The name is taken there, or the organization is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4048,7 +4383,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name */
+            /** @description Invalid name or parent */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4420,7 +4755,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FolderBody"];
+                "application/json": components["schemas"]["NewFolder"];
             };
         };
         responses: {
@@ -4442,7 +4777,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The name is taken, or the organization is archived */
+            /** @description The name is taken there, or the organization is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4451,7 +4786,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name */
+            /** @description Invalid name or parent */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4787,7 +5122,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The organization is archived */
+            /** @description The organization is archived, or a folder in it would clash with one a level up */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4798,7 +5133,7 @@ export interface operations {
             };
         };
     };
-    renamePasswordFolder: {
+    updatePasswordFolder: {
         parameters: {
             query?: never;
             header?: never;
@@ -4810,11 +5145,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FolderBody"];
+                "application/json": components["schemas"]["UpdateFolder"];
             };
         };
         responses: {
-            /** @description Renamed */
+            /** @description Changed */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4841,7 +5176,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The name is taken, or the organization is archived */
+            /** @description The name is taken there, or the organization is archived */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4850,7 +5185,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Invalid name */
+            /** @description Invalid name, or a parent inside the folder */
             422: {
                 headers: {
                     [name: string]: unknown;

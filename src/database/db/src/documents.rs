@@ -18,6 +18,8 @@ pub struct Document {
     pub organization_id: OrganizationId,
     pub folder_id: Option<Uuid>,
     pub name: String,
+    /// Its status, from the Admin list, while it has one.
+    pub status: Option<Status>,
     /// Its owner, while that account exists.
     pub created_by: Option<UserId>,
     pub created_by_name: Option<String>,
@@ -35,11 +37,21 @@ impl Document {
     }
 }
 
+/// A document's status: what the list shows of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    pub id: Uuid,
+    pub name: String,
+    pub color: String,
+}
+
 /// A folder of documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
     pub id: Uuid,
     pub organization_id: OrganizationId,
+    /// The folder it is in; `None` at the top level.
+    pub parent_id: Option<Uuid>,
     pub name: String,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
@@ -54,6 +66,10 @@ macro_rules! document {
             organization_id: OrganizationId::from_uuid(r.organization_id),
             folder_id: r.folder_id,
             name: r.name,
+            status: match (r.status_id, r.status_name, r.status_color) {
+                (Some(id), Some(name), Some(color)) => Some(Status { id, name, color }),
+                _ => None,
+            },
             created_by: r.created_by.map(UserId::from_uuid),
             created_by_name: r.created_by_name.or(r.created_by_email),
             created_at: r.created_at,
@@ -76,10 +92,12 @@ pub async fn list<'e>(
                   nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,
                   c.email as "created_by_email?",
                   nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,
-                  u.email as "updated_by_email?"
+                  u.email as "updated_by_email?",
+                  d.status_id, s.name as "status_name?", s.color as "status_color?"
            from documents d
            left join users c on c.id = d.created_by
            left join users u on u.id = d.updated_by
+           left join document_statuses s on s.id = d.status_id
            where d.organization_id = $1
            order by lower(d.name), d.id"#,
         organization.as_uuid(),
@@ -96,10 +114,12 @@ pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Document, Erro
                   nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,
                   c.email as "created_by_email?",
                   nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,
-                  u.email as "updated_by_email?"
+                  u.email as "updated_by_email?",
+                  d.status_id, s.name as "status_name?", s.color as "status_color?"
            from documents d
            left join users c on c.id = d.created_by
            left join users u on u.id = d.updated_by
+           left join document_statuses s on s.id = d.status_id
            where d.id = $1"#,
         id,
     )
@@ -154,6 +174,8 @@ pub async fn count<'e>(
 pub struct NewDocument<'a> {
     pub organization: OrganizationId,
     pub folder: Option<Uuid>,
+    /// A status still offered.
+    pub status: Option<Uuid>,
     pub name: &'a str,
     pub created_by: UserId,
 }
@@ -162,13 +184,17 @@ pub async fn create(conn: &mut PgConnection, new: &NewDocument<'_>) -> Result<Do
     if let Some(folder) = new.folder {
         check_folder(&mut *conn, new.organization, folder).await?;
     }
+    if let Some(status) = new.status {
+        crate::document_statuses::check_offered(&mut *conn, status).await?;
+    }
     let id = Uuid::now_v7();
     sqlx::query!(
-        "insert into documents (id, organization_id, folder_id, name, created_by)
-         values ($1, $2, $3, $4, $5)",
+        "insert into documents (id, organization_id, folder_id, status_id, name, created_by)
+         values ($1, $2, $3, $4, $5, $6)",
         id,
         new.organization.as_uuid(),
         new.folder,
+        new.status,
         new.name,
         new.created_by.as_uuid(),
     )
@@ -191,6 +217,28 @@ pub async fn rename<'e>(
         by.as_uuid(),
     )
     .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// Sets or clears a document's status: a change to it, made by `by`. A new
+/// status must be one still offered.
+pub async fn set_status(
+    conn: &mut PgConnection,
+    id: Uuid,
+    status: Option<Uuid>,
+    by: UserId,
+) -> Result<(), Error> {
+    if let Some(status) = status {
+        crate::document_statuses::check_offered(&mut *conn, status).await?;
+    }
+    sqlx::query!(
+        "update documents set status_id = $2, updated_at = now(), updated_by = $3 where id = $1",
+        id,
+        status,
+        by.as_uuid(),
+    )
+    .execute(&mut *conn)
     .await?;
     Ok(())
 }
@@ -268,13 +316,13 @@ async fn check_folder(
     }
 }
 
-/// `organization`'s folders, by name.
+/// `organization`'s folders, at every level, by name.
 pub async fn folders<'e>(
     ex: impl PgExecutor<'e>,
     organization: OrganizationId,
 ) -> Result<Vec<Folder>, Error> {
     let rows = sqlx::query!(
-        "select id, organization_id, name, created_at, updated_at from document_folders
+        "select id, organization_id, parent_id, name, created_at, updated_at from document_folders
          where organization_id = $1 order by lower(name), id",
         organization.as_uuid()
     )
@@ -285,6 +333,7 @@ pub async fn folders<'e>(
         .map(|r| Folder {
             id: r.id,
             organization_id: OrganizationId::from_uuid(r.organization_id),
+            parent_id: r.parent_id,
             name: r.name,
             created_at: r.created_at,
             updated_at: r.updated_at,
@@ -294,7 +343,7 @@ pub async fn folders<'e>(
 
 pub async fn folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Folder, Error> {
     let r = sqlx::query!(
-        "select id, organization_id, name, created_at, updated_at from document_folders
+        "select id, organization_id, parent_id, name, created_at, updated_at from document_folders
          where id = $1",
         id
     )
@@ -304,40 +353,102 @@ pub async fn folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Folder, Err
     Ok(Folder {
         id: r.id,
         organization_id: OrganizationId::from_uuid(r.organization_id),
+        parent_id: r.parent_id,
         name: r.name,
         created_at: r.created_at,
         updated_at: r.updated_at,
     })
 }
 
-pub async fn create_folder<'e>(
-    ex: impl PgExecutor<'e>,
+/// Adds a folder to `organization`, inside `parent` or at the top level.
+pub async fn create_folder(
+    conn: &mut PgConnection,
     organization: OrganizationId,
+    parent: Option<Uuid>,
     name: &str,
 ) -> Result<Folder, Error> {
-    let r = sqlx::query!(
-        "insert into document_folders (id, organization_id, name) values ($1, $2, $3)
-         returning id, organization_id, name, created_at, updated_at",
-        Uuid::now_v7(),
+    if let Some(parent) = parent {
+        check_folder(&mut *conn, organization, parent).await?;
+    }
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "insert into document_folders (id, organization_id, parent_id, name) values ($1, $2, $3, $4)",
+        id,
         organization.as_uuid(),
+        parent,
         name,
     )
-    .fetch_one(ex)
+    .execute(&mut *conn)
     .await
     .map_err(folder_conflict)?;
-    Ok(Folder {
-        id: r.id,
-        organization_id: OrganizationId::from_uuid(r.organization_id),
-        name: r.name,
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-    })
+    folder(&mut *conn, id).await
 }
 
-/// Deletes a folder; its documents move to the top level.
-pub async fn delete_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<(), Error> {
+/// Moves folder `id` of `organization` into `parent`, or with `None` to the
+/// top level. A folder cannot go inside itself or a folder inside it.
+pub async fn move_folder(
+    conn: &mut PgConnection,
+    id: Uuid,
+    organization: OrganizationId,
+    parent: Option<Uuid>,
+) -> Result<(), Error> {
+    if let Some(parent) = parent {
+        check_folder(&mut *conn, organization, parent).await?;
+        // `parent` and the folders above it: `id` must not be one of them.
+        let inside = sqlx::query_scalar!(
+            r#"with recursive above as (
+                   select id, parent_id from document_folders where id = $1
+                   union all
+                   select f.id, f.parent_id from document_folders f join above a on f.id = a.parent_id
+               )
+               select exists (select 1 from above where id = $2) as "inside!""#,
+            parent,
+            id
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if inside {
+            return Err(Error::Invalid(
+                "a folder cannot go inside itself or a folder inside it",
+            ));
+        }
+    }
+    let done = sqlx::query!(
+        "update document_folders set parent_id = $2 where id = $1",
+        id,
+        parent
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(folder_conflict)?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    Ok(())
+}
+
+/// Deletes a folder. What it holds, folders and documents alike, moves up one
+/// level, into its parent; a folder inside it named like one already there is
+/// `Conflict("folder_name_taken")`, and nothing changes.
+pub async fn delete_folder(conn: &mut PgConnection, id: Uuid) -> Result<(), Error> {
+    let parent = folder(&mut *conn, id).await?.parent_id;
+    sqlx::query!(
+        "update document_folders set parent_id = $2 where parent_id = $1",
+        id,
+        parent
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(folder_conflict)?;
+    sqlx::query!(
+        "update documents set folder_id = $2 where folder_id = $1",
+        id,
+        parent
+    )
+    .execute(&mut *conn)
+    .await?;
     let done = sqlx::query!("delete from document_folders where id = $1", id)
-        .execute(ex)
+        .execute(&mut *conn)
         .await?;
     if done.rows_affected() == 0 {
         return Err(Error::NotFound);
@@ -390,19 +501,24 @@ mod tests {
         let bob = user(&pool, "bob@example.com", "Bob").await;
         let mut conn = pool.acquire().await.unwrap();
 
-        let folder = create_folder(&mut *conn, org, "Network").await.unwrap();
+        let folder = create_folder(&mut conn, org, None, "Network")
+            .await
+            .unwrap();
         assert!(matches!(
-            create_folder(&mut *conn, org, "network").await,
+            create_folder(&mut conn, org, None, "network").await,
             Err(Error::Conflict("folder_name_taken"))
         ));
         // Names are only unique within an organization.
-        let theirs = create_folder(&mut *conn, other, "Network").await.unwrap();
+        let theirs = create_folder(&mut conn, other, None, "Network")
+            .await
+            .unwrap();
 
         let doc = create(
             &mut conn,
             &NewDocument {
                 organization: org,
                 folder: Some(folder.id),
+                status: None,
                 name: "Runbook",
                 created_by: ann,
             },
@@ -453,13 +569,94 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(folders(&mut *conn, org).await.unwrap()[0].name, "Servers");
-        delete_folder(&mut *conn, folder.id).await.unwrap();
+        delete_folder(&mut conn, folder.id).await.unwrap();
         assert_eq!(get(&mut *conn, doc.id).await.unwrap().folder_id, None);
         assert!(matches!(
-            delete_folder(&mut *conn, folder.id).await,
+            delete_folder(&mut conn, folder.id).await,
             Err(Error::NotFound)
         ));
         assert_eq!(list(&mut *conn, org).await.unwrap().len(), 1);
         assert!(list(&mut *conn, other).await.unwrap().is_empty());
+    }
+
+    #[sqlx::test(migrator = "crate::MIGRATOR")]
+    async fn folders_nest_and_deleting_one_moves_its_contents_up(pool: PgPool) {
+        let org = organization(&pool, "Acme").await;
+        let other = organization(&pool, "Other").await;
+        let ann = user(&pool, "ann@example.com", "Ann").await;
+        let mut conn = pool.acquire().await.unwrap();
+
+        let network = create_folder(&mut conn, org, None, "Network")
+            .await
+            .unwrap();
+        let vpns = create_folder(&mut conn, org, Some(network.id), "VPNs")
+            .await
+            .unwrap();
+        let site = create_folder(&mut conn, org, Some(vpns.id), "Site A")
+            .await
+            .unwrap();
+        assert_eq!(vpns.parent_id, Some(network.id));
+        // Names are unique among siblings only.
+        create_folder(&mut conn, org, None, "VPNs").await.unwrap();
+        assert!(matches!(
+            create_folder(&mut conn, org, Some(network.id), "vpns").await,
+            Err(Error::Conflict("folder_name_taken"))
+        ));
+        let theirs = create_folder(&mut conn, other, None, "X").await.unwrap();
+        assert!(matches!(
+            create_folder(&mut conn, org, Some(theirs.id), "Y").await,
+            Err(Error::Invalid(_))
+        ));
+
+        // Not into itself, nor into a folder inside it.
+        for target in [network.id, vpns.id, site.id] {
+            assert!(matches!(
+                move_folder(&mut conn, network.id, org, Some(target)).await,
+                Err(Error::Invalid(_))
+            ));
+        }
+        move_folder(&mut conn, site.id, org, None).await.unwrap();
+        move_folder(&mut conn, site.id, org, Some(network.id))
+            .await
+            .unwrap();
+        assert_eq!(
+            folder(&mut *conn, site.id).await.unwrap().parent_id,
+            Some(network.id)
+        );
+
+        // Deleting VPNs moves its document up into Network.
+        let doc = create(
+            &mut conn,
+            &NewDocument {
+                organization: org,
+                folder: Some(vpns.id),
+                status: None,
+                name: "Tunnels",
+                created_by: ann,
+            },
+        )
+        .await
+        .unwrap();
+        delete_folder(&mut conn, vpns.id).await.unwrap();
+        assert_eq!(
+            get(&mut *conn, doc.id).await.unwrap().folder_id,
+            Some(network.id)
+        );
+
+        // Deleting Network would move a "VPNs" inside it next to the top-level
+        // one: refused until one is renamed.
+        let clash = create_folder(&mut conn, org, Some(network.id), "VPNs")
+            .await
+            .unwrap();
+        assert!(matches!(
+            delete_folder(&mut conn, network.id).await,
+            Err(Error::Conflict("folder_name_taken"))
+        ));
+        rename_folder(&mut *conn, clash.id, "Tunnels")
+            .await
+            .unwrap();
+        delete_folder(&mut conn, network.id).await.unwrap();
+        assert_eq!(folder(&mut *conn, site.id).await.unwrap().parent_id, None);
+        assert_eq!(get(&mut *conn, doc.id).await.unwrap().folder_id, None);
     }
 }

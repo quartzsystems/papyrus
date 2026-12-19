@@ -15,17 +15,18 @@ import {
   IconTrash,
   IconUser,
 } from "@tabler/icons-react";
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useCan } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
 import { CopyButton } from "./CopyButton";
 import { oneTimeCode, openableUrl, revealPassword, type Folder, type PasswordView } from "./queries";
 import classes from "../folders/FolderTable.module.css";
+import { holdsLabel } from "../folders/tree";
+import { useFolderDrag, type Dragging } from "../folders/useFolderDrag";
 
-/** A row: a folder (with how many passwords it holds) or a password. */
+/** A row: a folder (with how many folders and passwords it holds) or a password. */
 export type Row =
-  | { kind: "folder"; folder: Folder; count: number }
+  | { kind: "folder"; folder: Folder; count: number; subfolders: number }
   | { kind: "password"; password: PasswordView };
 
 const TYPE_LABELS: Record<PasswordView["type"], string> = { general: "General" };
@@ -33,7 +34,6 @@ const TYPE_LABELS: Record<PasswordView["type"], string> = { general: "General" }
 /** A row's key in the selection: a password's id, or "folder:" and a folder's id. */
 export const rowKey = (r: Row) => (r.kind === "folder" ? `folder:${r.folder.id}` : r.password.id);
 
-export const countPasswords = (n: number) => (n === 1 ? "1 Password" : `${String(n)} Passwords`);
 
 function None() {
   return (
@@ -47,23 +47,26 @@ interface Props {
   /** The organization's short id. */
   organization: string;
   rows: readonly Row[];
+  /** Every folder of the organization, to know which are inside which. */
+  folders: readonly Folder[];
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: Set<string>) => void;
   onRenameFolder: (folder: Folder) => void;
   onDeleteFolder: (row: { folder: Folder; count: number }) => void;
   onArchive: (passwords: PasswordView[]) => void;
   onRestore: (password: PasswordView) => void;
-  /** The passwords being dragged, or `null`; shared with other drop targets. */
-  dragging: readonly string[] | null;
-  onDraggingChange: (ids: string[] | null) => void;
-  /** Passwords dropped on a folder. */
-  onMove: (ids: readonly string[], folder: string) => void;
+  /** What is being dragged, or `null`; shared with other drop targets. */
+  dragging: Dragging | null;
+  onDraggingChange: (dragging: Dragging | null) => void;
+  /** Passwords and folders dropped on a folder. */
+  onMove: (dragging: Dragging, folder: string) => void;
 }
 
 /** Folders, then passwords: copy, open, edit and archive. */
 export function PasswordsTable({
   organization,
   rows,
+  folders,
   selected,
   onSelectedChange,
   onRenameFolder,
@@ -76,7 +79,25 @@ export function PasswordsTable({
 }: Props) {
   const canEdit = useCan("documentation.edit");
   const canArchive = useCan("documentation.delete");
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const rowProps = useFolderDrag({
+    rows,
+    describe: (r: Row) =>
+      r.kind === "folder"
+        ? { kind: "folder", id: r.folder.id, name: r.folder.name }
+        : {
+            kind: "item",
+            id: r.password.id,
+            name: r.password.name,
+            archived: r.password.archived_at !== null,
+          },
+    folders,
+    selected,
+    enabled: canEdit,
+    noun: "items",
+    dragging,
+    onDraggingChange,
+    onMove,
+  });
   const keys = rows.map(rowKey);
   const all = keys.length > 0 && keys.every((k) => selected.has(k));
   const some = keys.some((k) => selected.has(k));
@@ -165,7 +186,7 @@ export function PasswordsTable({
             )}
               </Group>
               <Text size="xs" c="dimmed">
-                {countPasswords(r.count)}
+                {holdsLabel(r.subfolders, r.count, { one: "Password", many: "Passwords" })}
               </Text>
             </Stack>
           </Group>
@@ -329,54 +350,7 @@ export function PasswordsTable({
       rowKey={rowKey}
       defaultSort={null}
       minWidth="56rem"
-      rowProps={(r) => {
-        if (r.kind === "password") {
-          const p = r.password;
-          if (!canEdit || p.archived_at !== null) return {};
-          return {
-            draggable: true,
-            className: classes.draggable,
-            "data-dragging": dragging?.includes(p.id) === true ? true : undefined,
-            onDragStart: (e) => {
-              // A selected row carries the whole selection with it.
-              const ids = selected.has(p.id)
-                ? rows.flatMap((x) =>
-                    x.kind === "password" && selected.has(x.password.id) && x.password.archived_at === null
-                      ? [x.password.id]
-                      : [],
-                  )
-                : [p.id];
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", ids.length === 1 ? p.name : `${String(ids.length)} passwords`);
-              onDraggingChange(ids);
-            },
-            onDragEnd: () => {
-              onDraggingChange(null);
-              setDropTarget(null);
-            },
-          };
-        }
-        const id = r.folder.id;
-        return {
-          className: classes.folderRow,
-          "data-drop-target": dropTarget === id ? true : undefined,
-          onDragOver: (e) => {
-            if (dragging === null) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-            setDropTarget(id);
-          },
-          onDragLeave: () => {
-            setDropTarget((t) => (t === id ? null : t));
-          },
-          onDrop: (e) => {
-            e.preventDefault();
-            setDropTarget(null);
-            if (dragging !== null) onMove(dragging, id);
-            onDraggingChange(null);
-          },
-        };
-      }}
+      rowProps={rowProps}
     />
   );
 }

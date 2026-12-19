@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "insert into password_folders (id, organization_id, name) values ($1, $2, $3)\n         returning id, organization_id, name, created_at, updated_at",
+  "query": "select id, organization_id, parent_id, name, created_at, updated_at from password_folders\n         where id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "password_folders",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -61,18 +72,17 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       false
     ]
   },
-  "hash": "a1c9816665acce6fcb38a6d3856139de0b77fa53b9c9f5767589d6dea841dc7d"
+  "hash": "25dc635e32cc1b6bc5fce16cfb4d9e762625c82439cc33e933beb2f0694c2491"
 }

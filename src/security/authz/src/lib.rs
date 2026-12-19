@@ -126,6 +126,9 @@ pub enum Action {
     DocumentUpdate,
     /// Archive or restore a document, or delete a folder of documents.
     DocumentArchive,
+    /// List, add, rename, recolor or archive the document statuses every
+    /// organization's documents can have: an instance setting.
+    DocumentStatusManage,
 }
 
 /// What the action applies to.
@@ -200,7 +203,9 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         (OrganizationLabelCreate, Resource::Instance) => actor.can(P::OrganizationsCreate),
         (OrganizationLabelManage, Resource::Instance) => actor.can(P::SettingsManage),
         (OrganizationFavorite, Resource::Organization(org)) => actor.in_organization(org),
-        (PasswordCategoryManage, Resource::Instance) => actor.can(P::SettingsManage),
+        (PasswordCategoryManage | DocumentStatusManage, Resource::Instance) => {
+            actor.can(P::SettingsManage)
+        }
         (MfaRead | MfaManage, Resource::User(user)) => user == actor.user_id,
         (UserMfaReset, Resource::User(_)) => actor.can(P::UsersManage),
         (PasswordChangeOwn, Resource::User(user)) => user == actor.user_id,
@@ -394,6 +399,12 @@ mod tests {
         assert!(!ok(
             &reader,
             Action::PasswordCategoryManage,
+            Resource::Instance
+        ));
+        assert!(ok(&admin, Action::DocumentStatusManage, Resource::Instance));
+        assert!(!ok(
+            &manager,
+            Action::DocumentStatusManage,
             Resource::Instance
         ));
     }

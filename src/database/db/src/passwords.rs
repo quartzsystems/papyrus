@@ -45,6 +45,8 @@ fn aad(purpose: &[u8], id: Uuid) -> Vec<u8> {
 pub struct Folder {
     pub id: Uuid,
     pub organization_id: OrganizationId,
+    /// The folder it is in; `None` at the top level.
+    pub parent_id: Option<Uuid>,
     pub name: String,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
@@ -619,13 +621,13 @@ async fn check_folder(
     }
 }
 
-/// `organization`'s folders, by name.
+/// `organization`'s folders, at every level, by name.
 pub async fn folders<'e>(
     ex: impl PgExecutor<'e>,
     organization: OrganizationId,
 ) -> Result<Vec<Folder>, Error> {
     let rows = sqlx::query!(
-        "select id, organization_id, name, created_at, updated_at from password_folders
+        "select id, organization_id, parent_id, name, created_at, updated_at from password_folders
          where organization_id = $1 order by lower(name), id",
         organization.as_uuid()
     )
@@ -636,6 +638,7 @@ pub async fn folders<'e>(
         .map(|r| Folder {
             id: r.id,
             organization_id: OrganizationId::from_uuid(r.organization_id),
+            parent_id: r.parent_id,
             name: r.name,
             created_at: r.created_at,
             updated_at: r.updated_at,
@@ -645,7 +648,7 @@ pub async fn folders<'e>(
 
 pub async fn folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Folder, Error> {
     let r = sqlx::query!(
-        "select id, organization_id, name, created_at, updated_at from password_folders
+        "select id, organization_id, parent_id, name, created_at, updated_at from password_folders
          where id = $1",
         id
     )
@@ -655,40 +658,102 @@ pub async fn folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Folder, Err
     Ok(Folder {
         id: r.id,
         organization_id: OrganizationId::from_uuid(r.organization_id),
+        parent_id: r.parent_id,
         name: r.name,
         created_at: r.created_at,
         updated_at: r.updated_at,
     })
 }
 
-pub async fn create_folder<'e>(
-    ex: impl PgExecutor<'e>,
+/// Adds a folder to `organization`, inside `parent` or at the top level.
+pub async fn create_folder(
+    conn: &mut PgConnection,
     organization: OrganizationId,
+    parent: Option<Uuid>,
     name: &str,
 ) -> Result<Folder, Error> {
-    let r = sqlx::query!(
-        "insert into password_folders (id, organization_id, name) values ($1, $2, $3)
-         returning id, organization_id, name, created_at, updated_at",
-        Uuid::now_v7(),
+    if let Some(parent) = parent {
+        check_folder(&mut *conn, organization, parent).await?;
+    }
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "insert into password_folders (id, organization_id, parent_id, name) values ($1, $2, $3, $4)",
+        id,
         organization.as_uuid(),
+        parent,
         name,
     )
-    .fetch_one(ex)
+    .execute(&mut *conn)
     .await
     .map_err(folder_conflict)?;
-    Ok(Folder {
-        id: r.id,
-        organization_id: OrganizationId::from_uuid(r.organization_id),
-        name: r.name,
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-    })
+    folder(&mut *conn, id).await
 }
 
-/// Deletes a folder; its passwords move to the top level.
-pub async fn delete_folder<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<(), Error> {
+/// Moves folder `id` of `organization` into `parent`, or with `None` to the
+/// top level. A folder cannot go inside itself or a folder inside it.
+pub async fn move_folder(
+    conn: &mut PgConnection,
+    id: Uuid,
+    organization: OrganizationId,
+    parent: Option<Uuid>,
+) -> Result<(), Error> {
+    if let Some(parent) = parent {
+        check_folder(&mut *conn, organization, parent).await?;
+        // `parent` and the folders above it: `id` must not be one of them.
+        let inside = sqlx::query_scalar!(
+            r#"with recursive above as (
+                   select id, parent_id from password_folders where id = $1
+                   union all
+                   select f.id, f.parent_id from password_folders f join above a on f.id = a.parent_id
+               )
+               select exists (select 1 from above where id = $2) as "inside!""#,
+            parent,
+            id
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if inside {
+            return Err(Error::Invalid(
+                "a folder cannot go inside itself or a folder inside it",
+            ));
+        }
+    }
+    let done = sqlx::query!(
+        "update password_folders set parent_id = $2 where id = $1",
+        id,
+        parent
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(folder_conflict)?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    Ok(())
+}
+
+/// Deletes a folder. What it holds, folders and passwords alike, moves up one
+/// level, into its parent; a folder inside it named like one already there is
+/// `Conflict("folder_name_taken")`, and nothing changes.
+pub async fn delete_folder(conn: &mut PgConnection, id: Uuid) -> Result<(), Error> {
+    let parent = folder(&mut *conn, id).await?.parent_id;
+    sqlx::query!(
+        "update password_folders set parent_id = $2 where parent_id = $1",
+        id,
+        parent
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(folder_conflict)?;
+    sqlx::query!(
+        "update passwords set folder_id = $2 where folder_id = $1",
+        id,
+        parent
+    )
+    .execute(&mut *conn)
+    .await?;
     let done = sqlx::query!("delete from password_folders where id = $1", id)
-        .execute(ex)
+        .execute(&mut *conn)
         .await?;
     if done.rows_affected() == 0 {
         return Err(Error::NotFound);
@@ -868,9 +933,11 @@ mod tests {
         let org = organization(&pool, "Acme").await;
         let owner = user(&pool, "owner@example.com").await;
         let mut conn = pool.acquire().await.unwrap();
-        let folder = create_folder(&mut *conn, org, "Network").await.unwrap();
+        let folder = create_folder(&mut conn, org, None, "Network")
+            .await
+            .unwrap();
         assert!(matches!(
-            create_folder(&mut *conn, org, "network").await,
+            create_folder(&mut conn, org, None, "network").await,
             Err(Error::Conflict("folder_name_taken"))
         ));
         let fields = PasswordFields::new("Router", "admin", "10.0.0.1", "Network", "").unwrap();
@@ -907,7 +974,9 @@ mod tests {
 
         // A folder of another organization is refused.
         let other = organization(&pool, "Globex").await;
-        let theirs = create_folder(&mut *conn, other, "Network").await.unwrap();
+        let theirs = create_folder(&mut conn, other, None, "Network")
+            .await
+            .unwrap();
         assert!(matches!(
             update_fields(&mut conn, id, org, Some(theirs.id), &fields).await,
             Err(Error::Invalid(_))
@@ -950,14 +1019,16 @@ mod tests {
         assert_eq!(access_lists(&mut conn, id).await.unwrap().0, [other.user]);
 
         // Deleting a folder moves its passwords out.
-        let f2 = create_folder(&mut *conn, org, "Servers").await.unwrap();
+        let f2 = create_folder(&mut conn, org, None, "Servers")
+            .await
+            .unwrap();
         update_fields(&mut conn, id, org, Some(f2.id), &fields)
             .await
             .unwrap();
-        delete_folder(&mut *conn, f2.id).await.unwrap();
+        delete_folder(&mut conn, f2.id).await.unwrap();
         assert_eq!(get(&mut *conn, id).await.unwrap().folder_id, None);
         assert!(matches!(
-            delete_folder(&mut *conn, f2.id).await,
+            delete_folder(&mut conn, f2.id).await,
             Err(Error::NotFound)
         ));
     }

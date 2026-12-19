@@ -37,6 +37,7 @@ import { DocumentsTable, documentRowKey, type DocumentRow } from "../../../../do
 import {
   documentListQueryOptions,
   useDeleteDocumentFolders,
+  useMoveDocumentFolders,
   useMoveDocuments,
   useSaveDocumentFolder,
   useSetDocumentsArchived,
@@ -45,6 +46,8 @@ import {
 } from "../../../../documents/queries";
 import { DeleteFoldersModal } from "../../../../folders/DeleteFoldersModal";
 import { FolderModal } from "../../../../folders/FolderModal";
+import { folderPath } from "../../../../folders/tree";
+import type { Dragging } from "../../../../folders/useFolderDrag";
 import type { TrailCrumb } from "../../../../layout/Breadcrumbs";
 import { useCurrentOrganization, useOrganizationPageTitle } from "../../../../organizations/OrganizationPage";
 
@@ -61,13 +64,16 @@ export const Route = createFileRoute("/_app/organizations/$shortId/documents")({
   component: DocumentsPage,
 });
 
-/** The folder being shown, after "Documents" in the breadcrumb bar. */
+/** The folder being shown and those above it, after "Documents" in the breadcrumb bar. */
 function useFolderCrumb(): TrailCrumb[] {
   const { shortId } = useParams({ strict: false });
   const { folder: id }: DocumentsSearch = useSearch({ strict: false });
   const list = useQuery({ ...documentListQueryOptions(shortId ?? ""), enabled: id !== undefined });
-  const folder = list.data?.folders.find((f) => f.id === id);
-  return folder === undefined ? [] : [{ label: folder.name, search: { folder: folder.id } }];
+  if (id === undefined) return [];
+  return folderPath(list.data?.folders ?? [], id).map((f) => ({
+    label: f.name,
+    search: { folder: f.id },
+  }));
 }
 
 const COUNT = new Intl.NumberFormat();
@@ -89,6 +95,7 @@ function DocumentsPage() {
   const list = useQuery(documentListQueryOptions(shortId));
   const restore = useSetDocumentsArchived();
   const move = useMoveDocuments();
+  const moveFolders = useMoveDocumentFolders();
   const saveFolder = useSaveDocumentFolder(shortId);
   const deleteFolders = useDeleteDocumentFolders();
 
@@ -100,37 +107,46 @@ function DocumentsPage() {
   const [deletingFolders, setDeletingFolders] = useState<
     { folder: DocumentFolder; count: number }[] | null
   >(null);
-  const [dragging, setDragging] = useState<string[] | null>(null);
+  const clear = () => {
+    setSelected(new Set());
+  };
+  const [dragging, setDragging] = useState<Dragging | null>(null);
   const [overTop, setOverTop] = useState(false);
 
   const q = search.trim().toLowerCase();
   const data = list.data;
-  const folder = folderId === undefined ? undefined : data?.folders.find((f) => f.id === folderId);
+  const folders = data?.folders ?? [];
+  const folder = folderId === undefined ? undefined : folders.find((f) => f.id === folderId);
   const visible = (data?.documents ?? []).filter((d) => includeArchived || d.archived_at === null);
   const folderRow = (f: DocumentFolder): DocumentRow => ({
     kind: "folder",
     folder: f,
     count: visible.filter((d) => d.folder_id === f.id).length,
+    subfolders: folders.filter((x) => x.parent_id === f.id).length,
   });
   const documentRow = (d: DocumentView): DocumentRow => ({ kind: "document", document: d });
 
-  // Searching looks in every folder; otherwise, the folder being shown.
+  // Searching looks in every folder; otherwise, what the folder being shown
+  // (or the top level) holds.
   let rows: DocumentRow[] = [];
   if (data !== undefined) {
-    if (q !== "") {
-      rows = [
-        ...data.folders.filter((f) => f.name.toLowerCase().includes(q)).map(folderRow),
-        ...visible.filter((d) => matches(d, q)).map(documentRow),
-      ];
-    } else if (folderId !== undefined) {
-      rows = visible.filter((d) => d.folder_id === folderId).map(documentRow);
-    } else {
-      rows = [
-        ...data.folders.map(folderRow),
-        ...visible.filter((d) => d.folder_id === null).map(documentRow),
-      ];
-    }
+    const level = folderId ?? null;
+    rows =
+      q !== ""
+        ? [
+            ...folders.filter((f) => f.name.toLowerCase().includes(q)).map(folderRow),
+            ...visible.filter((d) => matches(d, q)).map(documentRow),
+          ]
+        : [
+            ...folders.filter((f) => f.parent_id === level).map(folderRow),
+            ...visible.filter((d) => d.folder_id === level).map(documentRow),
+          ];
   }
+  const moveAll = (d: Dragging, target: string | null) => {
+    if (d.items.length > 0) move.mutate({ ids: d.items, folder: target });
+    if (d.folders.length > 0) moveFolders.mutate({ ids: d.folders, parent: target });
+    clear();
+  };
   const shown = rows.filter((r) => r.kind === "document").length;
   const total = data?.documents.length ?? 0;
   const chosen = rows.flatMap((r) =>
@@ -139,13 +155,12 @@ function DocumentsPage() {
       : [],
   );
   const chosenFolders = rows.flatMap((r) =>
-    r.kind === "folder" && selected.has(documentRowKey(r)) ? [{ folder: r.folder, count: r.count }] : [],
+    r.kind === "folder" && selected.has(documentRowKey(r))
+      ? [{ folder: r.folder, count: r.count + r.subfolders }]
+      : [],
   );
   const chosenCount = rows.filter((r) => selected.has(documentRowKey(r))).length;
 
-  const clear = () => {
-    setSelected(new Set());
-  };
 
   return (
     <Stack gap="lg">
@@ -168,10 +183,7 @@ function DocumentsPage() {
           onDrop={(e) => {
             e.preventDefault();
             setOverTop(false);
-            if (dragging !== null && folderId !== undefined) {
-              move.mutate({ ids: dragging, folder: null });
-              clear();
-            }
+            if (dragging !== null && folderId !== undefined) moveAll(dragging, null);
             setDragging(null);
           }}
         >
@@ -284,6 +296,11 @@ function DocumentsPage() {
             The documents could not be moved. {move.error.message}
           </Alert>
         )}
+        {moveFolders.isError && (
+          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            The folders could not be moved. {moveFolders.error.message}
+          </Alert>
+        )}
         {list.isPending && (
           <Center py="xl">
             <Loader size="sm" aria-label="Loading documents" />
@@ -312,6 +329,7 @@ function DocumentsPage() {
           <DocumentsTable
             organization={shortId}
             rows={rows}
+            folders={folders}
             selected={selected}
             onSelectedChange={setSelected}
             onRenameFolder={setEditingFolder}
@@ -321,10 +339,7 @@ function DocumentsPage() {
             onArchive={setArchiving}
             dragging={dragging}
             onDraggingChange={setDragging}
-            onMove={(ids, folder) => {
-              move.mutate({ ids, folder });
-              clear();
-            }}
+            onMove={moveAll}
             onRestore={(d) => {
               restore.mutate({ ids: [d.id], restore: true });
             }}
@@ -334,6 +349,7 @@ function DocumentsPage() {
 
       <FolderModal
         folder={editingFolder}
+        parent={folderId ?? null}
         save={saveFolder}
         onClose={() => {
           setEditingFolder(null);
@@ -342,7 +358,7 @@ function DocumentsPage() {
       <DeleteFoldersModal
         folders={deletingFolders}
         remove={deleteFolders}
-        noun={{ one: "document", many: "documents" }}
+        noun={{ one: "item", many: "items" }}
         onClose={() => {
           setDeletingFolders(null);
         }}

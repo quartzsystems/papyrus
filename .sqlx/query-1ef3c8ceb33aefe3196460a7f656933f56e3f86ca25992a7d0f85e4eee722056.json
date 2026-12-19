@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update password_folders set parent_id = $2 where parent_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ef3c8ceb33aefe3196460a7f656933f56e3f86ca25992a7d0f85e4eee722056"
+}

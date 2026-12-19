@@ -14,6 +14,7 @@ const ACME = organization("0192f0c4-0000-7000-8000-0000000000a1", "Acme Corp");
 const ORG = String(ACME.short_id);
 const NETWORK = {
   id: "0192f0c4-0000-7000-8000-0000000000f1",
+  parent_id: null,
   name: "Network",
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -203,7 +204,7 @@ describe("Passwords", () => {
     await user.type(name, "Networking");
     await user.click(rename.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(sent).toEqual([{ name: "Servers" }, { name: "Networking" }]);
+      expect(sent).toEqual([{ name: "Servers", parent_id: null }, { name: "Networking" }]);
     });
   });
 
@@ -553,7 +554,7 @@ describe("Passwords", () => {
     expect(screen.getByText("1 selected")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Delete Folder" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Delete Folder" }));
-    expect(dialog.getByText(/The 1 password in it move to the top level/)).toBeTruthy();
+    expect(dialog.getByText(/The 1 item in it move up one level/)).toBeTruthy();
     await user.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => {
       expect(deleted).toBe(NETWORK.id);
@@ -580,6 +581,73 @@ describe("Passwords", () => {
     fireEvent.drop(folder, { dataTransfer });
     await waitFor(() => {
       expect(moved).toEqual([{ id: WIFI.id, folder_id: NETWORK.id }]);
+    });
+  });
+
+  it("nests folders: shows a folder's own, names the path, and moves folders by dragging", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const VPNS = { ...NETWORK, id: "0192f0c4-0000-7000-8000-0000000000f2", name: "VPNs" };
+    const SITE = {
+      ...NETWORK,
+      id: "0192f0c4-0000-7000-8000-0000000000f3",
+      parent_id: NETWORK.id,
+      name: "Site A",
+    };
+    respond("GET", "/api/v1/organizations/{id}/passwords", 200, {
+      folders: [NETWORK, SITE, VPNS],
+      passwords: [ROUTER, WIFI],
+      categories: [],
+      standard_categories: [],
+    });
+    const moved: unknown[] = [];
+    respondWith("PATCH", "/api/v1/password-folders/{id}", (body, request) => {
+      moved.push({ id: request.params?.path?.id, ...(body as object) });
+      return result(200, VPNS);
+    });
+    const created: unknown[] = [];
+    respondWith("POST", "/api/v1/organizations/{id}/password-folders", (body) => {
+      created.push(body);
+      return result(201, VPNS);
+    });
+    renderApp(`/organizations/${ORG}/passwords`);
+    const table = within(await screen.findByRole("table", { name: "Passwords" }));
+    // Site A is inside Network: not at the top.
+    expect(table.queryByText("Site A")).toBeNull();
+    expect(table.getByText("1 Folder, 1 Password")).toBeTruthy();
+
+    // VPNs dragged onto Network goes inside it.
+    const vpns = table.getByText("VPNs").closest("tr");
+    const network = table.getByText("Network").closest("tr");
+    if (vpns === null || network === null) throw new Error("rows not found");
+    expect(vpns.getAttribute("draggable")).toBe("true");
+    const dataTransfer = { setData: () => undefined, effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(vpns, { dataTransfer });
+    // Not onto itself.
+    fireEvent.dragOver(vpns, { dataTransfer });
+    expect(vpns.hasAttribute("data-drop-target")).toBe(false);
+    fireEvent.dragOver(network, { dataTransfer });
+    expect(network.hasAttribute("data-drop-target")).toBe(true);
+    fireEvent.drop(network, { dataTransfer });
+    await waitFor(() => {
+      expect(moved).toEqual([{ id: VPNS.id, parent_id: NETWORK.id }]);
+    });
+
+    // Inside Network, then Site A: the breadcrumbs name the whole path.
+    await user.click(table.getByRole("link", { name: "Network" }));
+    await user.click(await screen.findByRole("link", { name: "Site A" }));
+    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+    expect(await crumbs.findByRole("link", { name: "Site A" })).toBeTruthy();
+    expect(crumbs.getByRole("link", { name: "Network" })).toBeTruthy();
+
+    // A new folder here goes inside Site A.
+    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Folder" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "New Folder" }));
+    await user.type(dialog.getByRole("textbox", { name: "Name" }), "Racks");
+    await user.click(dialog.getByRole("button", { name: "Create Folder" }));
+    await waitFor(() => {
+      expect(created).toEqual([{ name: "Racks", parent_id: SITE.id }]);
     });
   });
 });

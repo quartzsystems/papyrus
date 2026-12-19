@@ -32,7 +32,10 @@ use crate::{
     AppState,
     error::{ApiError, ApiResult, Problem},
     extract::{Json, Path, Query},
-    routes::organizations::resolve as resolve_organization,
+    routes::{
+        folders::{self, NewFolder, UpdateFolder},
+        organizations::resolve as resolve_organization,
+    },
     session::{ClientIp, CurrentSession},
 };
 
@@ -189,6 +192,9 @@ impl From<db::passwords::Candidate> for AccessCandidate {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FolderView {
     pub id: Uuid,
+    /// The folder it is in; `null` at the top level.
+    #[schema(required = true)]
+    pub parent_id: Option<Uuid>,
     pub name: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -200,6 +206,7 @@ impl From<db::passwords::Folder> for FolderView {
     fn from(f: db::passwords::Folder) -> Self {
         Self {
             id: f.id,
+            parent_id: f.parent_id,
             name: f.name,
             created_at: f.created_at,
             updated_at: f.updated_at,
@@ -283,13 +290,6 @@ where
     T: Deserialize<'de>,
 {
     Option::<T>::deserialize(d).map(Some)
-}
-
-/// A folder's name.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct FolderBody {
-    pub name: String,
 }
 
 /// A stored password's value.
@@ -1155,22 +1155,23 @@ fn no_store(body: impl IntoResponse) -> axum::response::Response {
     (AppendHeaders([(header::CACHE_CONTROL, "no-store")]), body).into_response()
 }
 
-/// Add a folder of passwords to an organization.
+/// Add a folder of passwords to an organization, at the top level or inside
+/// another folder.
 #[utoipa::path(
     post,
     path = "/organizations/{id}/password-folders",
     tag = "passwords",
     operation_id = "createPasswordFolder",
     params(("id" = String, Path, description = "Organization id or short id")),
-    request_body = FolderBody,
+    request_body = NewFolder,
     security(("session" = [], "csrf" = [])),
     responses(
         (status = CREATED, description = "Created", body = FolderView),
         (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The name is taken, or the organization is archived",
+        (status = CONFLICT, description = "The name is taken there, or the organization is archived",
             body = Problem, content_type = "application/problem+json"),
-        (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
+        (status = UNPROCESSABLE_ENTITY, description = "Invalid name or parent",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -1179,16 +1180,16 @@ pub async fn create_folder(
     ClientIp(ip): ClientIp,
     current: CurrentSession,
     Path(org): Path<String>,
-    Json(body): Json<FolderBody>,
+    Json(body): Json<NewFolder>,
 ) -> ApiResult<impl IntoResponse> {
     let name = model::password_folder_name(&body.name)?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let org = resolve_organization(&mut tx, &org).await?;
     crate::routes::organizations::authorize_in(&current, Action::PasswordCreate, org)?;
     writable(&mut tx, org).await?;
-    let folder = db::passwords::create_folder(&mut *tx, org, &name)
+    let folder = db::passwords::create_folder(&mut tx, org, body.parent_id, &name)
         .await
-        .map_err(folder_problem)?;
+        .map_err(folders::problem)?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -1198,7 +1199,7 @@ pub async fn create_folder(
             org,
             "password_folder",
             folder.id,
-            serde_json::json!({ "name": folder.name }),
+            serde_json::json!({ "name": folder.name, "parent_id": folder.parent_id }),
         ),
     )
     .await?;
@@ -1235,7 +1236,8 @@ pub async fn access_options(
     }))
 }
 
-/// Delete a folder of passwords. Its passwords are kept, at the top level.
+/// Delete a folder of passwords. What it holds, folders and passwords alike,
+/// moves up one level; nothing in it is deleted.
 #[utoipa::path(
     delete,
     path = "/password-folders/{id}",
@@ -1249,7 +1251,7 @@ pub async fn access_options(
             body = Problem, content_type = "application/problem+json"),
         (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The organization is archived",
+        (status = CONFLICT, description = "The organization is archived, or a folder in it would clash with one a level up",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -1269,7 +1271,9 @@ pub async fn delete_folder(
         .map_err(|_| ApiError::not_found("No such folder."))?;
     current.authorize(Action::PasswordArchive, Resource::Organization(org))?;
     writable(&mut tx, org).await?;
-    db::passwords::delete_folder(&mut *tx, id).await?;
+    db::passwords::delete_folder(&mut tx, id)
+        .await
+        .map_err(folders::delete_problem)?;
     db::audit::record(
         &mut *tx,
         &audit(
@@ -1279,7 +1283,7 @@ pub async fn delete_folder(
             org,
             "password_folder",
             id,
-            serde_json::json!({ "name": folder.name }),
+            serde_json::json!({ "name": folder.name, "parent_id": folder.parent_id }),
         ),
     )
     .await?;
@@ -1287,35 +1291,40 @@ pub async fn delete_folder(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Rename a folder of passwords.
+/// Rename a folder of passwords, or move it into another folder or to the top
+/// level.
 #[utoipa::path(
     patch,
     path = "/password-folders/{id}",
     tag = "passwords",
-    operation_id = "renamePasswordFolder",
+    operation_id = "updatePasswordFolder",
     params(("id" = Uuid, Path, description = "Folder id")),
-    request_body = FolderBody,
+    request_body = UpdateFolder,
     security(("session" = [], "csrf" = [])),
     responses(
-        (status = OK, description = "Renamed", body = FolderView),
+        (status = OK, description = "Changed", body = FolderView),
         (status = NOT_FOUND, description = "No such folder",
             body = Problem, content_type = "application/problem+json"),
         (status = FORBIDDEN, description = "Not allowed",
             body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "The name is taken, or the organization is archived",
+        (status = CONFLICT, description = "The name is taken there, or the organization is archived",
             body = Problem, content_type = "application/problem+json"),
-        (status = UNPROCESSABLE_ENTITY, description = "Invalid name",
+        (status = UNPROCESSABLE_ENTITY, description = "Invalid name, or a parent inside the folder",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn rename_folder(
+pub async fn update_folder(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     current: CurrentSession,
     Path(id): Path<Uuid>,
-    Json(body): Json<FolderBody>,
+    Json(body): Json<UpdateFolder>,
 ) -> ApiResult<axum::Json<FolderView>> {
-    let name = model::password_folder_name(&body.name)?;
+    let name = body
+        .name
+        .as_deref()
+        .map(model::password_folder_name)
+        .transpose()?;
     let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
     let before = db::passwords::folder(&mut *tx, id)
         .await
@@ -1326,20 +1335,36 @@ pub async fn rename_folder(
         .map_err(|_| ApiError::not_found("No such folder."))?;
     current.authorize(Action::PasswordUpdate, Resource::Organization(org))?;
     writable(&mut tx, org).await?;
-    if before.name != name {
+    let mut changes = serde_json::Map::new();
+    if let Some(name) = name.filter(|n| *n != before.name) {
         db::passwords::rename_folder(&mut *tx, id, &name)
             .await
-            .map_err(folder_problem)?;
+            .map_err(folders::problem)?;
+        changes.insert(
+            "name".into(),
+            serde_json::json!({ "from": before.name, "to": name }),
+        );
+    }
+    if let Some(parent) = body.parent_id.filter(|p| *p != before.parent_id) {
+        db::passwords::move_folder(&mut tx, id, org, parent)
+            .await
+            .map_err(folders::problem)?;
+        changes.insert(
+            "parent_id".into(),
+            serde_json::json!({ "from": before.parent_id, "to": parent }),
+        );
+    }
+    if !changes.is_empty() {
         db::audit::record(
             &mut *tx,
             &audit(
                 &current,
                 ip,
-                "password_folder.rename",
+                "password_folder.update",
                 org,
                 "password_folder",
                 id,
-                serde_json::json!({ "name": { "from": before.name, "to": name } }),
+                serde_json::Value::Object(changes),
             ),
         )
         .await?;

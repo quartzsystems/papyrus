@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, organization_id, name, created_at, updated_at from password_folders\n         where id = $1",
+  "query": "select id, organization_id, parent_id, name, created_at, updated_at from password_folders\n         where organization_id = $1 order by lower(name), id",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "password_folders",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -67,10 +78,11 @@
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       false
     ]
   },
-  "hash": "7bca009f60a402eb120979c7f1f050107cc144d496e4e9af2b82a5ed74e2b4e1"
+  "hash": "7d22c5248798cef670ed60b6e222d20522a5485ecb64a78efafb9d3b12b0e2bf"
 }

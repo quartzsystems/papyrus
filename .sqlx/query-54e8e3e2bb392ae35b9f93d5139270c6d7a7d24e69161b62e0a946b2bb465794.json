@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           where d.organization_id = $1\n           order by lower(d.name), d.id",
+  "query": "select d.id, d.short_id, d.organization_id, d.folder_id, d.name,\n                  d.created_by, d.created_at, d.updated_at, d.updated_by, d.archived_at,\n                  nullif(btrim(c.first_name || ' ' || c.last_name), '') as created_by_name,\n                  c.email as \"created_by_email?\",\n                  nullif(btrim(u.first_name || ' ' || u.last_name), '') as updated_by_name,\n                  u.email as \"updated_by_email?\",\n                  d.status_id, s.name as \"status_name?\", s.color as \"status_color?\"\n           from documents d\n           left join users c on c.id = d.created_by\n           left join users u on u.id = d.updated_by\n           left join document_statuses s on s.id = d.status_id\n           where d.organization_id = $1\n           order by lower(d.name), d.id",
   "describe": {
     "columns": [
       {
@@ -146,6 +146,39 @@
             "name": "email"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "status_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "status_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "status_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_statuses",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "status_color?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "document_statuses",
+            "name": "color"
+          }
+        }
       }
     ],
     "parameters": {
@@ -167,8 +200,11 @@
       null,
       false,
       null,
+      false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "0d2a6f4b06cc9599d7b0118456afb33d4ba88bc38a78a1385ff78ccb10742a92"
+  "hash": "54e8e3e2bb392ae35b9f93d5139270c6d7a7d24e69161b62e0a946b2bb465794"
 }

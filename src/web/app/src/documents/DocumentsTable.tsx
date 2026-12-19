@@ -2,7 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { ActionIcon, Anchor, Badge, Checkbox, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Box, Center, Checkbox, Group, Stack, Text, Tooltip } from "@mantine/core";
 import {
   IconArchive,
   IconArchiveOff,
@@ -12,23 +12,24 @@ import {
   IconPencil,
   IconTrash,
 } from "@tabler/icons-react";
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useCan } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
 import classes from "../folders/FolderTable.module.css";
+import { holdsLabel } from "../folders/tree";
+import { useFolderDrag, type Dragging } from "../folders/useFolderDrag";
 import type { DocumentFolder, DocumentView } from "./queries";
+import { statusColor } from "./statuses";
 
-/** A row: a folder (with how many documents it holds) or a document. */
+/** A row: a folder (with how many folders and documents it holds) or a document. */
 export type DocumentRow =
-  | { kind: "folder"; folder: DocumentFolder; count: number }
+  | { kind: "folder"; folder: DocumentFolder; count: number; subfolders: number }
   | { kind: "document"; document: DocumentView };
 
 /** A row's key in the selection: a document's id, or "folder:" and a folder's id. */
 export const documentRowKey = (r: DocumentRow) =>
   r.kind === "folder" ? `folder:${r.folder.id}` : r.document.id;
 
-export const countDocuments = (n: number) => (n === 1 ? "1 Document" : `${String(n)} Documents`);
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -46,23 +47,26 @@ interface Props {
   /** The organization's short id. */
   organization: string;
   rows: readonly DocumentRow[];
+  /** Every folder of the organization, to know which are inside which. */
+  folders: readonly DocumentFolder[];
   selected: ReadonlySet<string>;
   onSelectedChange: (selected: Set<string>) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
   onDeleteFolder: (row: { folder: DocumentFolder; count: number }) => void;
   onArchive: (documents: DocumentView[]) => void;
   onRestore: (document: DocumentView) => void;
-  /** The documents being dragged, or `null`; shared with other drop targets. */
-  dragging: readonly string[] | null;
-  onDraggingChange: (ids: string[] | null) => void;
-  /** Documents dropped on a folder. */
-  onMove: (ids: readonly string[], folder: string) => void;
+  /** What is being dragged, or `null`; shared with other drop targets. */
+  dragging: Dragging | null;
+  onDraggingChange: (dragging: Dragging | null) => void;
+  /** Documents and folders dropped on a folder. */
+  onMove: (dragging: Dragging, folder: string) => void;
 }
 
 /** Folders, then documents: who changed them and when, edit and archive. */
 export function DocumentsTable({
   organization,
   rows,
+  folders,
   selected,
   onSelectedChange,
   onRenameFolder,
@@ -75,7 +79,25 @@ export function DocumentsTable({
 }: Props) {
   const canEdit = useCan("documentation.edit");
   const canArchive = useCan("documentation.delete");
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const rowProps = useFolderDrag({
+    rows,
+    describe: (r: DocumentRow) =>
+      r.kind === "folder"
+        ? { kind: "folder", id: r.folder.id, name: r.folder.name }
+        : {
+            kind: "item",
+            id: r.document.id,
+            name: r.document.name,
+            archived: r.document.archived_at !== null,
+          },
+    folders,
+    selected,
+    enabled: canEdit,
+    noun: "items",
+    dragging,
+    onDraggingChange,
+    onMove,
+  });
   const keys = rows.map(documentRowKey);
   const all = keys.length > 0 && keys.every((k) => selected.has(k));
   const some = keys.some((k) => selected.has(k));
@@ -118,13 +140,29 @@ export function DocumentsTable({
     },
     {
       key: "flag",
-      header: "Flag",
-      headerContent: <IconFlag aria-hidden size="1rem" stroke={1.75} />,
-      width: "3.5rem",
+      header: "Status",
+      headerLabel: <IconFlag aria-hidden size="1rem" stroke={1.75} className={classes.headerIcon} />,
+      width: "4.5rem",
       align: "center",
       resizable: false,
-      // Flags come later.
-      render: () => null,
+      // Folders first, then by status name; documents without one last.
+      sortValue: (r) =>
+        r.kind === "folder" ? "0" : r.document.status === null ? "2" : `1 ${r.document.status.name}`,
+      render: (r) =>
+        r.kind === "document" && r.document.status !== null ? (
+          <Center>
+            <Tooltip label={r.document.status.name} openDelay={200}>
+              <Box
+                role="img"
+                aria-label={`Status: ${r.document.status.name}`}
+                w="0.625rem"
+                h="0.625rem"
+                bdrs="xl"
+                style={{ backgroundColor: statusColor(r.document.status.color) }}
+              />
+            </Tooltip>
+          </Center>
+        ) : null,
     },
     {
       key: "name",
@@ -175,7 +213,7 @@ export function DocumentsTable({
                 )}
               </Group>
               <Text size="xs" c="dimmed">
-                {countDocuments(r.count)}
+                {holdsLabel(r.subfolders, r.count, { one: "Document", many: "Documents" })}
               </Text>
             </Stack>
           </Group>
@@ -289,54 +327,7 @@ export function DocumentsTable({
       rowKey={documentRowKey}
       defaultSort={null}
       minWidth="52rem"
-      rowProps={(r) => {
-        if (r.kind === "document") {
-          const d = r.document;
-          if (!canEdit || d.archived_at !== null) return {};
-          return {
-            draggable: true,
-            className: classes.draggable,
-            "data-dragging": dragging?.includes(d.id) === true ? true : undefined,
-            onDragStart: (e) => {
-              // A selected row carries the whole selection with it.
-              const ids = selected.has(d.id)
-                ? rows.flatMap((x) =>
-                    x.kind === "document" && selected.has(x.document.id) && x.document.archived_at === null
-                      ? [x.document.id]
-                      : [],
-                  )
-                : [d.id];
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", ids.length === 1 ? d.name : `${String(ids.length)} documents`);
-              onDraggingChange(ids);
-            },
-            onDragEnd: () => {
-              onDraggingChange(null);
-              setDropTarget(null);
-            },
-          };
-        }
-        const id = r.folder.id;
-        return {
-          className: classes.folderRow,
-          "data-drop-target": dropTarget === id ? true : undefined,
-          onDragOver: (e) => {
-            if (dragging === null) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-            setDropTarget(id);
-          },
-          onDragLeave: () => {
-            setDropTarget((t) => (t === id ? null : t));
-          },
-          onDrop: (e) => {
-            e.preventDefault();
-            setDropTarget(null);
-            if (dragging !== null) onMove(dragging, id);
-            onDraggingChange(null);
-          },
-        };
-      }}
+      rowProps={rowProps}
     />
   );
 }
