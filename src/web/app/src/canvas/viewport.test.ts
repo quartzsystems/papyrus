@@ -5,6 +5,9 @@
 import { describe, expect, it } from "vitest";
 import {
   gridSpacing,
+  EDGE,
+  EDGE_SPEED,
+  edgePan,
   HOME,
   MAX_ZOOM,
   MIN_ZOOM,
@@ -70,5 +73,14 @@ describe("canvas viewport", () => {
     // The same box from the other corner, and it follows the view.
     expect(screenBox(v, b, a)).toEqual(screenBox(v, a, b));
     expect(screenBox({ ...v, x: 0 }, a, b).left).toBe(20);
+  });
+
+  it("moves the canvas toward the edge a selection is dragged to", () => {
+    expect(edgePan(200, 150, 400, 300)).toEqual({ dx: 0, dy: 0 });
+    // Near the right edge the canvas moves left, to show what is right of it.
+    expect(edgePan(400 - EDGE / 2, 150, 400, 300).dx).toBe(-EDGE_SPEED / 2);
+    // Past the top edge: the full speed, and no faster.
+    expect(edgePan(200, -500, 400, 300)).toEqual({ dx: 0, dy: EDGE_SPEED });
+    expect(edgePan(0, 300, 400, 300)).toEqual({ dx: EDGE_SPEED, dy: -EDGE_SPEED });
   });
 });

@@ -116,3 +116,22 @@ export function screenBox(
     height: Math.abs(a.y - b.y) * v.zoom,
   };
 }
+
+/** How near an edge, in pixels, a selection starts moving the canvas. */
+export const EDGE = 40;
+/** The fastest it moves, in pixels a frame, at or past the edge. */
+export const EDGE_SPEED = 14;
+
+/**
+ * How far to move the canvas this frame while a selection is dragged at
+ * (px, py) in a w by h surface: toward the edge it is near, faster the
+ * nearer, so what lies past that edge comes into view.
+ */
+export function edgePan(px: number, py: number, w: number, h: number): { dx: number; dy: number } {
+  const along = (p: number, size: number) => {
+    if (p < EDGE) return (EDGE_SPEED * Math.min(EDGE, EDGE - p)) / EDGE;
+    if (p > size - EDGE) return (-EDGE_SPEED * Math.min(EDGE, p - (size - EDGE))) / EDGE;
+    return 0;
+  };
+  return { dx: along(px, w), dy: along(py, h) };
+}

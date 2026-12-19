@@ -22,7 +22,9 @@
   background-size: var(--grid-size) var(--grid-size);
   background-position: var(--grid-x) var(--grid-y);
 
-  &[data-panning] {
+  /* The closed hand, whether moving the canvas or selecting on it. */
+  &[data-panning],
+  &[data-selecting] {
     cursor: grabbing;
   }
 }
@@ -31,8 +33,12 @@
 .selection {
   position: absolute;
   pointer-events: none;
+  /* The same corners as buttons and inputs. */
+  border-radius: var(--mantine-radius-default);
   border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
-  background-color: var(--mantine-primary-color-light);
+  /* See-through, so the grid still shows under it. Mantine's light shade is
+     mixed with the page and would hide it. */
+  background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
 }
 
 /* The canvas's title, over the grid in the top left. */

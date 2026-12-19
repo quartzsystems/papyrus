@@ -6,6 +6,7 @@ import { Button, Tooltip } from "@mantine/core";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import classes from "./Canvas.module.css";
 import {
+  edgePan,
   gridSpacing,
   HOME,
   pan,
@@ -68,10 +69,46 @@ export function Canvas({
     null,
   );
 
+  // Where the pointer is on the surface while selecting, and the view as of
+  // now, for the frames that move the canvas at its edges.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const viewNow = useRef(view);
+  useEffect(() => {
+    viewNow.current = view;
+  }, [view]);
+
   const pointAt = (e: { clientX: number; clientY: number }, view: Viewport): Point => {
     const box = surface.current?.getBoundingClientRect();
-    return toWorld(view, e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0));
+    const at = { x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) };
+    pointer.current = at;
+    return toWorld(view, at.x, at.y);
   };
+
+  // Dragging a selection to an edge, or past it, moves the canvas that way,
+  // and the selection grows with it.
+  const isSelecting = selecting !== null;
+  useEffect(() => {
+    if (!isSelecting) return;
+    let frame = 0;
+    const step = () => {
+      const el = surface.current;
+      const at = pointer.current;
+      if (el !== null && at !== null) {
+        const { dx, dy } = edgePan(at.x, at.y, el.clientWidth, el.clientHeight);
+        if (dx !== 0 || dy !== 0) {
+          const next = pan(viewNow.current, dx, dy);
+          viewNow.current = next;
+          setView(next);
+          setSelecting((s) => s && { ...s, to: toWorld(next, at.x, at.y) });
+        }
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [isSelecting]);
 
   // React's wheel listener is passive: the page would scroll, or the browser
   // zoom, as well. This one is not.
@@ -108,6 +145,7 @@ export function Canvas({
       className={classes.surface}
       style={style}
       data-panning={drag !== null ? true : undefined}
+      data-selecting={selecting !== null ? true : undefined}
       onPointerDown={(e) => {
         // Left button on the grid itself, not on what floats over it: select.
         if (e.button === 0) {
