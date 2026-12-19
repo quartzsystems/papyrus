@@ -37,7 +37,7 @@ export const LEFT_SIDEBAR: SideLimits = {
 
 /** The right sidebar a page may ask for, such as a password's. */
 export const RIGHT_SIDEBAR: SideLimits = {
-  width: 480,
+  width: 420,
   min: 320,
   max: 800,
   collapsed: SIDEBAR_COLLAPSED_WIDTH,

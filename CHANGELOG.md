@@ -246,5 +246,6 @@ All notable changes to Papyrus are recorded here. Add entries under
 - Dragging with the left button on a canvas draws a see-through selection box
   in the Quartz green, and moves the canvas when dragged to an edge; there is
   nothing on a canvas to select yet.
+- The password sidebar opens 420 pixels wide.
 - Buttons hover alike: neutral ones light up gray, and Delete and Archive fill
   with the red of the tables' Delete.

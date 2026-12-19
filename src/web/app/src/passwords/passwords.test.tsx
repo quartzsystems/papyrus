@@ -431,7 +431,7 @@ describe("Passwords", () => {
     await user.click(aside.getByRole("button", { name: "Revisions: 2" }));
     expect(await aside.findByRole("button", { name: "Archive" })).toBeTruthy();
     expect(aside.getByRole("separator", { name: "Resize password sidebar" }).getAttribute("aria-valuenow")).toBe(
-      "480",
+      "420",
     );
   });
 
