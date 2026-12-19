@@ -2,7 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { respond, respondWith, resetApi, result } from "../test/apiMock";
@@ -349,8 +349,27 @@ describe("Documents", () => {
       expect(query).toEqual({ name: "notes.txt", folder_id: NETWORK.id });
     });
     expect(sentBody).toBe(file);
+    // It stays on the list.
+    expect(screen.getByRole("table", { name: "Documents" })).toBeTruthy();
+    expect(screen.queryByLabelText("notes")).toBeNull();
+  });
 
-    // Opened: its lines as written, as text rather than markup.
+  it("shows a text file as it is", async () => {
+    signIn(ADA);
+    const NOTES = doc("0192f0c4-0000-7000-8000-0000000000da", "notes", {
+      kind: "file",
+      file: {
+        file_type: "text",
+        name: "notes.txt",
+        size: 14,
+        url: "/api/v1/documents/0192f0c4-0000-7000-8000-0000000000da/file",
+      },
+    });
+    respond("GET", "/api/v1/documents/{id}", 200, NOTES);
+    respond("GET", "/api/v1/documents/{id}/file", 200, new TextEncoder().encode("hello\n  <b>world").buffer);
+    renderApp(`/organizations/${ORG}/documents/${String(NOTES.short_id)}`);
+
+    // Its lines as written, as text rather than markup.
     const text = await screen.findByLabelText("notes");
     expect(text.textContent).toBe("hello\n  <b>world");
     expect(text.querySelector("b")).toBeNull();
@@ -361,7 +380,7 @@ describe("Documents", () => {
     expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
   });
 
-  it("shows a PDF in the page", async () => {
+  it("shows a PDF in the page, and has no Edit for it", async () => {
     signIn(ADA);
     const MANUAL = doc("0192f0c4-0000-7000-8000-0000000000db", "Switch Manual", {
       kind: "file",
@@ -372,10 +391,24 @@ describe("Documents", () => {
         url: "/api/v1/documents/0192f0c4-0000-7000-8000-0000000000db/file",
       },
     });
+    respond("GET", "/api/v1/organizations/{id}/documents", 200, {
+      folders: [NETWORK],
+      documents: [MANUAL, SUBS],
+      statuses: [COMPLETE, DRAFT],
+    });
+    // Listed without an Edit button, unlike other documents.
+    renderApp(`/organizations/${ORG}/documents`);
+    expect(await screen.findByRole("link", { name: "Switch Manual" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit Switch Manual" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit Subscriptions" })).toBeTruthy();
+    cleanup();
+
     respond("GET", "/api/v1/documents/{id}", 200, MANUAL);
     respond("GET", "/api/v1/documents/{id}/file", 200, new Uint8Array([37, 80, 68, 70]).buffer);
     renderApp(`/organizations/${ORG}/documents/${String(MANUAL.short_id)}`);
     const pdf = await screen.findByRole("document", { name: "Switch Manual" });
     expect(pdf.textContent).toBe("PDF of 4 bytes");
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
   });
 });

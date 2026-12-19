@@ -241,17 +241,8 @@ function DocumentsPage() {
                 // The same file can be chosen again.
                 e.currentTarget.value = "";
                 if (file === undefined) return;
-                upload.mutate(
-                  { file, folder: folderId ?? null },
-                  {
-                    onSuccess: (document) => {
-                      void navigate({
-                        to: "/organizations/$shortId/documents/$documentId",
-                        params: { shortId, documentId: String(document.short_id) },
-                      });
-                    },
-                  },
-                );
+                // It joins the list; it is opened from there.
+                upload.mutate({ file, folder: folderId ?? null });
               }}
             />
           </Menu>

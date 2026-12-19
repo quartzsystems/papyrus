@@ -319,6 +319,8 @@ export function DocumentsTable({
           <Group gap={4} justify="flex-end" wrap="nowrap">
             {canEdit &&
               !archived &&
+              // A PDF is shown as it is: there is nothing of it to edit.
+              d.file?.file_type !== "pdf" &&
               (opens(d) ? (
                 <Tooltip label="Edit" openDelay={400}>
                   <ActionIcon

@@ -23,9 +23,12 @@ export function FileView({
   document: DocumentView;
   organizationArchived: boolean;
 }) {
-  const { canEdit, canArchive } = useDocumentRights(document, organizationArchived);
+  const rights = useDocumentRights(document, organizationArchived);
   const [editing, setEditing] = useState(false);
   const file = document.file;
+  // A PDF is shown as it is: there is nothing of it to edit here.
+  const canEdit = rights.canEdit && file?.file_type !== "pdf";
+  const { canArchive } = rights;
 
   return (
     <div className={classes.page}>

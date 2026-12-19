@@ -135,7 +135,10 @@ impl AttachmentStore {
                     Some((Err(e), r))
                 }
             }
-        }))
+        })
+        // Fused: the server may poll the body again once it has ended, and an
+        // unfold panics if it is.
+        .fuse())
     }
 
     /// The ids of the attachment files on disk, and removes partial uploads
@@ -327,6 +330,26 @@ mod tests {
         let back = read_all(store, id, key).await.unwrap();
         store.remove(id).await;
         back
+    }
+
+    #[tokio::test]
+    async fn a_read_file_stays_ended_when_polled_again() {
+        let store = temp_store();
+        let key = vault::DataKey::generate().unwrap();
+        let id = Uuid::now_v7();
+        store
+            .write(id, &key, Body::from(b"hello".to_vec()), u64::MAX)
+            .await
+            .unwrap();
+        store.commit(id).await.unwrap();
+        let mut s = Box::pin(store.read(id, key).await.unwrap());
+        assert_eq!(
+            s.next().await.unwrap().unwrap(),
+            Bytes::from_static(b"hello")
+        );
+        assert!(s.next().await.is_none());
+        assert!(s.next().await.is_none());
+        let _ = std::fs::remove_dir_all(store.dir());
     }
 
     async fn read_all(

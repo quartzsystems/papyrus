@@ -4,16 +4,19 @@
 
 // Loaded only when a PDF is opened: pdf.js is large.
 
-import { Alert } from "@mantine/core";
+import { Alert, Center, Loader } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
+// The legacy build: the modern one needs JavaScript newer than most browsers
+// have yet (such as Map.getOrInsertComputed), and without it the worker fails
+// silently and the PDF never loads.
 import {
   getDocument,
   GlobalWorkerOptions,
   type PDFDocumentProxy,
   type RenderTask,
-} from "pdfjs-dist";
+} from "pdfjs-dist/legacy/build/pdf.mjs";
 // The worker is part of our own build, served from this origin like the rest.
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { useEffect, useRef, useState } from "react";
 import classes from "./FileView.module.css";
 
@@ -83,6 +86,11 @@ export default function PdfView({ data, label }: { data: ArrayBuffer; label: str
 
   return (
     <div ref={column} className={classes.pages} role="document" aria-label={label} aria-busy={pdf === null}>
+      {pdf === null && (
+        <Center py="xl">
+          <Loader size="sm" aria-label="Loading PDF" />
+        </Center>
+      )}
       {pdf?.sizes.map((size, i) => {
         const scale = room > 0 ? Math.min(MAX_SCALE, room / size.width) : 1;
         return (
