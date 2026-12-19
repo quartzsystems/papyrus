@@ -51,6 +51,11 @@ declare module "@tanstack/react-router" {
      */
     useCrumbTrail?: () => TrailCrumb[];
     /**
+     * A hook naming crumbs that go before this route's own, on the page of the
+     * crumb before them: such as the folders a document is in.
+     */
+    useCrumbParents?: () => TrailCrumb[];
+    /**
      * Below an organization: `false` leaves out the organization's name and
      * logo above the page, for pages with their own heading, such as Passwords.
      */

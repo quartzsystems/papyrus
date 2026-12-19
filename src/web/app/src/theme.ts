@@ -7,6 +7,7 @@
 
 import {
   ActionIcon,
+  Button,
   createTheme,
   rem,
   Tooltip,
@@ -28,20 +29,45 @@ const quartz: MantineColorsTuple = [
   "#00543a",
 ];
 
+// Variants that sit on the page rather than fill with their color.
+const UNFILLED = new Set(["default", "subtle", "transparent", "outline", "light"]);
+const NEUTRAL = new Set(["default", "subtle", "transparent"]);
+
+/** The hover of a button of this variant and color, or Mantine's own. */
+function hoverFor(
+  variant: string | undefined,
+  color: string | undefined,
+): { bg: string; color: string } | null {
+  const v = variant ?? "filled";
+  if (color?.startsWith("red") && UNFILLED.has(v)) {
+    return { bg: "var(--mantine-color-red-8)", color: "var(--mantine-color-white)" };
+  }
+  if (NEUTRAL.has(v) && (color === undefined || color === "gray" || color === "dark")) {
+    return { bg: "var(--mantine-color-dark-4)", color: "var(--mantine-color-white)" };
+  }
+  return null;
+}
+
 export const theme = createTheme({
   components: {
-    // Red subtle icon buttons, such as a table's Delete, light up on hover in
-    // the same solid red as a Delete button (red.8), with a white icon.
+    // One hover for every button that is not the green one: neutral buttons
+    // light up gray, and red ones, such as Delete or Archive, fill with the
+    // solid red of a confirming Delete button (red.8), with white on it.
     ActionIcon: ActionIcon.extend({
-      vars: (_theme, props) =>
-        props.variant === "subtle" && props.color === "red"
-          ? {
-              root: {
-                "--ai-hover": "var(--mantine-color-red-8)",
-                "--ai-hover-color": "var(--mantine-color-white)",
-              },
-            }
-          : { root: {} },
+      vars: (_theme, props) => {
+        const hover = hoverFor(props.variant, props.color);
+        return {
+          root: hover ? { "--ai-hover": hover.bg, "--ai-hover-color": hover.color } : {},
+        };
+      },
+    }),
+    Button: Button.extend({
+      vars: (_theme, props) => {
+        const hover = hoverFor(props.variant, props.color);
+        return {
+          root: hover ? { "--button-hover": hover.bg, "--button-hover-color": hover.color } : {},
+        };
+      },
     }),
     // Dark like the menus rather than Mantine's white, set off by a border.
     Tooltip: Tooltip.extend({

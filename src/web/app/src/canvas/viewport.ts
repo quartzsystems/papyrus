@@ -20,6 +20,24 @@ export const HOME: Viewport = { x: 0, y: 0, zoom: 1 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
+/**
+ * A view as saved: kept only if it is one, within the zoom limits; otherwise
+ * the starting view.
+ */
+export function parseView(saved: string | null): Viewport {
+  if (saved === null) return HOME;
+  try {
+    const v: unknown = JSON.parse(saved);
+    if (typeof v !== "object" || v === null) return HOME;
+    const { x, y, zoom } = v as Record<string, unknown>;
+    if (typeof x !== "number" || typeof y !== "number" || typeof zoom !== "number") return HOME;
+    if (![x, y, zoom].every(Number.isFinite)) return HOME;
+    return { x, y, zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM) };
+  } catch {
+    return HOME;
+  }
+}
+
 /** Moved by a distance on screen. */
 export function pan(v: Viewport, dx: number, dy: number): Viewport {
   return { ...v, x: v.x + dx, y: v.y + dy };

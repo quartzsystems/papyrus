@@ -3,7 +3,7 @@
 // root directory of this project.
 
 import { describe, expect, it } from "vitest";
-import { gridSpacing, HOME, MAX_ZOOM, MIN_ZOOM, wheel, zoomAt } from "./viewport";
+import { gridSpacing, HOME, MAX_ZOOM, MIN_ZOOM, parseView, wheel, zoomAt } from "./viewport";
 
 const e = (deltaY: number, extra: Partial<WheelEvent> = {}) => ({
   deltaX: 0,
@@ -41,5 +41,13 @@ describe("canvas viewport", () => {
     expect(gridSpacing(2)).toBe(40);
     expect(gridSpacing(0.5)).toBe(20);
     expect(gridSpacing(0.1)).toBe(16);
+  });
+
+  it("reads a saved view, or starts over from a bad one", () => {
+    expect(parseView(JSON.stringify({ x: 5, y: -3, zoom: 2 }))).toEqual({ x: 5, y: -3, zoom: 2 });
+    expect(parseView(JSON.stringify({ x: 0, y: 0, zoom: 50 })).zoom).toBe(MAX_ZOOM);
+    expect(parseView(null)).toEqual(HOME);
+    expect(parseView("not json")).toEqual(HOME);
+    expect(parseView(JSON.stringify({ x: "1", y: 0, zoom: 1 }))).toEqual(HOME);
   });
 });

@@ -5,19 +5,52 @@
 import { Button, Tooltip } from "@mantine/core";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import classes from "./Canvas.module.css";
-import { gridSpacing, HOME, pan, wheel, type Viewport } from "./viewport";
+import { gridSpacing, HOME, pan, parseView, wheel, type Viewport } from "./viewport";
 
 const PERCENT = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
+
+const storageKey = (id: string) => `papyrus.canvas.${id}.view`;
+
+function savedView(id: string): Viewport {
+  try {
+    return parseView(localStorage.getItem(storageKey(id)));
+  } catch {
+    return HOME;
+  }
+}
 
 /**
  * An endless dot grid, without scrollbars. Scroll moves it up and down,
  * Shift+scroll sideways, Ctrl+scroll (or a pinch) zooms around the pointer,
- * and dragging with the middle or right button moves it around. `children`
- * float above it, such as the title.
+ * and dragging with the middle or right button moves it around. Where it was
+ * left is kept in this browser, by `id`. `children` float above it, such as
+ * the title and the toolbar.
  */
-export function Canvas({ label, children }: { label: string; children?: ReactNode }) {
+export function Canvas({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children?: ReactNode;
+}) {
   const surface = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<Viewport>(HOME);
+  const [view, setView] = useState<Viewport>(() => savedView(id));
+
+  // Kept a moment after it stops moving, not on every step.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(storageKey(id), JSON.stringify(view));
+      } catch {
+        // Storage may be full or turned off; the view is then not kept.
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [id, view]);
   const [drag, setDrag] = useState<{ pointer: number; x: number; y: number } | null>(null);
 
   // React's wheel listener is passive: the page would scroll, or the browser
@@ -38,11 +71,12 @@ export function Canvas({ label, children }: { label: string; children?: ReactNod
     };
   }, []);
 
-  const spacing = gridSpacing(view.zoom);
+  // Whole pixels: dots between pixels blur, and shimmer as the grid moves.
+  const spacing = Math.round(gridSpacing(view.zoom));
   const style = {
     "--grid-size": `${String(spacing)}px`,
-    "--grid-x": `${String(view.x % spacing)}px`,
-    "--grid-y": `${String(view.y % spacing)}px`,
+    "--grid-x": `${String(Math.round(view.x) % spacing)}px`,
+    "--grid-y": `${String(Math.round(view.y) % spacing)}px`,
   } as CSSProperties;
 
   return (

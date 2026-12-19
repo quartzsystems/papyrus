@@ -172,9 +172,15 @@ describe("Documents", () => {
     // The canvas fills the page, its title top left.
     expect(await screen.findByRole("application", { name: "Untitled Canvas" })).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+    // The breadcrumbs name the folder it is in, before it.
     const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
     expect(await crumbs.findByRole("link", { name: "Untitled Canvas" })).toBeTruthy();
+    const trail = crumbs.getAllByRole("link").map((l) => l.textContent);
+    expect(trail.slice(-3)).toEqual(["Documents", "Network", "Untitled Canvas"]);
 
+    // Renaming is part of editing.
+    expect(screen.queryByRole("button", { name: "Rename Untitled Canvas" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
     await user.click(screen.getByRole("button", { name: "Rename Untitled Canvas" }));
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.clear(name);
@@ -190,6 +196,39 @@ describe("Documents", () => {
     expect(screen.queryByRole("button", { name: /^Zoom 100%/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /^Zoom \d+%, back to 100%$/ }));
     expect(screen.getByRole("button", { name: /^Zoom 100%/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  it("opens a canvas where it was left, and archives it back to its folder", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const CANVAS = doc("0192f0c4-0000-7000-8000-0000000000d9", "Network Map", {
+      kind: "canvas",
+      folder_id: NETWORK.id,
+    });
+    localStorage.setItem(
+      `papyrus.canvas.${CANVAS.id}.view`,
+      JSON.stringify({ x: 10, y: 20, zoom: 2 }),
+    );
+    respond("GET", "/api/v1/documents/{id}", 200, CANVAS);
+    let archived: string | undefined;
+    respondWith("POST", "/api/v1/documents/{id}/archive", (_body, request) => {
+      archived = request.params?.path?.id;
+      return result(200, { ...CANVAS, archived_at: "2026-12-01T00:00:00Z" });
+    });
+    renderApp(`/organizations/${ORG}/documents/${String(CANVAS.short_id)}`);
+    expect(await screen.findByRole("button", { name: /^Zoom 200%/ })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Archive" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Archive Document" }));
+    await user.click(dialog.getByRole("button", { name: "Archive" }));
+    await waitFor(() => {
+      expect(archived).toBe(CANVAS.id);
+    });
+    // Back in Network's list.
+    expect(await screen.findByRole("table", { name: "Documents" })).toBeTruthy();
+    expect(await screen.findByText("VLANs")).toBeTruthy();
   });
 
   it("offers Document, Folder, File Upload and Canvas under New", async () => {

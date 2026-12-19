@@ -137,6 +137,8 @@ export function PasswordSidebar({ organization, organizationName, password: p, v
           {canArchive && (
             <Button
               variant="default"
+              // Archiving hovers red, as the tables' Archive does.
+              color={archived ? undefined : "red"}
               loading={archive.isPending}
               leftSection={
                 archived ? (

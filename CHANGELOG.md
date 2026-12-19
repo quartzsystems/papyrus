@@ -239,3 +239,9 @@ All notable changes to Papyrus are recorded here. Add entries under
   Ctrl+scroll (or a pinch) zooms around the pointer, and dragging with the
   middle or right button moves it. Its title, top left, renames it when
   clicked. Documents carry `kind`, `document` or `canvas` (migration 0028).
+- A canvas shows the folders it is in in the breadcrumbs, opens where it was
+  left in that browser, and has Edit (the title renames while editing) and
+  Archive top right; an archived canvas offers Restore. Its grid dots are
+  darker and sit on whole pixels.
+- Buttons hover alike: neutral ones light up gray, and Delete and Archive fill
+  with the red of the tables' Delete.

@@ -22,8 +22,9 @@ interface Crumb {
 
 /**
  * The bar under the header: the current page's place, one crumb for each route
- * on the way that names one (`staticData.crumb`), then any the current page
- * adds (`staticData.useCrumbTrail`). Every crumb is a link; the last is the
+ * on the way that names one (`staticData.crumb`), with any the current page
+ * adds before its own (`staticData.useCrumbParents`) or after it
+ * (`staticData.useCrumbTrail`). Every crumb is a link; the last is the
  * current page.
  */
 export function Breadcrumbs() {
@@ -39,6 +40,7 @@ export function Breadcrumbs() {
                 // The match's own URL, parameters filled in.
                 to: match.pathname as LinkProps["to"],
                 useTrail: match.staticData.useCrumbTrail,
+                useParents: match.staticData.useCrumbParents,
               },
             ],
       ),
@@ -48,11 +50,13 @@ export function Breadcrumbs() {
   return (
     <nav aria-label="Breadcrumb" className={classes.bar}>
       <ol className={classes.list}>
-        {last?.useTrail === undefined ? (
-          <Crumbs crumbs={crumbs} />
-        ) : (
-          // Keyed by route, so a page's trail hook is always the same one.
+        {last?.useParents !== undefined ? (
+          // Keyed by route, so a page's hook is always the same one.
+          <WithParents key={last.id} crumbs={crumbs} useParents={last.useParents} />
+        ) : last?.useTrail !== undefined ? (
           <WithTrail key={last.id} crumbs={crumbs} useTrail={last.useTrail} />
+        ) : (
+          <Crumbs crumbs={crumbs} />
         )}
       </ol>
     </nav>
@@ -72,6 +76,34 @@ function WithTrail({ crumbs, useTrail }: { crumbs: Crumb[]; useTrail: () => Trai
           to: page?.to,
           search: t.search,
         })),
+      ]}
+    />
+  );
+}
+
+function WithParents({
+  crumbs,
+  useParents,
+}: {
+  crumbs: Crumb[];
+  useParents: () => TrailCrumb[];
+}) {
+  const parents = useParents();
+  const page = crumbs.at(-1);
+  // They link to the page of the crumb before them, such as Documents.
+  const above = crumbs.at(-2);
+  if (page === undefined || above === undefined) return <Crumbs crumbs={crumbs} />;
+  return (
+    <Crumbs
+      crumbs={[
+        ...crumbs.slice(0, -1),
+        ...parents.map((t) => ({
+          id: `${above.id}:${JSON.stringify(t.search)}`,
+          label: t.label,
+          to: above.to,
+          search: t.search,
+        })),
+        page,
       ]}
     />
   );

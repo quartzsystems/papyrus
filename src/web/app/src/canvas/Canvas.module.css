@@ -16,7 +16,7 @@
   background-color: var(--mantine-color-body);
   background-image: radial-gradient(
     circle,
-    var(--mantine-color-dark-3) calc(0.0625rem * var(--mantine-scale)),
+    var(--mantine-color-dark-5) calc(0.0625rem * var(--mantine-scale)),
     transparent calc(0.09375rem * var(--mantine-scale))
   );
   background-size: var(--grid-size) var(--grid-size);
@@ -32,7 +32,15 @@
   position: absolute;
   top: var(--mantine-spacing-md);
   left: var(--mantine-spacing-md);
-  max-width: calc(100% - 2 * var(--mantine-spacing-md));
+  max-width: calc(100% - 20rem * var(--mantine-scale));
+  z-index: 1;
+}
+
+/* What can be done to the canvas, top right. */
+.toolbar {
+  position: absolute;
+  top: var(--mantine-spacing-md);
+  right: var(--mantine-spacing-md);
   z-index: 1;
 }
 
