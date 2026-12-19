@@ -7,7 +7,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { respond, resetApi } from "../test/apiMock";
 import { ADA, organization, renderApp, signIn } from "../test/render";
-import { resizedSidebar, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_WIDTH } from "./sidebarState";
+import {
+  resizedSidebar,
+  SIDEBAR_COLLAPSED_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_WIDTH,
+} from "./sidebarState";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
 
@@ -30,10 +35,30 @@ async function sidebar() {
 }
 
 describe("Sidebar", () => {
+  it("shows the organization's layout: its headers, and the pages under each", async () => {
+    respond("GET", "/api/v1/organizations/{id}/sidebar", 200, {
+      groups: [
+        { title: "Core", items: ["passwords", "documents"] },
+        { title: "People", items: ["contacts"] },
+        { title: "Empty", items: [] },
+      ],
+      customized: true,
+    });
+    const nav = await sidebar();
+    expect(await nav.findByRole("button", { name: "Core" })).toBeTruthy();
+    expect(nav.getByRole("button", { name: "People" })).toBeTruthy();
+    // A header with no pages is left out, and so are hidden pages.
+    expect(nav.queryByRole("button", { name: "Empty" })).toBeNull();
+    expect(nav.queryByRole("button", { name: "Primary" })).toBeNull();
+    expect(
+      nav.getAllByRole("link").map((a) => a.textContent.replace(/\d+$/, "")),
+    ).toEqual(["Home", "Passwords", "Documents", "Contacts"]);
+  });
+
   it("collapses to icons, with rules for its sections, and back", async () => {
     const user = userEvent.setup();
     const nav = await sidebar();
-    expect(nav.getByText("Vendors / Support")).toBeTruthy();
+    expect(await nav.findByText("Vendors / Support")).toBeTruthy();
     expect(nav.getByRole("button", { name: "Primary" })).toBeTruthy();
 
     await user.click(nav.getByRole("button", { name: "Collapse sidebar" }));
@@ -42,9 +67,11 @@ describe("Sidebar", () => {
     expect(nav.getByRole("link", { name: "Vendors / Support" })).toBeTruthy();
     expect(nav.queryByRole("button", { name: "Primary" })).toBeNull();
     expect(nav.getByRole("separator", { name: "Primary" })).toBeTruthy();
-    expect(nav.getByRole("separator", { name: "Resize sidebar" }).getAttribute("aria-valuenow")).toBe(
-      String(SIDEBAR_COLLAPSED_WIDTH),
-    );
+    expect(
+      nav
+        .getByRole("separator", { name: "Resize sidebar" })
+        .getAttribute("aria-valuenow"),
+    ).toBe(String(SIDEBAR_COLLAPSED_WIDTH));
     expect(localStorage.getItem("papyrus.sidebar.collapsed")).toBe("true");
 
     await user.click(nav.getByRole("button", { name: "Expand sidebar" }));
@@ -56,7 +83,9 @@ describe("Sidebar", () => {
     const edge = nav.getByRole("separator", { name: "Resize sidebar" });
     fireEvent.keyDown(edge, { key: "ArrowRight" });
     expect(edge.getAttribute("aria-valuenow")).toBe(String(SIDEBAR_WIDTH + 16));
-    expect(localStorage.getItem("papyrus.sidebar.width")).toBe(String(SIDEBAR_WIDTH + 16));
+    expect(localStorage.getItem("papyrus.sidebar.width")).toBe(
+      String(SIDEBAR_WIDTH + 16),
+    );
     fireEvent.doubleClick(edge);
     expect(edge.getAttribute("aria-valuenow")).toBe(String(SIDEBAR_WIDTH));
   });
@@ -65,6 +94,9 @@ describe("Sidebar", () => {
     expect(resizedSidebar(80)).toEqual({ collapsed: true, width: null });
     expect(resizedSidebar(150)).toEqual({ collapsed: false, width: 180 });
     expect(resizedSidebar(300.4)).toEqual({ collapsed: false, width: 300 });
-    expect(resizedSidebar(2000)).toEqual({ collapsed: false, width: SIDEBAR_MAX_WIDTH });
+    expect(resizedSidebar(2000)).toEqual({
+      collapsed: false,
+      width: SIDEBAR_MAX_WIDTH,
+    });
   });
 });

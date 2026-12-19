@@ -11,6 +11,10 @@ import {
   IconMapPin,
   IconServer,
 } from "@tabler/icons-react";
+import type { Schemas } from "../api/client";
+
+/** A page the sidebar can list, as the server names it. */
+export type SidebarPage = Schemas["SidebarPage"];
 
 /** A page of one organization, below /organizations/$shortId. */
 export interface OrganizationSection {
@@ -32,12 +36,26 @@ export const ORGANIZATION_HOME: OrganizationSection = {
   icon: IconHome,
 };
 
-/** The sidebar's Primary group, in order. */
-export const PRIMARY_SECTIONS: readonly OrganizationSection[] = [
-  { label: "Contacts", to: "/organizations/$shortId/contacts", icon: IconAddressBook },
-  { label: "Locations", to: "/organizations/$shortId/locations", icon: IconMapPin },
-  { label: "Passwords", to: "/organizations/$shortId/passwords", icon: IconKey },
-  { label: "Documents", to: "/organizations/$shortId/documents", icon: IconFileText },
-  { label: "Vendors / Support", to: "/organizations/$shortId/vendors", icon: IconLifebuoy },
-  { label: "Configurations", to: "/organizations/$shortId/configurations", icon: IconServer },
+/** The pages the sidebar can list, by the server's name for each. */
+export const SIDEBAR_PAGES: Readonly<Record<SidebarPage, OrganizationSection>> = {
+  contacts: { label: "Contacts", to: "/organizations/$shortId/contacts", icon: IconAddressBook },
+  locations: { label: "Locations", to: "/organizations/$shortId/locations", icon: IconMapPin },
+  passwords: { label: "Passwords", to: "/organizations/$shortId/passwords", icon: IconKey },
+  documents: { label: "Documents", to: "/organizations/$shortId/documents", icon: IconFileText },
+  vendors: { label: "Vendors / Support", to: "/organizations/$shortId/vendors", icon: IconLifebuoy },
+  configurations: {
+    label: "Configurations",
+    to: "/organizations/$shortId/configurations",
+    icon: IconServer,
+  },
+};
+
+/** Every page, in the built-in order. */
+export const SIDEBAR_PAGE_ORDER: readonly SidebarPage[] = [
+  "contacts",
+  "locations",
+  "passwords",
+  "documents",
+  "vendors",
+  "configurations",
 ];

@@ -14,6 +14,7 @@ mod markdown;
 mod organization;
 mod password;
 mod settings;
+mod sidebar;
 mod user;
 
 pub use access::{
@@ -46,6 +47,9 @@ pub use password::{
 pub use settings::{
     DEFAULT_IDLE_TIMEOUT_MINUTES, DEFAULT_PASSWORD_LENGTH, IDLE_TIMEOUT_MINUTES_RANGE,
     MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PasswordPolicy, SecuritySettings,
+};
+pub use sidebar::{
+    MAX_SIDEBAR_GROUPS, MAX_SIDEBAR_TITLE_CHARS, SidebarGroup, SidebarItem, SidebarLayout,
 };
 pub use time::OffsetDateTime;
 pub use user::{Email, MAX_NAME_CHARS, NewUser, PersonName, User};

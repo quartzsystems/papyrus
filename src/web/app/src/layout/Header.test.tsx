@@ -172,6 +172,7 @@ describe("sign out", () => {
       ["Activity Logs", "/admin/activity-logs"],
       ["Import Data", "/admin/import"],
       ["Export Data", "/admin/export"],
+      ["Organization Sidebar", "/admin/organization-sidebar"],
       ["Organization Types", "/admin/organization-types"],
       ["Organization Statuses", "/admin/organization-statuses"],
       ["Password Categories", "/admin/password-categories"],

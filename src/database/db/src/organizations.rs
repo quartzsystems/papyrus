@@ -893,6 +893,64 @@ pub async fn shortcuts(
     ))
 }
 
+// Sidebar.
+
+/// The organization's own sidebar layout: `None` if it uses the default.
+pub async fn sidebar<'e>(
+    ex: impl PgExecutor<'e>,
+    id: OrganizationId,
+) -> Result<Option<model::SidebarLayout>, Error> {
+    let value = sqlx::query_scalar!(
+        "select sidebar from organizations where id = $1",
+        id.as_uuid()
+    )
+    .fetch_optional(ex)
+    .await?
+    .ok_or(Error::NotFound)?;
+    layout(value)
+}
+
+/// [`sidebar`], locking the organization's row until the transaction ends.
+pub async fn sidebar_for_update<'e>(
+    ex: impl PgExecutor<'e>,
+    id: OrganizationId,
+) -> Result<Option<model::SidebarLayout>, Error> {
+    let value = sqlx::query_scalar!(
+        "select sidebar from organizations where id = $1 for update",
+        id.as_uuid()
+    )
+    .fetch_optional(ex)
+    .await?
+    .ok_or(Error::NotFound)?;
+    layout(value)
+}
+
+fn layout(value: Option<serde_json::Value>) -> Result<Option<model::SidebarLayout>, Error> {
+    value
+        .map(|v| serde_json::from_value(v).map_err(|e| Error::Corrupt(e.to_string())))
+        .transpose()
+}
+
+/// Gives the organization a sidebar layout of its own, or with `None` puts it
+/// back on the default.
+pub async fn set_sidebar<'e>(
+    ex: impl PgExecutor<'e>,
+    id: OrganizationId,
+    layout: Option<&model::SidebarLayout>,
+) -> Result<(), Error> {
+    let value = layout
+        .map(|l| serde_json::to_value(l).map_err(|e| Error::Corrupt(e.to_string())))
+        .transpose()?;
+    sqlx::query!(
+        "update organizations set sidebar = $2 where id = $1",
+        id.as_uuid(),
+        value,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

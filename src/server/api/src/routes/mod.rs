@@ -22,4 +22,5 @@ pub mod ready;
 pub mod roles;
 pub mod sessions;
 pub mod settings;
+pub mod sidebar;
 pub mod users;

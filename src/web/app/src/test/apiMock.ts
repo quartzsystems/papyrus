@@ -51,6 +51,16 @@ export function resetApi(): void {
   setCsrfToken.mockClear();
   setUnauthorizedHandler.mockClear();
   setEnrollmentRequiredHandler.mockClear();
+  // Every organization shows the built-in sidebar unless a test says otherwise.
+  respond("GET", "/api/v1/organizations/{id}/sidebar", 200, {
+    groups: [
+      {
+        title: "Primary",
+        items: ["contacts", "locations", "passwords", "documents", "vendors", "configurations"],
+      },
+    ],
+    customized: false,
+  });
 }
 
 function call(method: string) {

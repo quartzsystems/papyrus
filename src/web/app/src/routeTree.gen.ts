@@ -28,6 +28,7 @@ import { Route as AppAdminDocumentStatusesRouteImport } from './routes/_app/admi
 import { Route as AppAdminExportRouteImport } from './routes/_app/admin/export'
 import { Route as AppAdminGroupsRouteRouteImport } from './routes/_app/admin/groups/route'
 import { Route as AppAdminImportRouteImport } from './routes/_app/admin/import'
+import { Route as AppAdminOrganizationSidebarRouteImport } from './routes/_app/admin/organization-sidebar'
 import { Route as AppAdminOrganizationStatusesRouteImport } from './routes/_app/admin/organization-statuses'
 import { Route as AppAdminOrganizationTypesRouteImport } from './routes/_app/admin/organization-types'
 import { Route as AppAdminPasswordCategoriesRouteImport } from './routes/_app/admin/password-categories'
@@ -137,6 +138,12 @@ const AppAdminImportRoute = AppAdminImportRouteImport.update({
   path: '/import',
   getParentRoute: () => AppAdminRoute,
 } as any)
+const AppAdminOrganizationSidebarRoute =
+  AppAdminOrganizationSidebarRouteImport.update({
+    id: '/organization-sidebar',
+    path: '/organization-sidebar',
+    getParentRoute: () => AppAdminRoute,
+  } as any)
 const AppAdminOrganizationStatusesRoute =
   AppAdminOrganizationStatusesRouteImport.update({
     id: '/organization-statuses',
@@ -342,6 +349,7 @@ export interface FileRoutesByFullPath {
   '/admin/document-statuses': typeof AppAdminDocumentStatusesRoute
   '/admin/export': typeof AppAdminExportRoute
   '/admin/import': typeof AppAdminImportRoute
+  '/admin/organization-sidebar': typeof AppAdminOrganizationSidebarRoute
   '/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
   '/admin/organization-types': typeof AppAdminOrganizationTypesRoute
   '/admin/password-categories': typeof AppAdminPasswordCategoriesRoute
@@ -385,6 +393,7 @@ export interface FileRoutesByTo {
   '/admin/document-statuses': typeof AppAdminDocumentStatusesRoute
   '/admin/export': typeof AppAdminExportRoute
   '/admin/import': typeof AppAdminImportRoute
+  '/admin/organization-sidebar': typeof AppAdminOrganizationSidebarRoute
   '/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
   '/admin/organization-types': typeof AppAdminOrganizationTypesRoute
   '/admin/password-categories': typeof AppAdminPasswordCategoriesRoute
@@ -433,6 +442,7 @@ export interface FileRoutesById {
   '/_app/admin/document-statuses': typeof AppAdminDocumentStatusesRoute
   '/_app/admin/export': typeof AppAdminExportRoute
   '/_app/admin/import': typeof AppAdminImportRoute
+  '/_app/admin/organization-sidebar': typeof AppAdminOrganizationSidebarRoute
   '/_app/admin/organization-statuses': typeof AppAdminOrganizationStatusesRoute
   '/_app/admin/organization-types': typeof AppAdminOrganizationTypesRoute
   '/_app/admin/password-categories': typeof AppAdminPasswordCategoriesRoute
@@ -484,6 +494,7 @@ export interface FileRouteTypes {
     | '/admin/document-statuses'
     | '/admin/export'
     | '/admin/import'
+    | '/admin/organization-sidebar'
     | '/admin/organization-statuses'
     | '/admin/organization-types'
     | '/admin/password-categories'
@@ -527,6 +538,7 @@ export interface FileRouteTypes {
     | '/admin/document-statuses'
     | '/admin/export'
     | '/admin/import'
+    | '/admin/organization-sidebar'
     | '/admin/organization-statuses'
     | '/admin/organization-types'
     | '/admin/password-categories'
@@ -574,6 +586,7 @@ export interface FileRouteTypes {
     | '/_app/admin/document-statuses'
     | '/_app/admin/export'
     | '/_app/admin/import'
+    | '/_app/admin/organization-sidebar'
     | '/_app/admin/organization-statuses'
     | '/_app/admin/organization-types'
     | '/_app/admin/password-categories'
@@ -719,6 +732,13 @@ declare module '@tanstack/react-router' {
       path: '/import'
       fullPath: '/admin/import'
       preLoaderRoute: typeof AppAdminImportRouteImport
+      parentRoute: typeof AppAdminRoute
+    }
+    '/_app/admin/organization-sidebar': {
+      id: '/_app/admin/organization-sidebar'
+      path: '/organization-sidebar'
+      fullPath: '/admin/organization-sidebar'
+      preLoaderRoute: typeof AppAdminOrganizationSidebarRouteImport
       parentRoute: typeof AppAdminRoute
     }
     '/_app/admin/organization-statuses': {
@@ -1115,6 +1135,7 @@ interface AppAdminRouteChildren {
   AppAdminDocumentStatusesRoute: typeof AppAdminDocumentStatusesRoute
   AppAdminExportRoute: typeof AppAdminExportRoute
   AppAdminImportRoute: typeof AppAdminImportRoute
+  AppAdminOrganizationSidebarRoute: typeof AppAdminOrganizationSidebarRoute
   AppAdminOrganizationStatusesRoute: typeof AppAdminOrganizationStatusesRoute
   AppAdminOrganizationTypesRoute: typeof AppAdminOrganizationTypesRoute
   AppAdminPasswordCategoriesRoute: typeof AppAdminPasswordCategoriesRoute
@@ -1130,6 +1151,7 @@ const AppAdminRouteChildren: AppAdminRouteChildren = {
   AppAdminDocumentStatusesRoute: AppAdminDocumentStatusesRoute,
   AppAdminExportRoute: AppAdminExportRoute,
   AppAdminImportRoute: AppAdminImportRoute,
+  AppAdminOrganizationSidebarRoute: AppAdminOrganizationSidebarRoute,
   AppAdminOrganizationStatusesRoute: AppAdminOrganizationStatusesRoute,
   AppAdminOrganizationTypesRoute: AppAdminOrganizationTypesRoute,
   AppAdminPasswordCategoriesRoute: AppAdminPasswordCategoriesRoute,

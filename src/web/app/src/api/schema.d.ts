@@ -1188,6 +1188,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/sidebar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sidebar an organization shows: its own layout, or the default. */
+        get: operations["getOrganizationSidebar"];
+        /** Give an organization a sidebar layout of its own, in place of the default. */
+        put: operations["updateOrganizationSidebar"];
+        post?: never;
+        /** Put an organization back on the default sidebar. */
+        delete: operations["resetOrganizationSidebar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/password-categories": {
         parameters: {
             query?: never;
@@ -1549,6 +1568,24 @@ export interface paths {
         post?: never;
         /** Delete a custom role. Its users get the `replacement` role. */
         delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/organization-sidebar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The layout every organization without one of its own shows. */
+        get: operations["getDefaultOrganizationSidebar"];
+        /** Change the layout every organization without one of its own shows. */
+        put: operations["updateDefaultOrganizationSidebar"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2421,6 +2458,12 @@ export interface components {
              */
             total: number;
         };
+        /** @description The sidebar an organization shows. */
+        OrganizationSidebar: {
+            /** @description It has a layout of its own; otherwise it shows the default. */
+            customized: boolean;
+            groups: components["schemas"]["SidebarHeader"][];
+        };
         /** @description A client organization, as the signed-in user sees it. */
         OrganizationView: {
             /**
@@ -2786,6 +2829,20 @@ export interface components {
             /** @description Newest first. */
             recents: components["schemas"]["ShortcutView"][];
         };
+        /** @description A header and the pages under it, in order. */
+        SidebarHeader: {
+            items: components["schemas"]["SidebarPage"][];
+            title: string;
+        };
+        /** @description The headers, in order. A page under no header is not listed. */
+        SidebarLayoutView: {
+            groups: components["schemas"]["SidebarHeader"][];
+        };
+        /**
+         * @description A page of an organization the sidebar can list. Home is always first.
+         * @enum {string}
+         */
+        SidebarPage: "contacts" | "locations" | "passwords" | "documents" | "vendors" | "configurations";
         /** @description How strong the passwords you can see are. */
         StrengthSummary: {
             /**
@@ -6412,6 +6469,131 @@ export interface operations {
             };
         };
     };
+    getOrganizationSidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sidebar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSidebar"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateOrganizationSidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SidebarLayoutView"];
+            };
+        };
+        responses: {
+            /** @description The sidebar as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSidebar"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resetOrganizationSidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It shows the default */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listPasswordCategories: {
         parameters: {
             query?: never;
@@ -7604,6 +7786,77 @@ export interface operations {
                 };
             };
             /** @description The replacement is not manager, editor, creator or read_only */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDefaultOrganizationSidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The default layout */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SidebarLayoutView"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateDefaultOrganizationSidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SidebarLayoutView"];
+            };
+        };
+        responses: {
+            /** @description The layout as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SidebarLayoutView"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
             422: {
                 headers: {
                     [name: string]: unknown;

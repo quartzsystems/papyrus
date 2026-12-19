@@ -161,6 +161,15 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::settings::update_security
         ))
         .routes(routes!(routes::settings::password_policy))
+        .routes(routes!(
+            routes::sidebar::default_layout,
+            routes::sidebar::update_default_layout
+        ))
+        .routes(routes!(
+            routes::sidebar::organization_layout,
+            routes::sidebar::update_organization_layout,
+            routes::sidebar::reset_organization_layout
+        ))
         .routes(routes!(routes::admin::ping))
         .routes(routes!(routes::users::list, routes::users::create))
         .routes(routes!(routes::users::update, routes::users::delete))

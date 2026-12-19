@@ -9,6 +9,8 @@ export const queryKeys = {
   mySessions: ["my-sessions"],
   passwordPolicy: ["password-policy"],
   securitySettings: ["settings", "security"],
+  /** The default organization sidebar; organizations' own are under organizationSidebars. */
+  defaultSidebar: ["settings", "organization-sidebar"],
   users: ["users"],
   roles: ["roles"],
   groups: ["groups"],
@@ -17,6 +19,8 @@ export const queryKeys = {
   organizationPages: ["organizations", "page"],
   organizationShortcuts: ["organizations", "shortcuts"],
   organizationDetails: ["organizations", "detail"],
+  /** The sidebar an organization shows, by organization short id. */
+  organizationSidebars: ["organizations", "sidebar"],
   /** An organization's home page and its activity feed, by organization short id. */
   organizationHome: ["organizations", "home"],
   organizationActivity: ["organizations", "activity"],

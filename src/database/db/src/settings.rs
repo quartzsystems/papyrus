@@ -5,12 +5,13 @@
 //! Instance settings, one JSON document per key. A missing row means the
 //! defaults.
 
-use model::SecuritySettings;
+use model::{SecuritySettings, SidebarLayout};
 use sqlx::PgExecutor;
 
 use crate::Error;
 
 const SECURITY: &str = "security";
+const ORGANIZATION_SIDEBAR: &str = "organization_sidebar";
 
 /// The `security` settings, or the defaults if none were saved.
 pub async fn security<'e>(ex: impl PgExecutor<'e>) -> Result<SecuritySettings, Error> {
@@ -48,6 +49,55 @@ pub async fn set_security<'e>(
         "insert into settings (key, value) values ($1, $2)
          on conflict (key) do update set value = excluded.value",
         SECURITY,
+        value,
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
+/// The instance's default organization sidebar, or the built-in one if none
+/// was saved.
+pub async fn organization_sidebar<'e>(ex: impl PgExecutor<'e>) -> Result<SidebarLayout, Error> {
+    let value = sqlx::query_scalar!(
+        "select value from settings where key = $1",
+        ORGANIZATION_SIDEBAR
+    )
+    .fetch_optional(ex)
+    .await?;
+    match value {
+        Some(v) => serde_json::from_value(v).map_err(|e| Error::Corrupt(e.to_string())),
+        None => Ok(SidebarLayout::default()),
+    }
+}
+
+/// The default organization sidebar, locking its row (if there is one) until
+/// the transaction ends.
+pub async fn organization_sidebar_for_update<'e>(
+    ex: impl PgExecutor<'e>,
+) -> Result<SidebarLayout, Error> {
+    let value = sqlx::query_scalar!(
+        "select value from settings where key = $1 for update",
+        ORGANIZATION_SIDEBAR
+    )
+    .fetch_optional(ex)
+    .await?;
+    match value {
+        Some(v) => serde_json::from_value(v).map_err(|e| Error::Corrupt(e.to_string())),
+        None => Ok(SidebarLayout::default()),
+    }
+}
+
+/// Saves the default organization sidebar.
+pub async fn set_organization_sidebar<'e>(
+    ex: impl PgExecutor<'e>,
+    layout: &SidebarLayout,
+) -> Result<(), Error> {
+    let value = serde_json::to_value(layout).map_err(|e| Error::Corrupt(e.to_string()))?;
+    sqlx::query!(
+        "insert into settings (key, value) values ($1, $2)
+         on conflict (key) do update set value = excluded.value",
+        ORGANIZATION_SIDEBAR,
         value,
     )
     .execute(ex)

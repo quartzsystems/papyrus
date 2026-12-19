@@ -8,6 +8,7 @@ import {
   IconDatabaseImport,
   IconFlag,
   IconHistory,
+  IconLayoutSidebar,
   IconProgressCheck,
   IconSettings,
   IconTags,
@@ -27,6 +28,7 @@ export interface AdminPage {
     | "/admin/activity-logs"
     | "/admin/import"
     | "/admin/export"
+    | "/admin/organization-sidebar"
     | "/admin/organization-types"
     | "/admin/organization-statuses"
     | "/admin/password-categories"
@@ -52,6 +54,12 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
   },
   { label: "Import Data", to: "/admin/import", icon: IconDatabaseImport, requires: "data.import" },
   { label: "Export Data", to: "/admin/export", icon: IconDatabaseExport, requires: "data.export" },
+  {
+    label: "Organization Sidebar",
+    to: "/admin/organization-sidebar",
+    icon: IconLayoutSidebar,
+    requires: "settings.manage",
+  },
   {
     label: "Organization Types",
     to: "/admin/organization-types",
