@@ -118,6 +118,7 @@ macro_rules! stored {
             url: r.url,
             kind: PasswordKind::parse(&r.kind)
                 .ok_or_else(|| Error::Corrupt(format!("unknown password kind {:?}", r.kind)))?,
+            document_id: r.document_id,
             category: r.category,
             has_notes: r.has_notes,
             access: PasswordAccess::parse(&r.access)
@@ -154,7 +155,7 @@ pub async fn list<'e>(
 ) -> Result<Vec<StoredPassword>, Error> {
     let rows = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes_sealed is not null as "has_notes!", access, created_by,
+                  document_id, category, notes_sealed is not null as "has_notes!", access, created_by,
                   password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
@@ -353,7 +354,7 @@ pub async fn access_candidates(
 pub async fn get<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<StoredPassword, Error> {
     let r = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes_sealed is not null as "has_notes!", access, created_by,
+                  document_id, category, notes_sealed is not null as "has_notes!", access, created_by,
                   password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
@@ -373,7 +374,7 @@ pub async fn get_for_update<'e>(
 ) -> Result<StoredPassword, Error> {
     let r = sqlx::query!(
         r#"select id, short_id, organization_id, folder_id, name, username, url, kind,
-                  category, notes_sealed is not null as "has_notes!", access, created_by,
+                  document_id, category, notes_sealed is not null as "has_notes!", access, created_by,
                   password_sealed is not null as "has_password!",
                   otp_sealed is not null as "has_otp!", strength, password_changed_at,
                   created_at, updated_at, archived_at
@@ -410,6 +411,9 @@ pub struct NewPassword<'a> {
     pub id: Uuid,
     pub organization: OrganizationId,
     pub folder: Option<Uuid>,
+    /// The document it is embedded in, which the caller checks is of
+    /// `organization`; it is then in no folder, and related to the document.
+    pub document: Option<Uuid>,
     pub fields: &'a PasswordFields,
     /// The sealed value and its strength.
     pub password: Option<(&'a [u8], u8)>,
@@ -423,31 +427,50 @@ pub async fn create(
     new: &NewPassword<'_>,
 ) -> Result<StoredPassword, Error> {
     if let Some(folder) = new.folder {
+        if new.document.is_some() {
+            return Err(Error::Invalid("an embedded password is in no folder"));
+        }
         check_folder(&mut *conn, new.organization, folder).await?;
     }
     let (sealed, strength) = new.password.unzip();
+    let kind = if new.document.is_some() {
+        PasswordKind::Embedded
+    } else {
+        PasswordKind::General
+    };
     sqlx::query!(
         "insert into passwords (id, organization_id, folder_id, name, username, url, kind,
                                 category, notes_sealed, password_sealed, strength, otp_sealed,
-                                created_by, password_changed_at)
+                                created_by, password_changed_at, document_id)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-                 case when $10::bytea is null then null else now() end)",
+                 case when $10::bytea is null then null else now() end, $14)",
         new.id,
         new.organization.as_uuid(),
         new.folder,
         new.fields.name,
         new.fields.username,
         new.fields.url,
-        PasswordKind::General.as_str(),
+        kind.as_str(),
         new.fields.category,
         new.notes,
         sealed,
         strength.map(i16::from),
         new.otp,
         new.created_by.as_uuid(),
+        new.document,
     )
     .execute(&mut *conn)
     .await?;
+    if let Some(document) = new.document {
+        crate::related_items::add(
+            &mut *conn,
+            new.organization,
+            crate::related_items::ItemRef::document(document),
+            crate::related_items::ItemRef::password(new.id),
+            new.created_by,
+        )
+        .await?;
+    }
     get(&mut *conn, new.id).await
 }
 
@@ -952,6 +975,7 @@ mod tests {
                 id,
                 organization: org,
                 folder: Some(folder.id),
+                document: None,
                 fields: &fields,
                 password: Some((b"sealed", 3)),
                 otp: None,

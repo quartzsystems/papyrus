@@ -29,7 +29,10 @@ export type Row =
   | { kind: "folder"; folder: Folder; count: number; subfolders: number }
   | { kind: "password"; password: PasswordView };
 
-const TYPE_LABELS: Record<PasswordView["type"], string> = { general: "General" };
+const TYPE_LABELS: Record<PasswordView["type"], string> = {
+  general: "General",
+  embedded: "Embedded",
+};
 
 /** A row's key in the selection: a password's id, or "folder:" and a folder's id. */
 export const rowKey = (r: Row) => (r.kind === "folder" ? `folder:${r.folder.id}` : r.password.id);

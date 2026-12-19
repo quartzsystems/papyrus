@@ -44,6 +44,8 @@ use crate::{
 #[serde(rename_all = "snake_case")]
 pub enum PasswordType {
     General,
+    /// Made in a document, which it belongs to.
+    Embedded,
 }
 
 /// A stored password, without its value or one-time code.
@@ -62,6 +64,9 @@ pub struct PasswordView {
     pub url: String,
     #[serde(rename = "type")]
     pub kind: PasswordType,
+    /// The document an embedded password belongs to; `null` for general ones.
+    #[schema(required = true)]
+    pub document_id: Option<Uuid>,
     pub category: String,
     /// It has a stored value.
     pub has_password: bool,
@@ -95,7 +100,9 @@ impl From<&StoredPassword> for PasswordView {
             url: p.url.clone(),
             kind: match p.kind {
                 model::PasswordKind::General => PasswordType::General,
+                model::PasswordKind::Embedded => PasswordType::Embedded,
             },
+            document_id: p.document_id,
             category: p.category.clone(),
             has_password: p.has_password,
             has_otp: p.has_otp,
@@ -240,6 +247,11 @@ pub struct CreatePassword {
     pub name: String,
     #[serde(default)]
     pub folder_id: Option<Uuid>,
+    /// Embeds it in this document of the organization, which needs leave to
+    /// edit the document: it is then of type `embedded`, in no folder, and
+    /// related to the document.
+    #[serde(default)]
+    pub document_id: Option<Uuid>,
     #[serde(default)]
     pub username: String,
     /// The value to store; empty or absent for none.
@@ -594,6 +606,20 @@ pub async fn create(
     let org = resolve_organization(&mut tx, &org).await?;
     crate::routes::organizations::authorize_in(&current, Action::PasswordCreate, org)?;
     writable(&mut tx, org).await?;
+    if let Some(document) = body.document_id {
+        if body.folder_id.is_some() {
+            return Err(ApiError::validation(
+                "folder_id: an embedded password is in no folder.",
+            ));
+        }
+        let (of, _) =
+            crate::routes::document_content::editable(&mut tx, &current, document).await?;
+        if of != org {
+            return Err(ApiError::not_found(
+                "No such document in this organization.",
+            ));
+        }
+    }
     let key = db::passwords::organization_key(&mut tx, &state.organizations_key, org).await?;
     let id = Uuid::now_v7();
     let sealed = if value.is_empty() {
@@ -609,6 +635,7 @@ pub async fn create(
             id,
             organization: org,
             folder: body.folder_id,
+            document: body.document_id,
             fields: &fields,
             password: sealed
                 .as_ref()
@@ -641,6 +668,7 @@ pub async fn create(
             serde_json::json!({
                 "name": created.name,
                 "folder_id": created.folder_id,
+                "document_id": created.document_id,
                 "has_password": created.has_password,
                 "has_otp": created.has_otp,
                 "access": access.as_str(),
@@ -741,6 +769,11 @@ pub async fn update(
         body.notes.as_deref().unwrap_or_default(),
     )?;
     let folder = body.folder_id.unwrap_or(before.folder_id);
+    if folder.is_some() && before.document_id.is_some() {
+        return Err(ApiError::validation(
+            "folder_id: an embedded password is in no folder.",
+        ));
+    }
 
     let mut changes = serde_json::Map::new();
     let mut note = |field: &str, from: serde_json::Value, to: serde_json::Value| {

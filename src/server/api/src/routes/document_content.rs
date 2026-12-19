@@ -14,7 +14,7 @@
 //! may see and reveal them as on the password's own page, where each reveal
 //! is audited.
 
-use axum::{extract::State, http::StatusCode, response::IntoResponse};
+use axum::extract::State;
 use model::OffsetDateTime;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -119,13 +119,6 @@ pub struct EmbeddedPasswordView {
     pub archived: bool,
 }
 
-/// A password to show in a document.
-#[derive(Debug, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct EmbedPassword {
-    pub password_id: Uuid,
-}
-
 /// Whether the actor may change the document now.
 async fn may_edit(
     conn: &mut db::PgConnection,
@@ -142,7 +135,7 @@ async fn may_edit(
 
 /// The organization of a written document the actor may change now; the
 /// caller's transaction holds it locked.
-async fn editable(
+pub(crate) async fn editable(
     conn: &mut db::PgConnection,
     current: &CurrentSession,
     id: Uuid,
@@ -565,8 +558,8 @@ fn embedded_view(p: model::StoredPassword) -> EmbeddedPasswordView {
     }
 }
 
-/// The passwords a document shows that the reader may see, in the order they
-/// were added.
+/// The passwords embedded in a document that the reader may see, oldest first;
+/// archived ones are left out.
 #[utoipa::path(
     get,
     path = "/documents/{id}/passwords",
@@ -597,123 +590,4 @@ pub async fn passwords(
         }
     }
     Ok(axum::Json(out))
-}
-
-/// Show a password of the same organization in a document.
-#[utoipa::path(
-    post,
-    path = "/documents/{id}/passwords",
-    tag = "documents",
-    operation_id = "embedDocumentPassword",
-    params(("id" = Uuid, Path, description = "Document id")),
-    request_body = EmbedPassword,
-    security(("session" = [], "csrf" = [])),
-    responses(
-        (status = CREATED, description = "Shown", body = EmbeddedPasswordView),
-        (status = NOT_FOUND, description = "No such document or password",
-            body = Problem, content_type = "application/problem+json"),
-        (status = FORBIDDEN, description = "Not allowed",
-            body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "Already shown, or archived",
-            body = Problem, content_type = "application/problem+json"),
-    )
-)]
-pub async fn embed_password(
-    State(state): State<AppState>,
-    ClientIp(ip): ClientIp,
-    current: CurrentSession,
-    Path(id): Path<Uuid>,
-    Json(body): Json<EmbedPassword>,
-) -> ApiResult<impl IntoResponse> {
-    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let (org, document) = editable(&mut tx, &current, id).await?;
-    let password = match db::passwords::get(&mut *tx, body.password_id).await {
-        Ok(p) if p.organization_id == org => p,
-        Ok(_) | Err(db::Error::NotFound) => {
-            return Err(ApiError::not_found(
-                "No such password in this organization.",
-            ));
-        }
-        Err(e) => return Err(e.into()),
-    };
-    if !password_visible(&mut tx, &current, org, password.id).await? {
-        return Err(ApiError::not_found(
-            "No such password in this organization.",
-        ));
-    }
-    db::documents::embed_password(&mut *tx, id, password.id, current.user().id)
-        .await
-        .map_err(|e| match e {
-            db::Error::Conflict(code) => {
-                ApiError::conflict(code, "The document shows this password already.")
-            }
-            other => other.into(),
-        })?;
-    db::audit::record(
-        &mut *tx,
-        &audit(
-            &current,
-            ip,
-            "document.password_embed",
-            org,
-            "document",
-            id,
-            serde_json::json!({
-                "name": document.name,
-                "password": { "id": password.id, "name": password.name },
-            }),
-        ),
-    )
-    .await?;
-    tx.commit().await.map_err(ApiError::internal)?;
-    Ok((StatusCode::CREATED, axum::Json(embedded_view(password))))
-}
-
-/// Stop showing a password in a document; the password stays.
-#[utoipa::path(
-    delete,
-    path = "/documents/{id}/passwords/{password_id}",
-    tag = "documents",
-    operation_id = "removeDocumentPassword",
-    params(
-        ("id" = Uuid, Path, description = "Document id"),
-        ("password_id" = Uuid, Path, description = "Password id"),
-    ),
-    security(("session" = [], "csrf" = [])),
-    responses(
-        (status = NO_CONTENT, description = "Removed"),
-        (status = NOT_FOUND, description = "No such document, or it does not show the password",
-            body = Problem, content_type = "application/problem+json"),
-        (status = FORBIDDEN, description = "Not allowed",
-            body = Problem, content_type = "application/problem+json"),
-        (status = CONFLICT, description = "Archived",
-            body = Problem, content_type = "application/problem+json"),
-    )
-)]
-pub async fn remove_password(
-    State(state): State<AppState>,
-    ClientIp(ip): ClientIp,
-    current: CurrentSession,
-    Path((id, password)): Path<(Uuid, Uuid)>,
-) -> ApiResult<StatusCode> {
-    let mut tx = state.pool.begin().await.map_err(ApiError::internal)?;
-    let (org, document) = editable(&mut tx, &current, id).await?;
-    db::documents::remove_password(&mut *tx, id, password)
-        .await
-        .map_err(|e| missing(e, "The document does not show this password."))?;
-    db::audit::record(
-        &mut *tx,
-        &audit(
-            &current,
-            ip,
-            "document.password_remove",
-            org,
-            "document",
-            id,
-            serde_json::json!({ "name": document.name, "password": { "id": password } }),
-        ),
-    )
-    .await?;
-    tx.commit().await.map_err(ApiError::internal)?;
-    Ok(StatusCode::NO_CONTENT)
 }

@@ -11,11 +11,11 @@ import {
   Divider,
   Group,
   Loader,
-  Select,
   Stack,
   Text,
   Tooltip,
 } from "@mantine/core";
+import { useCan } from "../auth/guards";
 import { useQuery } from "@tanstack/react-query";
 import {
   IconAlertCircle,
@@ -27,7 +27,6 @@ import {
   IconKey,
   IconPencil,
   IconPlus,
-  IconX,
 } from "@tabler/icons-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -45,7 +44,6 @@ import {
 } from "../passwords/PasswordSidebar";
 import {
   attachmentsQueryOptions,
-  organizationItemsQueryOptions,
   relatedQueryOptions,
   revealPassword,
 } from "../passwords/queries";
@@ -56,8 +54,6 @@ import {
   documentListQueryOptions,
   documentPasswordsQueryOptions,
   documentRevisionsQueryOptions,
-  useEmbedPassword,
-  useRemoveEmbeddedPassword,
   useSetDocumentsArchived,
   useUpdateDocument,
   type DocumentView,
@@ -96,6 +92,7 @@ export function DocumentSidebar({
   revision?: number;
 }) {
   const aside = useAside();
+  const canCreatePassword = useCan("documentation.create");
   const archived = doc.archived_at !== null;
   const archive = useSetDocumentsArchived();
   const navigate = useNavigate();
@@ -178,7 +175,11 @@ export function DocumentSidebar({
         </Section>
         <Divider />
         <Section title="Embedded Passwords" icon={PASSWORDS_ICON.icon}>
-          <EmbeddedPasswords organization={organization} document={doc.id} writable={canEdit} />
+          <EmbeddedPasswords
+            organization={organization}
+            document={doc}
+            writable={canEdit && canCreatePassword}
+          />
         </Section>
         <Divider />
         <Section title="Related Items" icon={SECTION_ICONS.related.icon}>
@@ -226,18 +227,20 @@ function Rail({ document, onOpen }: { document: string; onOpen: () => void }) {
   );
 }
 
-/** The passwords the document shows: each to copy, or reveal, where allowed. */
+/**
+ * The passwords embedded in the document: each to copy, or reveal, where
+ * allowed. New Password makes one there; it is archived from its own page.
+ */
 function EmbeddedPasswords({
   organization,
-  document,
+  document: doc,
   writable,
 }: {
   organization: string;
-  document: string;
+  document: DocumentView;
   writable: boolean;
 }) {
-  const list = useQuery(documentPasswordsQueryOptions(document));
-  const remove = useRemoveEmbeddedPassword(document);
+  const list = useQuery(documentPasswordsQueryOptions(doc.id));
   if (list.error !== null) return <Failed what="The passwords" error={list.error} />;
   if (list.data === undefined) return <Loader size="xs" aria-label="Loading passwords" />;
   return (
@@ -250,33 +253,28 @@ function EmbeddedPasswords({
       {list.data.length > 0 && (
         <Stack gap="xs" component="ul" style={{ listStyle: "none", padding: 0, margin: 0 }}>
           {list.data.map((p) => (
-            <EmbeddedRow
-              key={p.id}
-              organization={organization}
-              password={p}
-              removing={remove.isPending && remove.variables === p.id}
-              onRemove={
-                writable
-                  ? () => {
-                      remove.mutate(p.id);
-                    }
-                  : undefined
-              }
-            />
+            <EmbeddedRow key={p.id} organization={organization} password={p} />
           ))}
         </Stack>
       )}
-      {remove.isError && (
-        <Text size="sm" c="red">
-          {remove.error.message}
-        </Text>
-      )}
       {writable && (
-        <AddPassword
-          organization={organization}
-          document={document}
-          shown={new Set(list.data.map((p) => p.id))}
-        />
+        <Box>
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            leftSection={<IconPlus aria-hidden size="0.875rem" />}
+            renderRoot={(props) => (
+              <Link
+                to="/organizations/$shortId/passwords/new"
+                params={{ shortId: organization }}
+                search={{ document: doc.short_id }}
+                {...props}
+              />
+            )}
+          >
+            New Password
+          </Button>
+        </Box>
       )}
     </Stack>
   );
@@ -285,13 +283,9 @@ function EmbeddedPasswords({
 function EmbeddedRow({
   organization,
   password: p,
-  removing,
-  onRemove,
 }: {
   organization: string;
   password: EmbeddedPassword;
-  removing: boolean;
-  onRemove?: () => void;
 }) {
   const [shown, setShown] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -320,18 +314,6 @@ function EmbeddedRow({
             {p.archived ? " (archived)" : ""}
           </Anchor>
         </div>
-        {onRemove !== undefined && (
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            size="sm"
-            aria-label={`Remove ${p.name} from the document`}
-            loading={removing}
-            onClick={onRemove}
-          >
-            <IconX aria-hidden size="0.875rem" />
-          </ActionIcon>
-        )}
       </div>
       {p.username !== "" && (
         <Group gap={4} wrap="nowrap" pl="lg">
@@ -383,81 +365,6 @@ function EmbeddedRow({
         </Text>
       )}
     </li>
-  );
-}
-
-/** Add Password, and the search it opens over the organization's passwords. */
-function AddPassword({
-  organization,
-  document,
-  shown,
-}: {
-  organization: string;
-  document: string;
-  shown: ReadonlySet<string>;
-}) {
-  const [adding, setAdding] = useState(false);
-  const embed = useEmbedPassword(document);
-  const items = useQuery({ ...organizationItemsQueryOptions(organization), enabled: adding });
-  const choices = (items.data ?? [])
-    .filter((i) => i.item_type === "password" && !i.archived && !shown.has(i.item_id))
-    .map((i) => ({
-      value: i.item_id,
-      label: i.detail === "" ? i.name : `${i.name} (${i.detail})`,
-    }));
-  if (!adding) {
-    return (
-      <Box>
-        <Button
-          variant="subtle"
-          size="compact-sm"
-          leftSection={<IconPlus aria-hidden size="0.875rem" />}
-          onClick={() => {
-            setAdding(true);
-          }}
-        >
-          Add Password
-        </Button>
-      </Box>
-    );
-  }
-  return (
-    <Stack gap={4}>
-      <Group gap="xs" wrap="nowrap" align="flex-end">
-        <Select
-          style={{ flex: 1 }}
-          label="Password"
-          placeholder={items.isPending ? "Loading…" : "Search this organization"}
-          data={choices}
-          searchable
-          autoFocus
-          nothingFoundMessage="No other passwords"
-          value={null}
-          disabled={embed.isPending}
-          onChange={(value) => {
-            if (value === null) return;
-            embed.mutate(value, {
-              onSuccess: () => {
-                setAdding(false);
-              },
-            });
-          }}
-        />
-        <Button
-          variant="default"
-          onClick={() => {
-            setAdding(false);
-          }}
-        >
-          Cancel
-        </Button>
-      </Group>
-      {embed.isError && (
-        <Text size="sm" c="red">
-          {embed.error.message}
-        </Text>
-      )}
-    </Stack>
   );
 }
 

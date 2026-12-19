@@ -22,23 +22,26 @@ pub const MAX_PASSWORD_NOTES_CHARS: usize = 10_000;
 /// The longest stored password, in bytes.
 pub const MAX_STORED_PASSWORD_BYTES: usize = 4096;
 
-/// What a password is for. Only general passwords exist so far; ones embedded
-/// in other records come later.
+/// What a password is for: a general one stands on its own; an embedded one
+/// was made in a document and belongs to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasswordKind {
     General,
+    Embedded,
 }
 
 impl PasswordKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::General => "general",
+            Self::Embedded => "embedded",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "general" => Some(Self::General),
+            "embedded" => Some(Self::Embedded),
             _ => None,
         }
     }
@@ -86,6 +89,8 @@ pub struct StoredPassword {
     pub username: String,
     pub url: String,
     pub kind: PasswordKind,
+    /// The document an embedded password belongs to.
+    pub document_id: Option<uuid::Uuid>,
     pub category: String,
     /// Notes are stored, sealed like the value.
     pub has_notes: bool,

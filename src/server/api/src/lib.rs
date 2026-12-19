@@ -245,11 +245,7 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::document_content::revision))
         .routes(routes!(routes::document_content::restore_revision))
         .routes(routes!(routes::document_content::access))
-        .routes(routes!(
-            routes::document_content::passwords,
-            routes::document_content::embed_password
-        ))
-        .routes(routes!(routes::document_content::remove_password))
+        .routes(routes!(routes::document_content::passwords))
         .routes(routes!(routes::documents::create_folder))
         .routes(routes!(
             routes::documents::update_folder,

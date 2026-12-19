@@ -74,6 +74,8 @@ interface Props {
   standardCategories: readonly string[];
   /** The folder a new password goes in: the one it was created from. */
   initialFolder?: string | null;
+  /** The document a new password is embedded in; it is then in no folder. */
+  document?: string | null;
   onDone: (saved: PasswordDetail | null) => void;
 }
 
@@ -85,6 +87,7 @@ export function PasswordForm({
   categories,
   standardCategories,
   initialFolder = null,
+  document = null,
   onDone,
 }: Props) {
   const isNew = password === null;
@@ -182,7 +185,8 @@ export function PasswordForm({
       create.mutate(
         {
           ...fields,
-          folder_id: initialFolder,
+          folder_id: document === null ? initialFolder : null,
+          document_id: document,
           access: values.access,
           access_user_ids:
             values.access === "specific" ? values.access_user_ids : [],

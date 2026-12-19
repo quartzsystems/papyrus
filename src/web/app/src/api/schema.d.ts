@@ -385,31 +385,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The passwords a document shows that the reader may see, in the order they
-         *     were added.
+         * The passwords embedded in a document that the reader may see, oldest first;
+         *     archived ones are left out.
          */
         get: operations["listDocumentPasswords"];
         put?: never;
-        /** Show a password of the same organization in a document. */
-        post: operations["embedDocumentPassword"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/documents/{id}/passwords/{password_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
         post?: never;
-        /** Stop showing a password in a document; the password stays. */
-        delete: operations["removeDocumentPassword"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1824,6 +1806,13 @@ export interface components {
             /** @description With `specific` access: users who may see it. */
             access_user_ids?: string[];
             category?: string;
+            /**
+             * Format: uuid
+             * @description Embeds it in this document of the organization, which needs leave to
+             *     edit the document: it is then of type `embedded`, in no folder, and
+             *     related to the document.
+             */
+            document_id?: string | null;
             /** Format: uuid */
             folder_id?: string | null;
             name: string;
@@ -2077,11 +2066,6 @@ export interface components {
              */
             updated_by: string | null;
             updated_by_name: string | null;
-        };
-        /** @description A password to show in a document. */
-        EmbedPassword: {
-            /** Format: uuid */
-            password_id: string;
         };
         /** @description A password a document shows. */
         EmbeddedPasswordView: {
@@ -2543,7 +2527,7 @@ export interface components {
          * @description What a password is for.
          * @enum {string}
          */
-        PasswordType: "general";
+        PasswordType: "general" | "embedded";
         /** @description A stored password, without its value or one-time code. */
         PasswordView: {
             /** Format: date-time */
@@ -2551,6 +2535,11 @@ export interface components {
             category: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: uuid
+             * @description The document an embedded password belongs to; `null` for general ones.
+             */
+            document_id: string | null;
             /** Format: uuid */
             folder_id: string | null;
             /** @description It has a TOTP secret: one-time codes are available. */
@@ -4095,110 +4084,6 @@ export interface operations {
             };
             /** @description No such document */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    embedDocumentPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Document id */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmbedPassword"];
-            };
-        };
-        responses: {
-            /** @description Shown */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmbeddedPasswordView"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description No such document or password */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Already shown, or archived */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    removeDocumentPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Document id */
-                id: string;
-                /** @description Password id */
-                password_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description No such document, or it does not show the password */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Archived */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -72,7 +72,12 @@ beforeEach(() => {
   respond("GET", "/api/v1/documents/{id}/related-items", 200, []);
   respond("GET", "/api/v1/documents/{id}/passwords", 200, [FIREWALL]);
   respond("GET", "/api/v1/documents/{id}/revisions", 200, [
-    { version: 1, name: "Restore Runbook", created_at: PUBLISHED.published_at, created_by_name: "Ada Lovelace" },
+    {
+      version: 1,
+      name: "Restore Runbook",
+      created_at: PUBLISHED.published_at,
+      created_by_name: "Ada Lovelace",
+    },
   ]);
   respond("GET", "/api/v1/documents/{id}/access", 200, {
     access: "organization",
@@ -87,8 +92,13 @@ describe("Written documents", () => {
   it("read as published, with the passwords they show", async () => {
     signIn(GRACE);
     const user = userEvent.setup();
-    respond("GET", "/api/v1/documents/{id}/content", 200, { ...PUBLISHED, editable: false });
-    respondWith("POST", "/api/v1/passwords/{id}/reveal", () => result(200, { password: "s3cret!" }));
+    respond("GET", "/api/v1/documents/{id}/content", 200, {
+      ...PUBLISHED,
+      editable: false,
+    });
+    respondWith("POST", "/api/v1/passwords/{id}/reveal", () =>
+      result(200, { password: "s3cret!" }),
+    );
     renderApp(page);
 
     const body = await screen.findByRole(
@@ -96,7 +106,9 @@ describe("Written documents", () => {
       { name: "Restore Runbook" },
       { timeout: 5000 },
     );
-    expect(within(body).getByRole("heading", { level: 2, name: "Steps" })).toBeTruthy();
+    expect(
+      within(body).getByRole("heading", { level: 2, name: "Steps" }),
+    ).toBeTruthy();
     expect(body.querySelector("kbd")?.textContent).toBe("F8");
     expect(within(body).getByText("Warning")).toBeTruthy();
     expect(screen.getByText(/^Published .* by Ada Lovelace$/)).toBeTruthy();
@@ -105,11 +117,15 @@ describe("Written documents", () => {
     expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
 
     const aside = within(screen.getByRole("complementary"));
-    expect(aside.getByRole("heading", { name: "Embedded Passwords" })).toBeTruthy();
+    expect(
+      aside.getByRole("heading", { name: "Embedded Passwords" }),
+    ).toBeTruthy();
     expect(aside.getByRole("link", { name: "Firewall admin" })).toBeTruthy();
     expect(aside.getByText("admin")).toBeTruthy();
-    expect(aside.queryByRole("button", { name: "Add Password" })).toBeNull();
-    await user.click(aside.getByRole("button", { name: "Reveal Firewall admin" }));
+    expect(aside.queryByRole("link", { name: "New Password" })).toBeNull();
+    await user.click(
+      aside.getByRole("button", { name: "Reveal Firewall admin" }),
+    );
     expect(await aside.findByText("s3cret!")).toBeTruthy();
   });
 
@@ -118,11 +134,18 @@ describe("Written documents", () => {
     const user = userEvent.setup();
     let content: Record<string, unknown> = PUBLISHED;
     const drafts: unknown[] = [];
-    respondWith("GET", "/api/v1/documents/{id}/content", () => result(200, content));
+    respondWith("GET", "/api/v1/documents/{id}/content", () =>
+      result(200, content),
+    );
     respondWith("PUT", "/api/v1/documents/{id}/draft", (body) => {
       drafts.push(body);
       const draft = (body as { content: string }).content;
-      content = { ...content, draft, draft_saved_at: "2026-12-19T12:04:00Z", draft_saved_by_name: "Ada" };
+      content = {
+        ...content,
+        draft,
+        draft_saved_at: "2026-12-19T12:04:00Z",
+        draft_saved_by_name: "Ada",
+      };
       return result(200, content);
     });
     let published = 0;
@@ -134,16 +157,30 @@ describe("Written documents", () => {
     renderApp(`${page}?mode=edit`);
 
     expect(
-      await screen.findByRole("tab", { name: "Edit", selected: true }, { timeout: 5000 }),
+      await screen.findByRole(
+        "tab",
+        { name: "Edit", selected: true },
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
     expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeTruthy();
-    expect(screen.getByText("Saved as Markdown. HTML is allowed and cleaned on save.")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Document title" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Saved as Markdown. HTML is allowed and cleaned on save.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Document title" }),
+    ).toBeTruthy();
     // Rich is the default; Split shows the source beside the preview.
-    expect(screen.getByRole("radio", { name: "Rich", checked: true })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Rich", checked: true }),
+    ).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "Split" }));
     const preview = await screen.findByLabelText("Split preview");
-    expect(within(preview).getByRole("heading", { name: "Steps" })).toBeTruthy();
+    expect(
+      within(preview).getByRole("heading", { name: "Steps" }),
+    ).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Callout" }));
     expect(await screen.findByText("Unsaved changes")).toBeTruthy();
@@ -153,12 +190,16 @@ describe("Written documents", () => {
       },
       { timeout: 4000 },
     );
-    expect((drafts[0] as { content: string }).content).toContain("> [!NOTE]\n> Text");
+    expect((drafts[0] as { content: string }).content).toContain(
+      "> [!NOTE]\n> Text",
+    );
     expect(await screen.findByText(/^Draft saved/)).toBeTruthy();
     expect(within(preview).getByText("Note")).toBeTruthy();
 
     await user.click(screen.getByRole("tab", { name: "Preview" }));
-    expect(await screen.findByRole("tab", { name: "Preview", selected: true })).toBeTruthy();
+    expect(
+      await screen.findByRole("tab", { name: "Preview", selected: true }),
+    ).toBeTruthy();
     expect(screen.getByRole("document", { name: "Preview" })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Publish" }));
@@ -174,6 +215,82 @@ describe("Written documents", () => {
     expect(within(body).getByText("Note")).toBeTruthy();
   }, 15000);
 
+  it("makes embedded passwords from the sidebar, and comes back to the document", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/organizations/{id}/passwords", 200, {
+      folders: [],
+      passwords: [],
+      categories: [],
+      standard_categories: [],
+    });
+    respond("GET", "/api/v1/organizations/{id}/password-access", 200, {
+      users: [],
+      groups: [],
+    });
+    respond("GET", "/api/v1/passwords/{id}/attachments", 200, []);
+    respond("GET", "/api/v1/passwords/{id}/related-items", 200, []);
+    const created: unknown[] = [];
+    respondWith("POST", "/api/v1/organizations/{id}/passwords", (body) => {
+      created.push(body);
+      return result(201, {
+        ...FIREWALL,
+        id: "0192f0c4-0000-7000-8000-0000000000b2",
+        short_id: 300000002,
+        name: "Console",
+        organization_id: ACME.id,
+        folder_id: null,
+        type: "embedded",
+        document_id: RUNBOOK.id,
+        strength: 2,
+        password_changed_at: null,
+        created_at: "2026-12-19T12:00:00Z",
+        updated_at: "2026-12-19T12:00:00Z",
+        archived_at: null,
+        notes: "",
+        folder_name: null,
+        folder_short_id: null,
+        access: "organization",
+        access_user_ids: [],
+        access_group_ids: [],
+        created_by: ADA.id,
+      });
+    });
+    renderApp(page);
+
+    const aside = within(
+      await screen.findByRole("complementary", {}, { timeout: 5000 }),
+    );
+    await user.click(await aside.findByRole("link", { name: "New Password" }));
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Create Embedded Password",
+      }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole("link", { name: "Restore Runbook" }),
+    ).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Console");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(created).toEqual([
+        expect.objectContaining({
+          name: "Console",
+          document_id: RUNBOOK.id,
+          folder_id: null,
+        }),
+      ]);
+    });
+    expect(
+      await screen.findByRole(
+        "document",
+        { name: "Restore Runbook" },
+        { timeout: 5000 },
+      ),
+    ).toBeTruthy();
+  }, 15000);
+
   it("edits in the rich view, keeping what it cannot show as written", async () => {
     signIn(ADA);
     const user = userEvent.setup();
@@ -181,12 +298,22 @@ describe("Written documents", () => {
     respondWith("PUT", "/api/v1/documents/{id}/draft", (body) => {
       const draft = (body as { content: string }).content;
       drafts.push(draft);
-      return result(200, { ...PUBLISHED, draft, draft_saved_at: "2026-12-19T12:04:00Z" });
+      return result(200, {
+        ...PUBLISHED,
+        draft,
+        draft_saved_at: "2026-12-19T12:04:00Z",
+      });
     });
     renderApp(`${page}?mode=edit`);
 
-    const rich = await screen.findByRole("textbox", { name: "Rich text" }, { timeout: 5000 });
-    expect(within(rich).getByRole("heading", { level: 2, name: "Steps" })).toBeTruthy();
+    const rich = await screen.findByRole(
+      "textbox",
+      { name: "Rich text" },
+      { timeout: 5000 },
+    );
+    expect(
+      within(rich).getByRole("heading", { level: 2, name: "Steps" }),
+    ).toBeTruthy();
     expect(rich.querySelector("kbd")?.textContent).toBe("F8");
     // The callout is kept raw: shown as it reads, edited in Markdown.
     expect(within(rich).getByText("Markdown and HTML")).toBeTruthy();

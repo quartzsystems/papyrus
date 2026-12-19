@@ -401,33 +401,3 @@ export const documentPasswordsQueryOptions = (id: string) =>
     },
   });
 
-export function useEmbedPassword(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (password: string): Promise<EmbeddedPassword> => {
-      const { data, error, response } = await api.POST("/api/v1/documents/{id}/passwords", {
-        params: { path: { id } },
-        body: { password_id: password },
-      });
-      if (data === undefined) throw new ApiProblem(response.status, error);
-      return data;
-    },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.documentPasswords, id] }),
-  });
-}
-
-export function useRemoveEmbeddedPassword(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (password: string) => {
-      const { error, response } = await api.DELETE(
-        "/api/v1/documents/{id}/passwords/{password_id}",
-        { params: { path: { id, password_id: password } } },
-      );
-      if (!response.ok) throw new ApiProblem(response.status, error);
-    },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.documentPasswords, id] }),
-  });
-}

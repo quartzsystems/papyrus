@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select password_id from document_passwords where document_id = $1\n         order by created_at, password_id",
+  "query": "select id from passwords where document_id = $1 and archived_at is null\n         order by created_at, id",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "password_id",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "document_passwords",
-            "name": "password_id"
+            "table": "passwords",
+            "name": "id"
           }
         }
       }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "985bc342f38fa55769ef3b60ba8607f687aa4d74b2ae7e132bee44992bb3f640"
+  "hash": "eef60c6b2dc11a84396db88983697f6b273e0f34bea792ea11f81efff7286c46"
 }

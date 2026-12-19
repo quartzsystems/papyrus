@@ -608,58 +608,16 @@ pub async fn set_access(
 
 // Embedded passwords.
 
-/// The passwords shown in a document, in the order they were added. The
-/// caller keeps those the reader may see.
+/// The passwords embedded in a document that are not archived, oldest first.
+/// The caller keeps those the reader may see.
 pub async fn embedded_passwords<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<Vec<Uuid>, Error> {
     Ok(sqlx::query_scalar!(
-        "select password_id from document_passwords where document_id = $1
-         order by created_at, password_id",
+        "select id from passwords where document_id = $1 and archived_at is null
+         order by created_at, id",
         id
     )
     .fetch_all(ex)
     .await?)
-}
-
-/// Shows `password` in the document. Both must be of one organization, which
-/// the caller checks.
-pub async fn embed_password<'e>(
-    ex: impl PgExecutor<'e>,
-    id: Uuid,
-    password: Uuid,
-    by: UserId,
-) -> Result<(), Error> {
-    let added = sqlx::query!(
-        "insert into document_passwords (document_id, password_id, created_by)
-         values ($1, $2, $3) on conflict do nothing",
-        id,
-        password,
-        by.as_uuid(),
-    )
-    .execute(ex)
-    .await?;
-    if added.rows_affected() == 0 {
-        return Err(Error::Conflict("already_embedded"));
-    }
-    Ok(())
-}
-
-/// Stops showing `password` in the document; the password stays.
-pub async fn remove_password<'e>(
-    ex: impl PgExecutor<'e>,
-    id: Uuid,
-    password: Uuid,
-) -> Result<(), Error> {
-    let removed = sqlx::query!(
-        "delete from document_passwords where document_id = $1 and password_id = $2",
-        id,
-        password,
-    )
-    .execute(ex)
-    .await?;
-    if removed.rows_affected() == 0 {
-        return Err(Error::NotFound);
-    }
-    Ok(())
 }
 
 // Folders.

@@ -54,6 +54,8 @@ function useRefresh() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.passwords }),
       queryClient.invalidateQueries({ queryKey: queryKeys.organizationDetails }),
+      // An embedded password is shown in its document.
+      queryClient.invalidateQueries({ queryKey: queryKeys.documentPasswords }),
     ]);
 }
 

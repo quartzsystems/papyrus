@@ -392,59 +392,69 @@ async fn documents_show_passwords_attachments_and_related_items(pool: PgPool) {
     let app = &w.app;
     let doc = create_document(&w, "Firewall", &w.ed).await;
     let id = doc["id"].as_str().unwrap().to_owned();
-    let new_password = |name: &'static str, access: &'static str| {
-        let w = &w;
-        async move {
-            let res = w
-                .app
-                .send(
-                    Method::POST,
-                    &format!("/api/v1/organizations/{}/passwords", w.org),
-                    Some(json!({ "name": name, "username": "admin", "password": "x",
-                                 "access": access })),
-                    &w.ann,
-                )
-                .await;
-            assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
-            res.json()["id"].as_str().unwrap().to_owned()
-        }
-    };
-    let shared = new_password("Firewall admin", "organization").await;
-    let private = new_password("Ann's own", "private").await;
-
-    let embed = |password: String, by: &'static str| {
-        let w = &w;
-        let id = id.clone();
-        async move {
-            let who = if by == "ann" { &w.ann } else { &w.ed };
-            w.app
-                .send(
-                    Method::POST,
-                    &format!("/api/v1/documents/{id}/passwords"),
-                    Some(json!({ "password_id": password })),
-                    who,
-                )
-                .await
-        }
-    };
-    let res = embed(shared.clone(), "ed").await;
+    let new_password =
+        |name: &'static str, access: &'static str, document: Option<&str>, by: &'static str| {
+            let w = &w;
+            let document = document.map(str::to_owned);
+            async move {
+                let who = match by {
+                    "ann" => &w.ann,
+                    "ed" => &w.ed,
+                    _ => &w.ro,
+                };
+                w.app
+                    .send(
+                        Method::POST,
+                        &format!("/api/v1/organizations/{}/passwords", w.org),
+                        Some(json!({ "name": name, "username": "admin", "password": "x",
+                                 "access": access, "document_id": document })),
+                        who,
+                    )
+                    .await
+            }
+        };
+    let res = new_password("Firewall admin", "organization", None, "ann").await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
-    assert_eq!(res.json()["name"], "Firewall admin");
-    assert_eq!(res.json()["username"], "admin");
-    assert_eq!(res.json()["has_password"], true);
+    let shared = res.json()["id"].as_str().unwrap().to_owned();
+    assert_eq!(res.json()["type"], "general");
+    assert_eq!(res.json()["document_id"], Value::Null);
+
+    // Passwords made in the document are embedded in it.
+    let res = new_password("Firewall console", "organization", Some(&id), "ed").await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    let embedded = res.json()["id"].as_str().unwrap().to_owned();
+    assert_eq!(res.json()["type"], "embedded");
+    assert_eq!(res.json()["document_id"], id.as_str());
+    assert_eq!(res.json()["folder_id"], Value::Null);
+    let res = new_password("Ann's own", "private", Some(&id), "ann").await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    // A reader may not embed one; nor is an embedded password in a folder.
     assert_eq!(
-        embed(shared.clone(), "ed").await.status,
-        StatusCode::CONFLICT
+        new_password("Nope", "organization", Some(&id), "ro")
+            .await
+            .status,
+        StatusCode::FORBIDDEN
     );
-    // Ed cannot see Ann's private password, so cannot show it either.
-    assert_eq!(
-        embed(private.clone(), "ed").await.status,
-        StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        embed(private.clone(), "ann").await.status,
-        StatusCode::CREATED
-    );
+    let res = w
+        .app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{}/passwords", w.org),
+            Some(json!({ "name": "Nope", "document_id": id,
+                         "folder_id": "0192f0c4-0000-7000-8000-000000000001" })),
+            &w.ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = app
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/passwords/{embedded}"),
+            Some(json!({ "folder_id": "0192f0c4-0000-7000-8000-000000000001" })),
+            &w.ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
 
     let names = |v: Value| -> Vec<String> {
         v.as_array()
@@ -456,39 +466,54 @@ async fn documents_show_passwords_attachments_and_related_items(pool: PgPool) {
     let passwords = format!("/api/v1/documents/{id}/passwords");
     assert_eq!(
         names(app.get_as(&passwords, &w.ann).await.1),
-        ["Firewall admin", "Ann's own"]
+        ["Firewall console", "Ann's own"]
     );
     assert_eq!(
         names(app.get_as(&passwords, &w.ro).await.1),
-        ["Firewall admin"]
+        ["Firewall console"]
     );
-    let res = app
-        .send(
-            Method::DELETE,
-            &format!("/api/v1/documents/{id}/passwords/{shared}"),
-            None,
+    // It is listed with the organization's passwords, and related to the document.
+    let (_, list) = app
+        .get_as(&format!("/api/v1/organizations/{}/passwords", w.org), &w.ro)
+        .await;
+    let console = list["passwords"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == embedded.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(console["type"], "embedded");
+    let (_, related) = app
+        .get_as(
+            &format!("/api/v1/passwords/{embedded}/related-items"),
             &w.ro,
         )
         .await;
-    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    assert_eq!(related[0]["item_type"], "document");
+    assert_eq!(related[0]["name"], "Firewall");
+    // Archived, it leaves the document.
     let res = app
         .send(
-            Method::DELETE,
-            &format!("/api/v1/documents/{id}/passwords/{shared}"),
+            Method::POST,
+            &format!("/api/v1/passwords/{embedded}/archive"),
             None,
             &w.ed,
         )
         .await;
-    assert_eq!(res.status, StatusCode::NO_CONTENT);
-    let res = app
-        .send(
-            Method::DELETE,
-            &format!("/api/v1/documents/{id}/passwords/{shared}"),
-            None,
-            &w.ed,
-        )
-        .await;
-    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert!(res.status.is_success(), "{}", res.json());
+    assert_eq!(
+        names(app.get_as(&passwords, &w.ro).await.1),
+        Vec::<String>::new()
+    );
+    let audited: Value = sqlx::query_scalar(
+        "select detail from audit_log where action = 'password.create' and resource_id = $1",
+    )
+    .bind(uuid::Uuid::parse_str(&embedded).unwrap())
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(audited["document_id"], id.as_str());
 
     // Attachments.
     let res = app
@@ -534,13 +559,4 @@ async fn documents_show_passwords_attachments_and_related_items(pool: PgPool) {
         .get_as(&format!("/api/v1/passwords/{shared}/related-items"), &w.ro)
         .await;
     assert_eq!(related, json!([]));
-
-    assert_eq!(
-        actions(app, "document.password%").await,
-        [
-            "document.password_embed",
-            "document.password_embed",
-            "document.password_remove",
-        ]
-    );
 }
