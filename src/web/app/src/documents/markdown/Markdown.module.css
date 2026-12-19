@@ -1,0 +1,143 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* What Mantine's Typography leaves to us: callouts, tasks, code labels. */
+.body {
+  overflow-wrap: anywhere;
+
+  & :global(.tasks) {
+    list-style: none;
+    padding-left: var(--mantine-spacing-xs);
+  }
+
+  & :global(.task) input {
+    margin-right: var(--mantine-spacing-xs);
+    vertical-align: middle;
+  }
+
+  & :global(.callout) {
+    border-left-width: calc(0.25rem * var(--mantine-scale));
+    border-left-style: solid;
+    border-radius: var(--mantine-radius-sm);
+    padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+    background-color: var(--mantine-color-dark-6);
+  }
+
+  & :global(.callout-title) {
+    font-weight: 700;
+    margin-bottom: calc(0.25rem * var(--mantine-scale));
+  }
+
+  & :global(.callout-note) {
+    border-left-color: var(--mantine-color-blue-5);
+  }
+
+  & :global(.callout-note .callout-title) {
+    color: var(--mantine-color-blue-4);
+  }
+
+  & :global(.callout-tip) {
+    border-left-color: var(--mantine-primary-color-5);
+  }
+
+  & :global(.callout-tip .callout-title) {
+    color: var(--mantine-primary-color-4);
+  }
+
+  & :global(.callout-important) {
+    border-left-color: var(--mantine-color-grape-5);
+  }
+
+  & :global(.callout-important .callout-title) {
+    color: var(--mantine-color-grape-4);
+  }
+
+  & :global(.callout-warning) {
+    border-left-color: var(--mantine-color-yellow-5);
+  }
+
+  & :global(.callout-warning .callout-title) {
+    color: var(--mantine-color-yellow-4);
+  }
+
+  & :global(.callout-caution) {
+    border-left-color: var(--mantine-color-red-6);
+  }
+
+  & :global(.callout-caution .callout-title) {
+    color: var(--mantine-color-red-5);
+  }
+
+  & :global(.code) {
+    position: relative;
+  }
+
+  & :global(.code)::before {
+    content: attr(data-lang);
+    position: absolute;
+    top: calc(0.25rem * var(--mantine-scale));
+    right: var(--mantine-spacing-xs);
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+  }
+
+  & mark {
+    background-color: var(--mantine-color-yellow-light);
+    color: inherit;
+    padding-inline: calc(0.125rem * var(--mantine-scale));
+    border-radius: calc(0.125rem * var(--mantine-scale));
+  }
+
+  & details {
+    border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+    border-radius: var(--mantine-radius-sm);
+    padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+    margin-bottom: var(--mantine-spacing-md);
+  }
+
+  & summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  & img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  & figure {
+    margin: 0 0 var(--mantine-spacing-md);
+  }
+
+  & figcaption {
+    color: var(--mantine-color-dimmed);
+    font-size: var(--mantine-font-size-sm);
+  }
+
+  & :global(.toc) ul {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  & :global(.toc-2) {
+    padding-left: var(--mantine-spacing-md);
+  }
+
+  & :global(.toc-3) {
+    padding-left: var(--mantine-spacing-xl);
+  }
+
+  & :global(.toc-4),
+  & :global(.toc-5),
+  & :global(.toc-6) {
+    padding-left: calc(var(--mantine-spacing-xl) * 1.5);
+  }
+
+  & :global(.footnotes) {
+    color: var(--mantine-color-dimmed);
+    font-size: var(--mantine-font-size-sm);
+  }
+}

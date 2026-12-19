@@ -259,44 +259,69 @@ export function useRestoreRevision() {
 /** The largest attachment, as the server takes it: 512 MiB. */
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 
-/** A password's attachments, oldest first. */
-export const attachmentsQueryOptions = (password: string) =>
+/**
+ * Whose attachments and related items: a password's id, or a document's as
+ * `{ document: id }`.
+ */
+export type ItemOwner = string | { document: string };
+
+const ownerKey = (owner: ItemOwner): string =>
+  typeof owner === "string" ? owner : `document:${owner.document}`;
+
+/** An item's attachments, oldest first. */
+export const attachmentsQueryOptions = (owner: ItemOwner) =>
   queryOptions({
-    queryKey: [...queryKeys.passwordAttachments, password],
+    queryKey: [...queryKeys.passwordAttachments, ownerKey(owner)],
     queryFn: async (): Promise<Attachment[]> => {
-      const { data, error, response } = await api.GET("/api/v1/passwords/{id}/attachments", {
-        params: { path: { id: password } },
-      });
+      const { data, error, response } =
+        typeof owner === "string"
+          ? await api.GET("/api/v1/passwords/{id}/attachments", {
+              params: { path: { id: owner } },
+            })
+          : await api.GET("/api/v1/documents/{id}/attachments", {
+              params: { path: { id: owner.document } },
+            });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
   });
 
-/** Attaches files to a password (its id), one after another. */
-export async function uploadAttachments(password: string, files: readonly File[]) {
+/** Attaches files to an item, one after another. */
+export async function uploadAttachments(owner: ItemOwner, files: readonly File[]) {
   for (const file of files) {
-    const { error, response } = await api.POST("/api/v1/passwords/{id}/attachments", {
-      params: { path: { id: password }, query: { name: file.name } },
+    const upload = {
       // The file goes as it is, not as JSON.
       body: file as unknown as number[],
       bodySerializer: (body: unknown) => body as Blob,
       headers: { "Content-Type": file.type === "" ? "application/octet-stream" : file.type },
-    });
+    };
+    const { error, response } =
+      typeof owner === "string"
+        ? await api.POST("/api/v1/passwords/{id}/attachments", {
+            params: { path: { id: owner }, query: { name: file.name } },
+            ...upload,
+          })
+        : await api.POST("/api/v1/documents/{id}/attachments", {
+            params: { path: { id: owner.document }, query: { name: file.name } },
+            ...upload,
+          });
     if (!response.ok) throw new ApiProblem(response.status, error);
   }
 }
 
-/** Attaches files to a password, one after another. */
-export function useUploadAttachments(password: string) {
+/** Attaches files to an item, one after another. */
+export function useUploadAttachments(owner: ItemOwner) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (files: readonly File[]) => uploadAttachments(password, files),
+    mutationFn: (files: readonly File[]) => uploadAttachments(owner, files),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.passwordAttachments, password] }),
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.passwordAttachments, ownerKey(owner)],
+      }),
   });
 }
 
-export function useDeleteAttachment(password: string) {
+export function useDeleteAttachment(owner: ItemOwner) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
@@ -306,18 +331,25 @@ export function useDeleteAttachment(password: string) {
       if (!response.ok) throw new ApiProblem(response.status, error);
     },
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: [...queryKeys.passwordAttachments, password] }),
+      queryClient.invalidateQueries({
+        queryKey: [...queryKeys.passwordAttachments, ownerKey(owner)],
+      }),
   });
 }
 
-/** A password's related items, oldest link first. */
-export const relatedQueryOptions = (password: string) =>
+/** An item's related items, oldest link first. */
+export const relatedQueryOptions = (owner: ItemOwner) =>
   queryOptions({
-    queryKey: [...queryKeys.passwordRelated, password],
+    queryKey: [...queryKeys.passwordRelated, ownerKey(owner)],
     queryFn: async (): Promise<RelatedItem[]> => {
-      const { data, error, response } = await api.GET("/api/v1/passwords/{id}/related-items", {
-        params: { path: { id: password } },
-      });
+      const { data, error, response } =
+        typeof owner === "string"
+          ? await api.GET("/api/v1/passwords/{id}/related-items", {
+              params: { path: { id: owner } },
+            })
+          : await api.GET("/api/v1/documents/{id}/related-items", {
+              params: { path: { id: owner.document } },
+            });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;
     },
@@ -336,21 +368,27 @@ export const organizationItemsQueryOptions = (organization: string) =>
     },
   });
 
-/** Relates another item of the organization to a password (its id); the link shows on both. */
-export async function addRelated(password: string, other: { item_type: ItemKind; item_id: string }) {
-  const { data, error, response } = await api.POST("/api/v1/passwords/{id}/related-items", {
-    params: { path: { id: password } },
-    body: other,
-  });
+/** Relates another item of the organization to an item; the link shows on both. */
+export async function addRelated(owner: ItemOwner, other: { item_type: ItemKind; item_id: string }) {
+  const { data, error, response } =
+    typeof owner === "string"
+      ? await api.POST("/api/v1/passwords/{id}/related-items", {
+          params: { path: { id: owner } },
+          body: other,
+        })
+      : await api.POST("/api/v1/documents/{id}/related-items", {
+          params: { path: { id: owner.document } },
+          body: other,
+        });
   if (data === undefined) throw new ApiProblem(response.status, error);
   return data;
 }
 
-/** Relates another item of the organization to this password; the link shows on both. */
-export function useAddRelated(password: string) {
+/** Relates another item of the organization to this one; the link shows on both. */
+export function useAddRelated(owner: ItemOwner) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (other: { item_type: ItemKind; item_id: string }) => addRelated(password, other),
+    mutationFn: (other: { item_type: ItemKind; item_id: string }) => addRelated(owner, other),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.passwordRelated }),
   });
 }

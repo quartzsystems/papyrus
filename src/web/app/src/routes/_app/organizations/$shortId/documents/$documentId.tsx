@@ -12,6 +12,8 @@ import { Canvas, canvasClasses } from "../../../../../canvas/Canvas";
 import { CanvasTitle } from "../../../../../canvas/CanvasTitle";
 import { usePageTitle } from "../../../../../components/usePageTitle";
 import { DocumentActions, useDocumentRights } from "../../../../../documents/DocumentActions";
+import { DocumentSidebar } from "../../../../../documents/DocumentSidebar";
+import { WrittenDocument } from "../../../../../documents/WrittenDocument";
 import { FileView } from "../../../../../documents/FileView";
 import {
   documentListQueryOptions,
@@ -46,9 +48,24 @@ function useFolderCrumbs(): TrailCrumb[] {
   }));
 }
 
-// One document, by its nine-digit id. A canvas, or an uploaded file, fills the page.
+interface DocumentSearch {
+  /** A written document being edited, or its draft previewed. */
+  mode?: "edit" | "preview";
+  /** A revision to show instead of the published text. */
+  revision?: number;
+}
+
+// One document, by its nine-digit id. A canvas, or an uploaded file, fills the
+// page; a written document is read, or edited, beside its sidebar.
 export const Route = createFileRoute("/_app/organizations/$shortId/documents/$documentId")({
   staticData: { crumb: DocumentCrumb, useCrumbParents: useFolderCrumbs, fullBleed: true },
+  validateSearch: (search: Record<string, unknown>): DocumentSearch => {
+    const out: DocumentSearch = {};
+    if (search.mode === "edit" || search.mode === "preview") out.mode = search.mode;
+    const r = Number(search.revision);
+    if (Number.isInteger(r) && r >= 1) out.revision = r;
+    return out;
+  },
   component: DocumentPage,
 });
 
@@ -100,11 +117,11 @@ function DocumentPage() {
   }
   if (doc.kind !== "canvas") {
     return (
-      <Box p="md">
-        <Alert color="gray" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
-          Written documents cannot be opened yet.
-        </Alert>
-      </Box>
+      <Written
+        document={doc}
+        organizationName={org?.name ?? "this organization"}
+        organizationArchived={organizationArchived}
+      />
     );
   }
   return <CanvasView canvas={doc} organizationArchived={organizationArchived} />;
@@ -144,5 +161,40 @@ function CanvasView({
         className={canvasClasses.toolbar}
       />
     </Canvas>
+  );
+}
+
+/** A written document and its sidebar. */
+function Written({
+  document: doc,
+  organizationName,
+  organizationArchived,
+}: {
+  document: DocumentView;
+  organizationName: string;
+  organizationArchived: boolean;
+}) {
+  const { shortId } = Route.useParams();
+  const { mode, revision } = Route.useSearch();
+  const { canEdit, canArchive } = useDocumentRights(doc, organizationArchived);
+  return (
+    <>
+      <WrittenDocument
+        organization={shortId}
+        document={doc}
+        canEdit={canEdit}
+        mode={mode ?? "view"}
+        revision={revision}
+      />
+      <DocumentSidebar
+        organization={shortId}
+        organizationName={organizationName}
+        document={doc}
+        canEdit={canEdit}
+        canArchive={canArchive}
+        editing={mode !== undefined}
+        revision={revision}
+      />
+    </>
   );
 }

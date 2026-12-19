@@ -53,6 +53,9 @@ function doc(id: string, name: string, extra: Record<string, unknown> = {}) {
     updated_by: null,
     updated_by_name: null,
     archived_at: null,
+    access: "organization",
+    published_at: null,
+    has_draft: false,
     ...extra,
   };
 }

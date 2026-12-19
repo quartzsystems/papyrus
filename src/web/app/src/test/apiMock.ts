@@ -45,6 +45,7 @@ export function resetApi(): void {
   handlers.clear();
   api.GET.mockClear();
   api.POST.mockClear();
+  api.PUT.mockClear();
   api.PATCH.mockClear();
   api.DELETE.mockClear();
   setCsrfToken.mockClear();

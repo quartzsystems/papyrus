@@ -35,6 +35,11 @@ export const queryKeys = {
   documents: ["documents"],
   documentLists: ["documents", "list"],
   documentDetails: ["documents", "detail"],
+  /** A written document's text and draft, revisions, access and passwords, by document id. */
+  documentContent: ["documents", "content"],
+  documentRevisions: ["documents", "revisions"],
+  documentAccess: ["documents", "access"],
+  documentPasswords: ["documents", "passwords"],
   /** A file document's contents, by document id: apart, so changes to documents do not fetch them again. */
   documentFiles: ["document-files"],
   /** The Admin list of document statuses, with counts. */

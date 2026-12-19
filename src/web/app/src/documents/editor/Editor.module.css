@@ -1,0 +1,132 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* The editor: toolbar, the views, and the status bar under them. */
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(28rem * var(--mantine-scale));
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-dark-7);
+  overflow: hidden;
+}
+
+.editor[data-full-screen] {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  border-radius: 0;
+  border: none;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: calc(0.375rem * var(--mantine-scale)) var(--mantine-spacing-sm);
+  border-bottom: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-dark-6);
+  overflow-x: auto;
+  scrollbar-width: thin;
+
+  & > :global(.mantine-Divider-root) {
+    align-self: stretch;
+    margin-block: calc(0.25rem * var(--mantine-scale));
+  }
+}
+
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: calc(0.25rem * var(--mantine-scale));
+  margin-left: auto;
+  padding-left: var(--mantine-spacing-xs);
+}
+
+.styleButton {
+  min-width: calc(7.5rem * var(--mantine-scale));
+  justify-content: space-between;
+}
+
+/* The views: one pane, or the source and the preview side by side. */
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.panes[data-split] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+  @media (max-width: $mantine-breakpoint-md) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pane {
+  min-width: 0;
+  min-height: calc(24rem * var(--mantine-scale));
+  overflow: auto;
+}
+
+.panes[data-split] .pane + .pane {
+  border-left: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+}
+
+.editor[data-full-screen] .pane {
+  height: 100%;
+}
+
+.preview {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
+
+.source {
+  height: 100%;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding: calc(0.25rem * var(--mantine-scale)) var(--mantine-spacing-sm);
+  border-top: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-dark-6);
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.statusEnd {
+  margin-left: auto;
+  display: flex;
+  gap: var(--mantine-spacing-md);
+}
+
+/* The table size picker. */
+.tableGrid {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.1875rem * var(--mantine-scale));
+}
+
+.tableGridRow {
+  display: flex;
+  gap: calc(0.1875rem * var(--mantine-scale));
+}
+
+.tableCell {
+  width: calc(1.125rem * var(--mantine-scale));
+  height: calc(1.125rem * var(--mantine-scale));
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  border-radius: calc(0.125rem * var(--mantine-scale));
+}
+
+.tableCell[data-active] {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-primary-color-light);
+}

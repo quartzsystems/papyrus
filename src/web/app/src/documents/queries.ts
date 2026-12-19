@@ -226,3 +226,208 @@ export const documentFileQueryOptions = (document: string) =>
     staleTime: Infinity,
     gcTime: 60_000,
   });
+
+export type DocumentContent = Schemas["DocumentContentView"];
+export type DocumentRevision = Schemas["DocumentRevisionView"];
+export type DocumentRevisionContent = Schemas["DocumentRevisionContent"];
+export type DocumentAccess = Schemas["DocumentAccessView"];
+export type EmbeddedPassword = Schemas["EmbeddedPasswordView"];
+export type UpdateDocument = Schemas["UpdateDocument"];
+
+/** A written document's text, and its draft for those who may edit it. */
+export const documentContentQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentContent, id],
+    queryFn: async (): Promise<DocumentContent> => {
+      const { data, error, response } = await api.GET("/api/v1/documents/{id}/content", {
+        params: { path: { id } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Keeps the draft being edited; the server cleans its HTML. */
+export async function saveDraft(id: string, content: string): Promise<DocumentContent> {
+  const { data, error, response } = await api.PUT("/api/v1/documents/{id}/draft", {
+    params: { path: { id } },
+    body: { content },
+  });
+  if (data === undefined) throw new ApiProblem(response.status, error);
+  return data;
+}
+
+/** Writes a fresh text into the cache, and the document's draft flag with it. */
+function useStoreContent(id: string) {
+  const queryClient = useQueryClient();
+  return (content: DocumentContent) => {
+    queryClient.setQueryData([...queryKeys.documentContent, id], content);
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.documentDetails }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.documentLists }),
+    ]);
+  };
+}
+
+export function useSaveDraft(id: string) {
+  const store = useStoreContent(id);
+  return useMutation({
+    mutationFn: (content: string) => saveDraft(id, content),
+    onSuccess: store,
+  });
+}
+
+export function usePublishDocument(id: string) {
+  const store = useStoreContent(id);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (): Promise<DocumentContent> => {
+      const { data, error, response } = await api.POST("/api/v1/documents/{id}/publish", {
+        params: { path: { id } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: async (content) => {
+      await Promise.all([
+        store(content),
+        queryClient.invalidateQueries({ queryKey: [...queryKeys.documentRevisions, id] }),
+      ]);
+    },
+  });
+}
+
+export function useDiscardDraft(id: string) {
+  const store = useStoreContent(id);
+  return useMutation({
+    mutationFn: async (): Promise<DocumentContent> => {
+      const { data, error, response } = await api.DELETE("/api/v1/documents/{id}/draft", {
+        params: { path: { id } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: store,
+  });
+}
+
+/** A document's revisions, newest first. */
+export const documentRevisionsQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentRevisions, id],
+    queryFn: async (): Promise<DocumentRevision[]> => {
+      const { data, error, response } = await api.GET("/api/v1/documents/{id}/revisions", {
+        params: { path: { id } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+export const documentRevisionQueryOptions = (id: string, version: number) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentRevisions, id, version],
+    queryFn: async (): Promise<DocumentRevisionContent> => {
+      const { data, error, response } = await api.GET(
+        "/api/v1/documents/{id}/revisions/{version}",
+        { params: { path: { id, version } } },
+      );
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Puts a revision's text into the draft, to publish again. */
+export function useRestoreDocumentRevision(id: string) {
+  const store = useStoreContent(id);
+  return useMutation({
+    mutationFn: async (version: number): Promise<DocumentContent> => {
+      const { data, error, response } = await api.POST(
+        "/api/v1/documents/{id}/revisions/{version}/restore",
+        { params: { path: { id, version } } },
+      );
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: store,
+  });
+}
+
+/** Who may see a document. */
+export const documentAccessQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentAccess, id],
+    queryFn: async (): Promise<DocumentAccess> => {
+      const { data, error, response } = await api.GET("/api/v1/documents/{id}/access", {
+        params: { path: { id } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Changes a document: its name, status, folder or access. */
+export function useUpdateDocument(id: string) {
+  const refresh = useRefresh();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: UpdateDocument): Promise<DocumentView> => {
+      const { data, error, response } = await api.PATCH("/api/v1/documents/{id}", {
+        params: { path: { id } },
+        body,
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: [...queryKeys.documentAccess, id] }),
+      ]);
+    },
+  });
+}
+
+/** The passwords a document shows that one may see. */
+export const documentPasswordsQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.documentPasswords, id],
+    queryFn: async (): Promise<EmbeddedPassword[]> => {
+      const { data, error, response } = await api.GET("/api/v1/documents/{id}/passwords", {
+        params: { path: { id } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+export function useEmbedPassword(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (password: string): Promise<EmbeddedPassword> => {
+      const { data, error, response } = await api.POST("/api/v1/documents/{id}/passwords", {
+        params: { path: { id } },
+        body: { password_id: password },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.documentPasswords, id] }),
+  });
+}
+
+export function useRemoveEmbeddedPassword(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (password: string) => {
+      const { error, response } = await api.DELETE(
+        "/api/v1/documents/{id}/passwords/{password_id}",
+        { params: { path: { id, password_id: password } } },
+      );
+      if (!response.ok) throw new ApiProblem(response.status, error);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: [...queryKeys.documentPasswords, id] }),
+  });
+}

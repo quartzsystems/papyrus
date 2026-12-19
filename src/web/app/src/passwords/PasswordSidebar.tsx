@@ -62,6 +62,7 @@ import {
   type AccessLevel,
   type Attachment,
   type ItemKind,
+  type ItemOwner,
   type OrganizationItem,
   type PasswordDetail,
   type RelatedItem,
@@ -195,7 +196,7 @@ export function PasswordSidebar({
           title="Attachments"
           icon={<IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />}
         >
-          <Attachments password={p.id} writable={writable} />
+          <Attachments owner={p.id} writable={writable} />
         </Section>
         <Divider />
         <Section
@@ -204,7 +205,8 @@ export function PasswordSidebar({
         >
           <RelatedItems
             organization={organization}
-            password={p}
+            owner={p.id}
+            self={`password:${p.id}`}
             writable={writable}
           />
         </Section>
@@ -267,9 +269,12 @@ export function NewPasswordSidebar({
     return (
       <PageAside label="Password sidebar">
         <RailEntries
-          attachments={pending.files.length}
-          related={pending.related.length}
-          revisions={0}
+          entries={[
+            { ...SECTION_ICONS.attachments, count: pending.files.length },
+            { ...SECTION_ICONS.related, count: pending.related.length },
+            { ...SECTION_ICONS.revisions, count: 0 },
+            SECTION_ICONS.security,
+          ]}
           onOpen={aside.expand}
         />
       </PageAside>
@@ -430,46 +435,51 @@ function Rail({ password, onOpen }: { password: string; onOpen: () => void }) {
   const revisions = useQuery(revisionsQueryOptions(password)).data?.length;
   return (
     <RailEntries
-      attachments={attachments ?? 0}
-      related={related ?? 0}
-      revisions={revisions ?? 0}
+      entries={[
+        { ...SECTION_ICONS.attachments, count: attachments ?? 0 },
+        { ...SECTION_ICONS.related, count: related ?? 0 },
+        { ...SECTION_ICONS.revisions, count: revisions ?? 0 },
+        SECTION_ICONS.security,
+      ]}
       onOpen={onOpen}
     />
   );
 }
 
-function RailEntries({
-  attachments,
-  related,
-  revisions,
+/** The sidebar sections' titles and icons, for their rail entries. */
+export const SECTION_ICONS = {
+  attachments: {
+    label: "Attachments",
+    icon: <IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />,
+  },
+  related: {
+    label: "Related Items",
+    icon: <IconTags aria-hidden size="1.25rem" stroke={1.5} />,
+  },
+  revisions: {
+    label: "Revisions",
+    icon: <IconClock aria-hidden size="1.25rem" stroke={1.5} />,
+  },
+  security: {
+    label: "Security",
+    icon: <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />,
+  },
+} satisfies Record<string, { label: string; icon: ReactNode }>;
+
+export interface RailEntry {
+  label: string;
+  icon: ReactNode;
+  count?: number;
+}
+
+/** The collapsed sidebar: an icon per section, which opens it again. */
+export function RailEntries({
+  entries,
   onOpen,
 }: {
-  attachments: number;
-  related: number;
-  revisions: number;
+  entries: readonly RailEntry[];
   onOpen: () => void;
 }) {
-  const entries: { label: string; icon: ReactNode; count?: number }[] = [
-    {
-      label: "Attachments",
-      icon: <IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />,
-      count: attachments,
-    },
-    {
-      label: "Related Items",
-      icon: <IconTags aria-hidden size="1.25rem" stroke={1.5} />,
-      count: related,
-    },
-    {
-      label: "Revisions",
-      icon: <IconClock aria-hidden size="1.25rem" stroke={1.5} />,
-      count: revisions,
-    },
-    {
-      label: "Security",
-      icon: <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />,
-    },
-  ];
   return (
     <Stack gap={0} pt="xl" className={classes.rail}>
       {entries.map((e) => (
@@ -495,7 +505,7 @@ function RailEntries({
 }
 
 /** A titled part of the sidebar that opens and closes. */
-function Section({
+export function Section({
   title,
   icon,
   defaultOpened = true,
@@ -541,7 +551,7 @@ function Section({
   );
 }
 
-function Failed({ what, error }: { what: string; error: Error }) {
+export function Failed({ what, error }: { what: string; error: Error }) {
   return (
     <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
       {what} could not be loaded. {error.message}
@@ -549,16 +559,17 @@ function Failed({ what, error }: { what: string; error: Error }) {
   );
 }
 
-function Attachments({
-  password,
+/** An item's attachments, with a drop zone for more when it can be changed. */
+export function Attachments({
+  owner,
   writable,
 }: {
-  password: string;
+  owner: ItemOwner;
   writable: boolean;
 }) {
-  const list = useQuery(attachmentsQueryOptions(password));
-  const upload = useUploadAttachments(password);
-  const remove = useDeleteAttachment(password);
+  const list = useQuery(attachmentsQueryOptions(owner));
+  const upload = useUploadAttachments(owner);
+  const remove = useDeleteAttachment(owner);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
 
   return (
@@ -836,22 +847,25 @@ function RelatedName({
   );
 }
 
-function RelatedItems({
+/** An item's related items; `self` is its own "kind:id", never offered. */
+export function RelatedItems({
   organization,
-  password: p,
+  owner,
+  self,
   writable,
 }: {
   organization: string;
-  password: PasswordDetail;
+  owner: ItemOwner;
+  self: string;
   writable: boolean;
 }) {
-  const related = useQuery(relatedQueryOptions(p.id));
-  const add = useAddRelated(p.id);
+  const related = useQuery(relatedQueryOptions(owner));
+  const add = useAddRelated(owner);
   const remove = useRemoveRelated();
   const linked = new Set(
     (related.data ?? []).map((r) => `${r.item_type}:${r.item_id}`),
   );
-  linked.add(`password:${p.id}`);
+  linked.add(self);
 
   return (
     <Stack gap="xs">
@@ -1090,12 +1104,69 @@ function Security({
   password: PasswordDetail;
   writable: boolean;
 }) {
-  const me = useCurrentUser();
-  const mine = p.created_by === me.id;
   const update = useUpdatePassword();
+  return (
+    <AccessControl
+      noun="password"
+      organization={organization}
+      organizationName={organizationName}
+      current={{
+        access: p.access,
+        userIds: p.access_user_ids,
+        groupIds: p.access_group_ids,
+        createdBy: p.created_by,
+      }}
+      writable={writable}
+      pending={update.isPending}
+      error={update.error}
+      onSave={(body) => {
+        update.mutate({ id: p.id, body });
+      }}
+    />
+  );
+}
+
+/** Who can access an item now. */
+export interface CurrentAccess {
+  access: AccessLevel;
+  userIds: readonly string[];
+  groupIds: readonly string[];
+  createdBy: string | null;
+}
+
+/**
+ * Who can access an item: everyone in the organization, specific groups and
+ * users, or only its creator. Everyone and Only me save at once; the lists
+ * wait for Save Access.
+ */
+export function AccessControl({
+  noun,
+  organization,
+  organizationName,
+  current: p,
+  writable,
+  pending,
+  error,
+  onSave,
+}: {
+  noun: string;
+  organization: string;
+  organizationName: string;
+  current: CurrentAccess;
+  writable: boolean;
+  pending: boolean;
+  error: Error | null;
+  onSave: (body: {
+    access: AccessLevel;
+    access_user_ids: string[];
+    access_group_ids: string[];
+  }) => void;
+}) {
+  const me = useCurrentUser();
+  const mine = p.createdBy === me.id;
   const [level, setLevel] = useState<AccessLevel>(p.access);
-  const [users, setUsers] = useState<string[]>(p.access_user_ids);
-  const [groups, setGroups] = useState<string[]>(p.access_group_ids);
+  const [users, setUsers] = useState<string[]>([...p.userIds]);
+  const [groups, setGroups] = useState<string[]>([...p.groupIds]);
   const options = useQuery({
     ...accessOptionsQueryOptions(organization),
     enabled: level === "specific",
@@ -1105,24 +1176,21 @@ function Security({
   const dirty =
     level === "specific" &&
     (p.access !== "specific" ||
-      !same(users, p.access_user_ids) ||
-      !same(groups, p.access_group_ids));
+      !same(users, p.userIds) ||
+      !same(groups, p.groupIds));
 
   const save = (access: AccessLevel) => {
-    update.mutate({
-      id: p.id,
-      body: {
-        access,
-        access_user_ids: access === "specific" ? users : [],
-        access_group_ids: access === "specific" ? groups : [],
-      },
+    onSave({
+      access,
+      access_user_ids: access === "specific" ? users : [],
+      access_group_ids: access === "specific" ? groups : [],
     });
   };
 
   return (
     <Stack gap="md">
       <Radio.Group
-        aria-label="Who can access this password"
+        aria-label={`Who can access this ${noun}`}
         value={level}
         onChange={(value) => {
           const next = value;
@@ -1138,14 +1206,14 @@ function Security({
             label={
               <>
                 All Papyrus users with access to{" "}
-                <strong>{organizationName}</strong> can access this password
+                <strong>{organizationName}</strong> can access this {noun}
               </>
             }
           />
           <Radio
             value="specific"
             disabled={!writable}
-            label="Specific groups and/or users can access this password"
+            label={`Specific groups and/or users can access this ${noun}`}
           />
           <Radio
             value="private"
@@ -1154,7 +1222,7 @@ function Security({
               <Group gap={6} wrap="nowrap">
                 <span>{mine ? "Only me" : "Only the user who created it"}</span>
                 <Tooltip
-                  label="Administrators can see every password in the organizations they access."
+                  label={`Administrators can see every ${noun} in the organizations they access.`}
                   multiline
                   w="16rem"
                 >
@@ -1218,14 +1286,14 @@ function Security({
                 variant="default"
                 onClick={() => {
                   setLevel(p.access);
-                  setUsers(p.access_user_ids);
-                  setGroups(p.access_group_ids);
+                  setUsers([...p.userIds]);
+                  setGroups([...p.groupIds]);
                 }}
               >
                 Cancel
               </Button>
               <Button
-                loading={update.isPending}
+                loading={pending}
                 onClick={() => {
                   save("specific");
                 }}
@@ -1236,9 +1304,9 @@ function Security({
           )}
         </Stack>
       )}
-      {update.isError && (
+      {error !== null && (
         <Text size="sm" c="red">
-          {update.error.message}
+          {error.message}
         </Text>
       )}
     </Stack>

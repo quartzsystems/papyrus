@@ -36,3 +36,15 @@ window.ResizeObserver = ResizeObserverStub;
 window.HTMLElement.prototype.scrollIntoView = () => undefined;
 
 window.scrollTo = () => undefined;
+
+// CodeMirror measures text with ranges, which jsdom does not lay out.
+if (typeof Range !== "undefined" && !("getClientRects" in Range.prototype)) {
+  const none = () => {
+    const list: DOMRect[] = [];
+    return Object.assign(list, { item: () => null }) as unknown as DOMRectList;
+  };
+  Object.defineProperty(Range.prototype, "getClientRects", { value: none });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    value: () => new DOMRect(0, 0, 0, 0),
+  });
+}

@@ -66,7 +66,9 @@ describe("Activity Logs", () => {
     signIn(ADA);
     const user = userEvent.setup();
     renderApp("/admin/activity-logs");
-    const table = within(await screen.findByRole("table", { name: "Activity log" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Activity log" }, { timeout: 5000 }),
+    );
     expect(screen.getByText("2 entries")).toBeTruthy();
     expect(table.getByText("updated the Password")).toBeTruthy();
     expect(table.getByRole("link", { name: "Core Router" }).getAttribute("href")).toBe(

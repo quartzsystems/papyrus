@@ -1,0 +1,31 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* A written document fills the page beside its sidebar, with a margin. */
+.page {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg) var(--mantine-spacing-xl);
+  max-width: calc(80rem * var(--mantine-scale));
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.nameField {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: calc(40rem * var(--mantine-scale));
+}
+
+.saveStatus {
+  white-space: nowrap;
+}
+
+.previewPanel {
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  padding: var(--mantine-spacing-lg);
+}
