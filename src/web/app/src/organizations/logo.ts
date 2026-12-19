@@ -6,13 +6,19 @@
 export const LOGO_SIZE = 256;
 /** The largest file accepted before shrinking. */
 export const MAX_LOGO_FILE_BYTES = 10 * 1024 * 1024;
-export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
+export const LOGO_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+];
 
 /**
- * Draws an image file at most LOGO_SIZE on its longer side and returns it as a
+ * Draws an image file at most `size` (LOGO_SIZE unless given) on its longer side and returns it as a
  * PNG: small enough to store, and never an SVG (which can carry script).
  */
-export async function prepareLogo(file: File): Promise<Blob> {
+export async function prepareLogo(file: File, size = LOGO_SIZE): Promise<Blob> {
   if (!LOGO_TYPES.includes(file.type)) {
     throw new Error("Choose a PNG, JPEG, WebP, GIF or SVG image.");
   }
@@ -24,9 +30,9 @@ export async function prepareLogo(file: File): Promise<Blob> {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const width = image.naturalWidth || LOGO_SIZE;
-    const height = image.naturalHeight || LOGO_SIZE;
-    const scale = Math.min(1, LOGO_SIZE / Math.max(width, height));
+    const width = image.naturalWidth || size;
+    const height = image.naturalHeight || size;
+    const scale = Math.min(1, size / Math.max(width, height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));

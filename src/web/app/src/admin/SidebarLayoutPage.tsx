@@ -67,9 +67,9 @@ export function SidebarLayoutPage() {
       <Stack gap={4}>
         <Title order={1}>Organization Sidebar</Title>
         <Text size="sm" c="dimmed" maw="48rem">
-          The headers in the sidebar inside an organization, and the pages under each. Every
-          organization shows the default layout unless it has one of its own. Home is always
-          first; a page under no header is not listed.
+          The headers in the sidebar inside an organization, and the pages under
+          each. Every organization shows the default layout unless it has one of
+          its own. Home is always first; a page under no header is not listed.
         </Text>
       </Stack>
       <Select
@@ -91,7 +91,11 @@ export function SidebarLayoutPage() {
       {scope === DEFAULT ? (
         <DefaultLayout />
       ) : (
-        <OrganizationLayout key={scope} shortId={scope} name={chosen?.name ?? "This organization"} />
+        <OrganizationLayout
+          key={scope}
+          shortId={scope}
+          name={chosen?.name ?? "This organization"}
+        />
       )}
     </Stack>
   );
@@ -100,7 +104,12 @@ export function SidebarLayoutPage() {
 function Loading({ error }: { error: Error | null }) {
   if (error !== null) {
     return (
-      <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="48rem">
+      <Alert
+        color="red"
+        variant="light"
+        icon={<IconAlertCircle aria-hidden />}
+        maw="48rem"
+      >
         The layout could not be loaded. {error.message}
       </Alert>
     );
@@ -138,7 +147,13 @@ function DefaultLayout() {
   );
 }
 
-function OrganizationLayout({ shortId, name }: { shortId: string; name: string }) {
+function OrganizationLayout({
+  shortId,
+  name,
+}: {
+  shortId: string;
+  name: string;
+}) {
   const layout = useQuery(organizationSidebarQueryOptions(shortId));
   const save = useSaveOrganizationSidebar(shortId);
   const reset = useResetOrganizationSidebar(shortId);
@@ -149,8 +164,8 @@ function OrganizationLayout({ shortId, name }: { shortId: string; name: string }
     return (
       <Stack gap="md" maw="48rem">
         <Alert variant="light" color="gray">
-          {name} shows the default layout. Customize it to give {name} a layout of its own; later
-          changes to the default will not apply to it.
+          {name} shows the default layout. Customize it to give {name} a layout
+          of its own; later changes to the default will not apply to it.
         </Alert>
         <Group>
           <Button
@@ -214,7 +229,11 @@ interface Draft {
 
 let nextKey = 1;
 const draft = (layout: SidebarLayout): Draft[] =>
-  layout.groups.map((g) => ({ key: nextKey++, title: g.title, items: [...g.items] }));
+  layout.groups.map((g) => ({
+    key: nextKey++,
+    title: g.title,
+    items: [...g.items],
+  }));
 const plain = (d: readonly Draft[]): SidebarLayout => ({
   groups: d.map((g) => ({ title: g.title.trim(), items: g.items })),
 });
@@ -224,7 +243,11 @@ function titleProblem(d: readonly Draft[], i: number): string | null {
   const title = d[i]?.title.trim() ?? "";
   if (title === "") return "Enter a name.";
   if (title.length > 60) return "At most 60 characters.";
-  if (d.some((g, j) => j < i && g.title.trim().toLowerCase() === title.toLowerCase())) {
+  if (
+    d.some(
+      (g, j) => j < i && g.title.trim().toLowerCase() === title.toLowerCase(),
+    )
+  ) {
     return "Another header has this name.";
   }
   return null;
@@ -255,7 +278,8 @@ function LayoutEditor({
     setGroups(next);
     setJustSaved(false);
   };
-  const dirty = startDirty || JSON.stringify(plain(groups)) !== JSON.stringify(saved);
+  const dirty =
+    startDirty || JSON.stringify(plain(groups)) !== JSON.stringify(saved);
   const problems = groups.map((_, i) => titleProblem(groups, i));
   const valid = problems.every((p) => p === null);
   const shown = new Set(groups.flatMap((g) => g.items));
@@ -277,14 +301,19 @@ function LayoutEditor({
     edit(
       groups.map((g, j) => ({
         ...g,
-        items: [...g.items.filter((p) => p !== page), ...(j === to ? [page] : [])],
+        items: [
+          ...g.items.filter((p) => p !== page),
+          ...(j === to ? [page] : []),
+        ],
       })),
     );
   };
   const addHeader = () => {
     let n = 1;
     let title = "New Header";
-    while (groups.some((g) => g.title.trim().toLowerCase() === title.toLowerCase())) {
+    while (
+      groups.some((g) => g.title.trim().toLowerCase() === title.toLowerCase())
+    ) {
       n += 1;
       title = `New Header ${String(n)}`;
     }
@@ -295,12 +324,22 @@ function LayoutEditor({
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" maw="64rem">
       <Stack gap="md">
         {error !== null && (
-          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+          <Alert
+            color="red"
+            variant="light"
+            icon={<IconAlertCircle aria-hidden />}
+          >
             {error.message}
           </Alert>
         )}
         {groups.map((g, i) => (
-          <Paper key={g.key} withBorder p="sm" component="section" aria-label={`Header ${g.title}`}>
+          <Paper
+            key={g.key}
+            withBorder
+            p="sm"
+            component="section"
+            aria-label={`Header ${g.title}`}
+          >
             <Stack gap="xs">
               <Group gap="xs" wrap="nowrap" align="flex-start">
                 <TextInput
@@ -341,7 +380,10 @@ function LayoutEditor({
                     <IconArrowDown aria-hidden size="1rem" />
                   </ActionIcon>
                 </Tooltip>
-                <Tooltip label="Remove header; its pages are hidden" openDelay={400}>
+                <Tooltip
+                  label="Remove header; its pages are hidden"
+                  openDelay={400}
+                >
                   <ActionIcon
                     variant="subtle"
                     color="red"
@@ -360,11 +402,21 @@ function LayoutEditor({
                   No pages: the header is not shown.
                 </Text>
               )}
-              <Stack gap={2} component="ul" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              <Stack
+                gap={2}
+                component="ul"
+                style={{ listStyle: "none", padding: 0, margin: 0 }}
+              >
                 {g.items.map((page, k) => {
                   const { label, icon: Icon } = SIDEBAR_PAGES[page];
                   return (
-                    <Group key={page} component="li" gap="xs" wrap="nowrap" pl="xs">
+                    <Group
+                      key={page}
+                      component="li"
+                      gap="xs"
+                      wrap="nowrap"
+                      pl="xs"
+                    >
                       <Icon aria-hidden size="1rem" stroke={1.5} />
                       <Text size="sm" style={{ flex: 1 }}>
                         {label}
@@ -375,7 +427,10 @@ function LayoutEditor({
                         aria-label={`Move ${label} up`}
                         disabled={k === 0}
                         onClick={() => {
-                          update(i, (x) => ({ ...x, items: swap(x.items, k, k - 1) }));
+                          update(i, (x) => ({
+                            ...x,
+                            items: swap(x.items, k, k - 1),
+                          }));
                         }}
                       >
                         <IconArrowUp aria-hidden size="0.875rem" />
@@ -386,19 +441,28 @@ function LayoutEditor({
                         aria-label={`Move ${label} down`}
                         disabled={k === g.items.length - 1}
                         onClick={() => {
-                          update(i, (x) => ({ ...x, items: swap(x.items, k, k + 1) }));
+                          update(i, (x) => ({
+                            ...x,
+                            items: swap(x.items, k, k + 1),
+                          }));
                         }}
                       >
                         <IconArrowDown aria-hidden size="0.875rem" />
                       </ActionIcon>
                       <Menu position="bottom-end">
                         <Menu.Target>
-                          <ActionIcon variant="subtle" color="gray" aria-label={`More for ${label}`}>
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            aria-label={`More for ${label}`}
+                          >
                             <IconDots aria-hidden size="0.875rem" />
                           </ActionIcon>
                         </Menu.Target>
                         <Menu.Dropdown>
-                          {groups.length > 1 && <Menu.Label>Move to</Menu.Label>}
+                          {groups.length > 1 && (
+                            <Menu.Label>Move to</Menu.Label>
+                          )}
                           {groups.map((other, j) =>
                             j === i ? null : (
                               <Menu.Item
@@ -407,12 +471,16 @@ function LayoutEditor({
                                   place(page, j);
                                 }}
                               >
-                                {other.title.trim() === "" ? "(no name)" : other.title}
+                                {other.title.trim() === ""
+                                  ? "(no name)"
+                                  : other.title}
                               </Menu.Item>
                             ),
                           )}
                           <Menu.Item
-                            leftSection={<IconEyeOff aria-hidden size="0.875rem" />}
+                            leftSection={
+                              <IconEyeOff aria-hidden size="0.875rem" />
+                            }
                             onClick={() => {
                               place(page, null);
                             }}
@@ -449,16 +517,29 @@ function LayoutEditor({
                 Every page is listed.
               </Text>
             ) : (
-              <Stack gap={2} component="ul" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              <Stack
+                gap={2}
+                component="ul"
+                style={{ listStyle: "none", padding: 0, margin: 0 }}
+              >
                 {hidden.map((page) => {
                   const { label, icon: Icon } = SIDEBAR_PAGES[page];
                   return (
-                    <Group key={page} component="li" gap="xs" wrap="nowrap" pl="xs">
+                    <Group
+                      key={page}
+                      component="li"
+                      gap="xs"
+                      wrap="nowrap"
+                      pl="xs"
+                    >
                       <Icon aria-hidden size="1rem" stroke={1.5} />
                       <Text size="sm" c="dimmed" style={{ flex: 1 }}>
                         {label}
                       </Text>
-                      <Menu position="bottom-end" disabled={groups.length === 0}>
+                      <Menu
+                        position="bottom-end"
+                        disabled={groups.length === 0}
+                      >
                         <Menu.Target>
                           <Button
                             variant="subtle"
@@ -535,7 +616,14 @@ function LayoutEditor({
 /** How the sidebar will look. */
 function Preview({ groups }: { groups: readonly SidebarHeader[] }) {
   return (
-    <Paper withBorder p="sm" maw="18rem" component="figure" m={0} aria-label="Preview">
+    <Paper
+      withBorder
+      p="sm"
+      maw="18rem"
+      component="figure"
+      m={0}
+      aria-label="Preview"
+    >
       <Text size="xs" c="dimmed" mb="xs">
         Preview
       </Text>

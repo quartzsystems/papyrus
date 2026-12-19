@@ -20,17 +20,29 @@ export interface MockRequest {
   params?: { path?: Record<string, string>; query?: Record<string, unknown> };
 }
 
-type Handler = (body: unknown, request: MockRequest) => MockResult | Promise<MockResult>;
+type Handler = (
+  body: unknown,
+  request: MockRequest,
+) => MockResult | Promise<MockResult>;
 
 const handlers = new Map<string, Handler>();
 
 /** Answers `METHOD path` with `status` and `data` (or a problem body for errors). */
-export function respond(method: string, path: string, status: number, data?: unknown): void {
+export function respond(
+  method: string,
+  path: string,
+  status: number,
+  data?: unknown,
+): void {
   handlers.set(`${method} ${path}`, () => result(status, data));
 }
 
 /** Answers `METHOD path` with whatever `handler` returns. */
-export function respondWith(method: string, path: string, handler: Handler): void {
+export function respondWith(
+  method: string,
+  path: string,
+  handler: Handler,
+): void {
   handlers.set(`${method} ${path}`, handler);
 }
 
@@ -51,12 +63,25 @@ export function resetApi(): void {
   setCsrfToken.mockClear();
   setUnauthorizedHandler.mockClear();
   setEnrollmentRequiredHandler.mockClear();
+  // Papyrus's own look unless a test says otherwise.
+  respond("GET", "/api/v1/branding", 200, {
+    accent: null,
+    radius: "xs",
+    logo_url: null,
+  });
   // Every organization shows the built-in sidebar unless a test says otherwise.
   respond("GET", "/api/v1/organizations/{id}/sidebar", 200, {
     groups: [
       {
         title: "Primary",
-        items: ["contacts", "locations", "passwords", "documents", "vendors", "configurations"],
+        items: [
+          "contacts",
+          "locations",
+          "passwords",
+          "documents",
+          "vendors",
+          "configurations",
+        ],
       },
     ],
     customized: false,
@@ -66,7 +91,8 @@ export function resetApi(): void {
 function call(method: string) {
   return async (path: string, init?: MockRequest): Promise<MockResult> => {
     const handler = handlers.get(`${method} ${path}`);
-    if (handler === undefined) throw new Error(`unexpected request: ${method} ${path}`);
+    if (handler === undefined)
+      throw new Error(`unexpected request: ${method} ${path}`);
     return handler(init?.body, init ?? {});
   };
 }

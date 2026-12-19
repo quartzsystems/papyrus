@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select updated_at from instance_logo",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "instance_logo",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2c8cb5c74d3a382a27f66971d9a4c120bda2e17a8d7c11386ccd5582eff01e63"
+}

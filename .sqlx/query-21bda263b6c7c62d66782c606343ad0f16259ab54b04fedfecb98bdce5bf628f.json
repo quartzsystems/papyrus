@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from instance_logo",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "21bda263b6c7c62d66782c606343ad0f16259ab54b04fedfecb98bdce5bf628f"
+}

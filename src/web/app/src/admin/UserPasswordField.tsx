@@ -2,7 +2,16 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Alert, Button, Group, Input, Modal, PasswordInput, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Input,
+  Modal,
+  PasswordInput,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { IconAlertCircle, IconKey } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -78,7 +87,12 @@ function ResetPasswordModal({
     onClose();
   };
   return (
-    <Modal opened={user !== null} onClose={close} title="Reset Password" centered>
+    <Modal
+      opened={user !== null}
+      onClose={close}
+      title="Reset Password"
+      centered
+    >
       {user !== null && (
         <form
           noValidate
@@ -108,17 +122,25 @@ function ResetPasswordModal({
         >
           <Stack gap="md">
             {reset.isError && (
-              <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+              <Alert
+                color="red"
+                variant="light"
+                icon={<IconAlertCircle aria-hidden />}
+              >
                 {reset.error.message}
               </Alert>
             )}
             <Text size="sm">
-              Set a new password for <strong>{displayName(user)}</strong> ({user.email}). They are
-              signed out everywhere. {TEMPORARY_NOTE}
+              Set a new password for <strong>{displayName(user)}</strong> (
+              {user.email}). They are signed out everywhere. {TEMPORARY_NOTE}
             </Text>
             <PasswordInput
               label="Temporary password"
-              description={policy.data === undefined ? undefined : describePolicy(policy.data)}
+              description={
+                policy.data === undefined
+                  ? undefined
+                  : describePolicy(policy.data)
+              }
               autoComplete="new-password"
               data-autofocus
               value={password}

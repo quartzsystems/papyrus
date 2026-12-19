@@ -10,6 +10,7 @@ mod canvas;
 mod document;
 mod error;
 mod id;
+mod instance;
 mod item;
 mod markdown;
 mod organization;
@@ -35,6 +36,10 @@ pub use error::ValidationError;
 pub use id::{
     AuditId, GroupId, LocationId, OrganizationId, OrganizationStatusId, OrganizationTypeId, RoleId,
     SessionId, UserId,
+};
+pub use instance::{
+    BrandingSettings, CornerRadius, DEFAULT_SMTP_PORT, EmailSettings, MAX_SITE_URL_CHARS, SmtpAuth,
+    SmtpSecurity,
 };
 pub use item::{ItemType, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_NAME_CHARS, attachment_name};
 pub use markdown::{MAX_CONTENT_CHARS, clean as clean_markdown, document_content};

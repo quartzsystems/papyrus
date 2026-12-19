@@ -2,7 +2,17 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Alert, Badge, Button, Group, Input, Modal, Stack, Switch, Text } from "@mantine/core";
+import {
+  Alert,
+  Badge,
+  Button,
+  Group,
+  Input,
+  Modal,
+  Stack,
+  Switch,
+  Text,
+} from "@mantine/core";
 import { IconAlertCircle, IconShieldOff } from "@tabler/icons-react";
 import { useState } from "react";
 import { displayName } from "../auth/displayName";
@@ -17,7 +27,10 @@ interface Props {
   /** An administrator, and you may not manage administrators. */
   blocked: boolean;
   /** The form's "require" switch. */
-  required: { checked: boolean; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void };
+  required: {
+    checked: boolean;
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  };
 }
 
 /** In the user form: whether they use two-factor authentication, requiring it, and resetting it. */
@@ -86,7 +99,13 @@ export function UserMfaField({ user, isMe, blocked, required }: Props) {
   );
 }
 
-function ResetMfaModal({ user, onClose }: { user: User | null; onClose: () => void }) {
+function ResetMfaModal({
+  user,
+  onClose,
+}: {
+  user: User | null;
+  onClose: () => void;
+}) {
   const reset = useResetUserMfa();
   return (
     <Modal
@@ -101,14 +120,20 @@ function ResetMfaModal({ user, onClose }: { user: User | null; onClose: () => vo
       {user !== null && (
         <Stack gap="md">
           {reset.isError && (
-            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            <Alert
+              color="red"
+              variant="light"
+              icon={<IconAlertCircle aria-hidden />}
+            >
               {reset.error.message}
             </Alert>
           )}
           <Text size="sm">
-            Reset two-factor authentication for <strong>{displayName(user)}</strong> ({user.email})?
-            Their authenticator app and recovery codes stop working and they are signed out
-            everywhere. If it is required of them, they set it up again the next time they sign in.
+            Reset two-factor authentication for{" "}
+            <strong>{displayName(user)}</strong> ({user.email})? Their
+            authenticator app and recovery codes stop working and they are
+            signed out everywhere. If it is required of them, they set it up
+            again the next time they sign in.
           </Text>
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} data-autofocus>

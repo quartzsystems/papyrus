@@ -10,7 +10,13 @@ import type { User } from "../auth/session";
 import { useDeleteUser } from "./users";
 
 /** Asks before deleting `user`; closed while `user` is null. */
-export function DeleteUserModal({ user, onClose }: { user: User | null; onClose: () => void }) {
+export function DeleteUserModal({
+  user,
+  onClose,
+}: {
+  user: User | null;
+  onClose: () => void;
+}) {
   const remove = useDeleteUser();
   const { reset } = remove;
   // A failure from an earlier attempt is not shown for the next user.
@@ -19,17 +25,26 @@ export function DeleteUserModal({ user, onClose }: { user: User | null; onClose:
   }, [user, reset]);
 
   return (
-    <Modal opened={user !== null} onClose={onClose} title="Delete User" centered>
+    <Modal
+      opened={user !== null}
+      onClose={onClose}
+      title="Delete User"
+      centered
+    >
       {user !== null && (
         <Stack gap="md">
           {remove.isError && (
-            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            <Alert
+              color="red"
+              variant="light"
+              icon={<IconAlertCircle aria-hidden />}
+            >
               {remove.error.message}
             </Alert>
           )}
           <Text size="sm">
-            Delete <strong>{displayName(user)}</strong> ({user.email})? They are signed out at once
-            and can no longer sign in.
+            Delete <strong>{displayName(user)}</strong> ({user.email})? They are
+            signed out at once and can no longer sign in.
           </Text>
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} data-autofocus>

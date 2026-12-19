@@ -161,6 +161,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the instance looks. Anyone may ask, signed in or not: the sign-in page
+         *     is drawn with it.
+         */
+        get: operations["getBranding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The instance's own logo. Anyone may ask; the URL from `logo_url` changes
+         *     with the logo, so the response may be cached for good.
+         */
+        get: operations["getBrandingLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/document-folders/{id}": {
         parameters: {
             query?: never;
@@ -1591,6 +1631,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The branding settings, with the site URL. */
+        get: operations["getBrandingSettings"];
+        /** Change the accent colour, corners and site URL. */
+        put: operations["updateBrandingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Show this logo in place of Papyrus's. The body is the image itself: PNG,
+         *     JPEG or WebP, at most 512 KiB. The format is read from the file.
+         */
+        put: operations["setBrandingLogo"];
+        post?: never;
+        /** Go back to the Papyrus logo. */
+        delete: operations["removeBrandingLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The e-mail settings. */
+        get: operations["getEmailSettings"];
+        /** Change how e-mail is sent. The password is sealed before it is stored. */
+        put: operations["updateEmailSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a test message with the saved settings, to check them. */
+        post: operations["sendTestEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/organization-sidebar": {
         parameters: {
             query?: never;
@@ -1801,6 +1915,25 @@ export interface components {
              */
             size: number;
         };
+        /** @description The branding settings, as an administrator edits them. */
+        BrandingSettingsView: {
+            accent: string | null;
+            logo_url: string | null;
+            radius: components["schemas"]["CornerRadius"];
+            /**
+             * @description Where users reach this instance, such as `https://papyrus.example.com`.
+             *     Links in e-mail, such as password resets, lead there.
+             */
+            site_url: string | null;
+        };
+        /** @description How the instance looks: for every page, the sign-in page too. */
+        BrandingView: {
+            /** @description The accent colour, `#rrggbb`; null for the Papyrus green. */
+            accent: string | null;
+            /** @description The instance's own logo; null for the Papyrus one. */
+            logo_url: string | null;
+            radius: components["schemas"]["CornerRadius"];
+        };
         /** @description A built-in role. Names and descriptions belong to the client. */
         BuiltInRoleView: {
             permissions: components["schemas"]["PermissionView"][];
@@ -1893,6 +2026,11 @@ export interface components {
             /** @description Six digits; spaces are ignored. */
             code: string;
         };
+        /**
+         * @description How round corners are drawn.
+         * @enum {string}
+         */
+        CornerRadius: "none" | "xs" | "sm" | "md" | "lg";
         /** @description A new document. */
         CreateDocument: {
             /** Format: uuid */
@@ -2184,6 +2322,26 @@ export interface components {
              */
             updated_by: string | null;
             updated_by_name: string | null;
+        };
+        /**
+         * @description The e-mail settings. The password is never sent back: `password_set` says
+         *     whether there is one.
+         */
+        EmailSettingsView: {
+            auth: components["schemas"]["SmtpAuth"];
+            enabled: boolean;
+            from_address: string;
+            from_name: string;
+            host: string;
+            password_set: boolean;
+            /** Format: int32 */
+            port: number;
+            security: components["schemas"]["SmtpSecurity"];
+            username: string;
+        };
+        /** @description Who a test message goes to. */
+        EmailTest: {
+            to: string;
         };
         /** @description A password a document shows. */
         EmbeddedPasswordView: {
@@ -2924,6 +3082,16 @@ export interface components {
          * @enum {string}
          */
         SidebarPage: "contacts" | "locations" | "passwords" | "documents" | "vendors" | "configurations";
+        /**
+         * @description How Papyrus signs in to the mail server.
+         * @enum {string}
+         */
+        SmtpAuth: "password" | "none";
+        /**
+         * @description How the connection to the mail server is protected.
+         * @enum {string}
+         */
+        SmtpSecurity: "starttls" | "tls" | "none";
         /** @description How strong the passwords you can see are. */
         StrengthSummary: {
             /**
@@ -2948,6 +3116,14 @@ export interface components {
             otpauth_uri: string;
             /** @description Base32, for typing into the app. */
             secret: string;
+        };
+        /** @description New branding settings. The logo is set apart. */
+        UpdateBranding: {
+            /** @description `#rrggbb`, or null for the Papyrus green. */
+            accent?: string | null;
+            radius: components["schemas"]["CornerRadius"];
+            /** @description An `https://` or `http://` address, or null for none. */
+            site_url?: string | null;
         };
         /** @description Changes to a document. Absent fields stay as they are. */
         UpdateDocument: {
@@ -2975,6 +3151,20 @@ export interface components {
         UpdateDocumentStatus: {
             color?: string | null;
             name?: string | null;
+        };
+        /** @description New e-mail settings. */
+        UpdateEmailSettings: {
+            auth: components["schemas"]["SmtpAuth"];
+            enabled: boolean;
+            from_address: string;
+            from_name?: string;
+            host: string;
+            /** @description A new password; left out or null keeps the one saved. */
+            password?: string | null;
+            /** Format: int32 */
+            port: number;
+            security: components["schemas"]["SmtpSecurity"];
+            username?: string;
         };
         /** @description Changes to a folder. Absent fields stay as they are. */
         UpdateFolder: {
@@ -3435,6 +3625,57 @@ export interface operations {
             };
             /** @description Too many wrong codes; code entry is locked for a while */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBranding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The instance's look */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingView"];
+                };
+            };
+        };
+    };
+    getBrandingLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": number[];
+                    "image/jpeg": number[];
+                    "image/webp": number[];
+                };
+            };
+            /** @description The instance shows the Papyrus logo */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7972,6 +8213,325 @@ export interface operations {
             };
             /** @description The replacement is not manager, editor, creator or read_only */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBrandingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branding settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingSettingsView"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateBrandingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBranding"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingSettingsView"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    setBrandingLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The image file */
+        requestBody: {
+            content: {
+                "image/jpeg": number[];
+                "image/png": number[];
+                "image/webp": number[];
+            };
+        };
+        responses: {
+            /** @description The settings, with the new logo_url */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingSettingsView"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The image is larger than 512 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The file is not a PNG, JPEG or WebP image */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeBrandingLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings, without a logo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingSettingsView"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The e-mail settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettingsView"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEmailSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettingsView"];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sendTestEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTest"];
+            };
+        };
+        responses: {
+            /** @description The mail server took the message */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot manage settings */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sending e-mail is turned off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not an e-mail address */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail server refused it or could not be reached */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

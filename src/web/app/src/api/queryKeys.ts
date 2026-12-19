@@ -9,6 +9,10 @@ export const queryKeys = {
   mySessions: ["my-sessions"],
   passwordPolicy: ["password-policy"],
   securitySettings: ["settings", "security"],
+  /** The instance's look, for everyone; brandingSettings adds the site URL. */
+  branding: ["branding"],
+  brandingSettings: ["settings", "branding"],
+  emailSettings: ["settings", "email"],
   /** The default organization sidebar; organizations' own are under organizationSidebars. */
   defaultSidebar: ["settings", "organization-sidebar"],
   users: ["users"],

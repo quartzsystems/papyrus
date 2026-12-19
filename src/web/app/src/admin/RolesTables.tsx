@@ -2,13 +2,30 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { ActionIcon, Box, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { IconChevronDown, IconChevronRight, IconPencil, IconTrash } from "@tabler/icons-react";
+import {
+  ActionIcon,
+  Box,
+  Group,
+  Text,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconPencil,
+  IconTrash,
+} from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { DataTable, type Column } from "../components/DataTable";
 import { PermissionChecklist } from "./PermissionChecklist";
-import { BUILT_IN_ORDER, BUILT_IN_ROLES, GRANTABLE_COUNT, type BuiltInRoleKey } from "./roles";
+import {
+  BUILT_IN_ORDER,
+  BUILT_IN_ROLES,
+  GRANTABLE_COUNT,
+  type BuiltInRoleKey,
+} from "./roles";
 import type { CustomRole, Roles } from "./rolesQueries";
 
 function users(count: number) {
@@ -92,7 +109,8 @@ export function CustomRolesTable({
   if (roles.length === 0) {
     return (
       <Text size="sm" c="dimmed">
-        No custom roles yet. A custom role has exactly the permissions you choose.
+        No custom roles yet. A custom role has exactly the permissions you
+        choose.
       </Text>
     );
   }
@@ -124,7 +142,8 @@ export function CustomRolesTable({
       key: "permissions",
       header: "Permissions",
       sortValue: (r) => r.permissions.length,
-      render: (role) => `${String(role.permissions.length)} of ${String(GRANTABLE_COUNT)}`,
+      render: (role) =>
+        `${String(role.permissions.length)} of ${String(GRANTABLE_COUNT)}`,
     },
     {
       key: "users",

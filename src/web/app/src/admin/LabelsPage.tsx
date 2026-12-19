@@ -15,7 +15,12 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconAlertCircle, IconArchive, IconPencil, IconPlus } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconArchive,
+  IconPencil,
+  IconPlus,
+} from "@tabler/icons-react";
 import { useState } from "react";
 import { RequirePermission } from "../auth/guards";
 import { DataTable, type Column } from "../components/DataTable";
@@ -79,7 +84,10 @@ function Labels({ list }: { list: LabelList }) {
       align: "right",
       render: (l) => (
         <Group gap={4} justify="flex-end" wrap="nowrap">
-          <Tooltip label={list.withColor === true ? "Edit" : "Rename"} openDelay={400}>
+          <Tooltip
+            label={list.withColor === true ? "Edit" : "Rename"}
+            openDelay={400}
+          >
             <ActionIcon
               variant="subtle"
               color="gray"
@@ -122,17 +130,25 @@ function Labels({ list }: { list: LabelList }) {
         </Button>
       </Group>
       <Text size="sm" c="dimmed">
-        {text.description} {text.renameNote} Archiving one stops it being offered;{" "}
-        {text.holder[1]} that have it keep it.
+        {text.description} {text.renameNote} Archiving one stops it being
+        offered; {text.holder[1]} that have it keep it.
       </Text>
       {labels.isPending && (
         <Center py="xl">
-          <Loader size="sm" aria-label={`Loading ${text.title.toLowerCase()}`} />
+          <Loader
+            size="sm"
+            aria-label={`Loading ${text.title.toLowerCase()}`}
+          />
         </Center>
       )}
       {labels.isError && (
-        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
-          The {text.title.toLowerCase()} could not be loaded. {labels.error.message}
+        <Alert
+          color="red"
+          variant="light"
+          icon={<IconAlertCircle aria-hidden />}
+        >
+          The {text.title.toLowerCase()} could not be loaded.{" "}
+          {labels.error.message}
         </Alert>
       )}
       {labels.data !== undefined &&

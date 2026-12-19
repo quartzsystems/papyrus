@@ -56,7 +56,8 @@ export const LABEL_KIND_TEXT: Record<AdminLabelKind, LabelKindText> = {
     holder: ["password", "passwords"],
     countHeader: "Passwords",
     offered: "as a category for passwords",
-    renameNote: "Passwords in every organization that have it get the new name.",
+    renameNote:
+      "Passwords in every organization that have it get the new name.",
   },
   documentStatus: {
     title: "Document Statuses",

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into instance_logo (content_type, data)\n           values ($1, $2)\n           on conflict (singleton) do update\n               set content_type = excluded.content_type,\n                   data = excluded.data,\n                   updated_at = greatest(now(), instance_logo.updated_at + interval '1 millisecond')\n           returning updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "instance_logo",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9ae235f2c8e91870dd2fa4a2e96262dcf5a8da45b7fa331cb60150dbf6c1f2ea"
+}

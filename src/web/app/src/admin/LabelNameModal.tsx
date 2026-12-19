@@ -64,20 +64,32 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
     resetRename();
   }, [editing, setValues, resetDirty, clearErrors, resetCreate, resetRename]);
 
-  const isTaken = (e: Error) => e instanceof ApiProblem && e.code === "name_taken";
+  const isTaken = (e: Error) =>
+    e instanceof ApiProblem && e.code === "name_taken";
   const onError = (e: Error) => {
-    if (isTaken(e)) form.setFieldError("name", `There is already a ${text.noun} with this name.`);
+    if (isTaken(e))
+      form.setFieldError(
+        "name",
+        `There is already a ${text.noun} with this name.`,
+      );
   };
   const submit = form.onSubmit(({ name, color }) => {
-    const input = { name: name.trim(), ...(list.withColor === true ? { color } : {}) };
+    const input = {
+      name: name.trim(),
+      ...(list.withColor === true ? { color } : {}),
+    };
     if (editing === "new") {
       create.mutate(input, { onSuccess: onClose, onError });
     } else if (editing !== null) {
-      rename.mutate({ id: editing.id, ...input }, { onSuccess: onClose, onError });
+      rename.mutate(
+        { id: editing.id, ...input },
+        { onSuccess: onClose, onError },
+      );
     }
   });
   // A taken name shows under the field; anything else above the form.
-  const failure = save.error !== null && !isTaken(save.error) ? save.error : null;
+  const failure =
+    save.error !== null && !isTaken(save.error) ? save.error : null;
 
   const title =
     editing === "new"
@@ -90,7 +102,11 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           {failure !== null && (
-            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            <Alert
+              color="red"
+              variant="light"
+              icon={<IconAlertCircle aria-hidden />}
+            >
               {failure.message}
             </Alert>
           )}
@@ -117,8 +133,14 @@ export function LabelNameModal({ list, editing, onClose }: Props) {
                           form.setFieldValue("color", c);
                         }}
                       >
-                        <ColorSwatch color={statusColor(c)} size="1.5rem" c="white">
-                          {on && <IconCheck aria-hidden size="0.875rem" stroke={3} />}
+                        <ColorSwatch
+                          color={statusColor(c)}
+                          size="1.5rem"
+                          c="white"
+                        >
+                          {on && (
+                            <IconCheck aria-hidden size="0.875rem" stroke={3} />
+                          )}
                         </ColorSwatch>
                       </UnstyledButton>
                     </Tooltip>

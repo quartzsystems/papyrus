@@ -18,7 +18,13 @@ import {
   Title,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { IconAlertCircle, IconCheck, IconMail, IconPalette, IconShieldLock } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconCheck,
+  IconMail,
+  IconPalette,
+  IconShieldLock,
+} from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -26,6 +32,8 @@ import { RequirePermission, useCurrentUser } from "../auth/guards";
 import { MIN_LENGTH_RANGE, describePolicy } from "../auth/passwordPolicy";
 import { sessionQueryOptions } from "../auth/session";
 import { usePageTitle } from "../components/usePageTitle";
+import { BrandingTab } from "./BrandingTab";
+import { EmailTab } from "./EmailTab";
 import {
   securitySettingsQueryOptions,
   useUpdateSecuritySettings,
@@ -48,33 +56,37 @@ function Settings() {
       <Title order={1}>Settings</Title>
       <Tabs defaultValue="branding" keepMounted={false}>
         <Tabs.List>
-          <Tabs.Tab value="branding" leftSection={<IconPalette size="1rem" aria-hidden />}>
+          <Tabs.Tab
+            value="branding"
+            leftSection={<IconPalette size="1rem" aria-hidden />}
+          >
             Branding
           </Tabs.Tab>
-          <Tabs.Tab value="security" leftSection={<IconShieldLock size="1rem" aria-hidden />}>
+          <Tabs.Tab
+            value="security"
+            leftSection={<IconShieldLock size="1rem" aria-hidden />}
+          >
             Security
           </Tabs.Tab>
-          <Tabs.Tab value="email" leftSection={<IconMail size="1rem" aria-hidden />}>
+          <Tabs.Tab
+            value="email"
+            leftSection={<IconMail size="1rem" aria-hidden />}
+          >
             Email
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="branding" pt="md">
-          <NotBuilt />
+          <BrandingTab />
         </Tabs.Panel>
         <Tabs.Panel value="security" pt="md">
           <SecurityTab />
         </Tabs.Panel>
         <Tabs.Panel value="email" pt="md">
-          <NotBuilt />
+          <EmailTab />
         </Tabs.Panel>
       </Tabs>
     </Stack>
   );
-}
-
-/** A tab whose settings are not built yet. */
-function NotBuilt() {
-  return <Text c="dimmed">This section is not built yet.</Text>;
 }
 
 function SecurityTab() {
@@ -88,7 +100,12 @@ function SecurityTab() {
   }
   if (settings.isError) {
     return (
-      <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />} maw="40rem">
+      <Alert
+        color="red"
+        variant="light"
+        icon={<IconAlertCircle aria-hidden />}
+        maw="40rem"
+      >
         The settings could not be loaded. {settings.error.message}
       </Alert>
     );
@@ -112,7 +129,9 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
     validate: {
       password_policy: {
         min_length: (v) =>
-          Number.isInteger(v) && v >= MIN_LENGTH_RANGE.min && v <= MIN_LENGTH_RANGE.max
+          Number.isInteger(v) &&
+          v >= MIN_LENGTH_RANGE.min &&
+          v <= MIN_LENGTH_RANGE.max
             ? null
             : `Enter a number from ${String(MIN_LENGTH_RANGE.min)} to ${String(MIN_LENGTH_RANGE.max)}.`,
       },
@@ -126,7 +145,8 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
     },
   });
   const values = form.getValues();
-  const policyKey = (k: keyof SecuritySettings["password_policy"]) => `password_policy.${k}`;
+  const policyKey = (k: keyof SecuritySettings["password_policy"]) =>
+    `password_policy.${k}`;
 
   const submit = form.onSubmit((v) => {
     update.mutate(v, {
@@ -135,8 +155,15 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
         form.setValues(s);
         setJustSaved(true);
         // Requiring MFA applies to whoever saved it, too.
-        if (queryClient.getQueryData(sessionQueryOptions.queryKey)?.mfa_enrollment_required) {
-          void navigate({ to: "/login", search: { redirect: "/admin/settings" }, replace: true });
+        if (
+          queryClient.getQueryData(sessionQueryOptions.queryKey)
+            ?.mfa_enrollment_required
+        ) {
+          void navigate({
+            to: "/login",
+            search: { redirect: "/admin/settings" },
+            replace: true,
+          });
         }
       },
     });
@@ -146,7 +173,11 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
     <form onSubmit={submit} noValidate>
       <Stack gap="md" maw="40rem">
         {update.isError && (
-          <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+          <Alert
+            color="red"
+            variant="light"
+            icon={<IconAlertCircle aria-hidden />}
+          >
             {update.error.message}
           </Alert>
         )}
@@ -163,9 +194,13 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
               {...form.getInputProps("require_mfa", { type: "checkbox" })}
             />
             {values.require_mfa && !saved.require_mfa && !me.mfa_enabled && (
-              <Alert color="yellow" variant="light" icon={<IconAlertCircle aria-hidden />}>
-                You have not set up two-factor authentication yourself. After saving, you will set
-                it up before you can continue.
+              <Alert
+                color="yellow"
+                variant="light"
+                icon={<IconAlertCircle aria-hidden />}
+              >
+                You have not set up two-factor authentication yourself. After
+                saving, you will set it up before you can continue.
               </Alert>
             )}
           </Stack>
@@ -195,22 +230,30 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
               <Checkbox
                 label="Require an uppercase letter (A–Z)"
                 key={form.key(policyKey("require_uppercase"))}
-                {...form.getInputProps(policyKey("require_uppercase"), { type: "checkbox" })}
+                {...form.getInputProps(policyKey("require_uppercase"), {
+                  type: "checkbox",
+                })}
               />
               <Checkbox
                 label="Require a lowercase letter (a–z)"
                 key={form.key(policyKey("require_lowercase"))}
-                {...form.getInputProps(policyKey("require_lowercase"), { type: "checkbox" })}
+                {...form.getInputProps(policyKey("require_lowercase"), {
+                  type: "checkbox",
+                })}
               />
               <Checkbox
                 label="Require a digit (0–9)"
                 key={form.key(policyKey("require_digit"))}
-                {...form.getInputProps(policyKey("require_digit"), { type: "checkbox" })}
+                {...form.getInputProps(policyKey("require_digit"), {
+                  type: "checkbox",
+                })}
               />
               <Checkbox
                 label="Require a symbol, such as ! or #"
                 key={form.key(policyKey("require_symbol"))}
-                {...form.getInputProps(policyKey("require_symbol"), { type: "checkbox" })}
+                {...form.getInputProps(policyKey("require_symbol"), {
+                  type: "checkbox",
+                })}
               />
             </Stack>
             {Number.isInteger(values.password_policy.min_length) && (
@@ -242,7 +285,11 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
         </Paper>
 
         <Group gap="sm">
-          <Button type="submit" loading={update.isPending} disabled={!form.isDirty()}>
+          <Button
+            type="submit"
+            loading={update.isPending}
+            disabled={!form.isDirty()}
+          >
             Save
           </Button>
           <Button

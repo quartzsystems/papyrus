@@ -2,14 +2,27 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { Alert, Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Modal,
+  Select,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useState } from "react";
 import { BUILT_IN_ROLES } from "./roles";
 import { useDeleteRole, type CustomRole } from "./rolesQueries";
 
 type Replacement = "manager" | "editor" | "creator" | "read_only";
-const REPLACEMENTS: readonly Replacement[] = ["manager", "editor", "creator", "read_only"];
+const REPLACEMENTS: readonly Replacement[] = [
+  "manager",
+  "editor",
+  "creator",
+  "read_only",
+];
 
 /** Asks before deleting `role`, and which role its users get; closed while `role` is null. */
 export function DeleteRoleModal({
@@ -20,20 +33,37 @@ export function DeleteRoleModal({
   onClose: () => void;
 }) {
   return (
-    <Modal opened={role !== null} onClose={onClose} title="Delete Role" centered>
+    <Modal
+      opened={role !== null}
+      onClose={onClose}
+      title="Delete Role"
+      centered
+    >
       {/* Remounted for each role, so nothing carries over from the last one. */}
-      {role !== null && <DeleteRole key={role.id} role={role} onClose={onClose} />}
+      {role !== null && (
+        <DeleteRole key={role.id} role={role} onClose={onClose} />
+      )}
     </Modal>
   );
 }
 
-function DeleteRole({ role, onClose }: { role: CustomRole; onClose: () => void }) {
+function DeleteRole({
+  role,
+  onClose,
+}: {
+  role: CustomRole;
+  onClose: () => void;
+}) {
   const remove = useDeleteRole();
   const [replacement, setReplacement] = useState<Replacement>("read_only");
   return (
     <Stack gap="md">
       {remove.isError && (
-        <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+        <Alert
+          color="red"
+          variant="light"
+          icon={<IconAlertCircle aria-hidden />}
+        >
           {remove.error.message}
         </Alert>
       )}
@@ -47,7 +77,10 @@ function DeleteRole({ role, onClose }: { role: CustomRole; onClose: () => void }
               ? "1 user has this role. Give them instead"
               : `${String(role.user_count)} users have this role. Give them instead`
           }
-          data={REPLACEMENTS.map((value) => ({ value, label: BUILT_IN_ROLES[value].label }))}
+          data={REPLACEMENTS.map((value) => ({
+            value,
+            label: BUILT_IN_ROLES[value].label,
+          }))}
           value={replacement}
           onChange={(v) => {
             const next = REPLACEMENTS.find((r) => r === v);

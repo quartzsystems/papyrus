@@ -5,10 +5,12 @@
 pub mod activity_log;
 pub mod admin;
 pub mod auth;
+pub mod branding;
 pub mod canvas;
 pub mod document_content;
 pub mod document_statuses;
 pub mod documents;
+pub mod email;
 pub mod folders;
 pub mod groups;
 pub mod health;

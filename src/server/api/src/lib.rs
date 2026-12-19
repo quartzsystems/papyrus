@@ -14,6 +14,7 @@ pub mod client_ip;
 pub mod error;
 mod extract;
 mod hashing;
+mod mailer;
 pub mod rate_limit;
 mod routes;
 pub mod session;
@@ -141,6 +142,8 @@ fn public() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::ready::ready))
         .routes(routes!(routes::auth::login))
         .routes(routes!(routes::mfa::verify))
+        .routes(routes!(routes::branding::branding))
+        .routes(routes!(routes::branding::logo))
 }
 
 /// Routes that require a session (and CSRF on mutating methods).
@@ -161,6 +164,19 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::settings::update_security
         ))
         .routes(routes!(routes::settings::password_policy))
+        .routes(routes!(
+            routes::branding::settings,
+            routes::branding::update_settings
+        ))
+        .routes(routes!(
+            routes::branding::set_logo,
+            routes::branding::remove_logo
+        ))
+        .routes(routes!(
+            routes::email::settings,
+            routes::email::update_settings
+        ))
+        .routes(routes!(routes::email::send_test))
         .routes(routes!(
             routes::sidebar::default_layout,
             routes::sidebar::update_default_layout

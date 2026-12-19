@@ -442,12 +442,15 @@ async fn every_protected_route_requires_a_session(pool: PgPool) {
     let app = TestApp::new(pool);
     let doc = serde_json::to_value(api::openapi()).unwrap();
     // The second sign-in step is public too: it needs the __Secure-papyrus_mfa cookie,
-    // which the tests in mfa.rs cover.
+    // which the tests in mfa.rs cover. The instance's look and logo are public so
+    // the sign-in page can show them; branding_email.rs covers them.
     let public = [
         "/api/v1/health",
         "/api/v1/ready",
         "/api/v1/auth/login",
         "/api/v1/auth/mfa/verify",
+        "/api/v1/branding",
+        "/api/v1/branding/logo",
     ];
     let mut checked = 0;
     for (path, item) in doc["paths"].as_object().unwrap() {

@@ -22,17 +22,26 @@ export function DeleteGroupModal({
   }, [group, reset]);
 
   return (
-    <Modal opened={group !== null} onClose={onClose} title="Delete Group" centered>
+    <Modal
+      opened={group !== null}
+      onClose={onClose}
+      title="Delete Group"
+      centered
+    >
       {group !== null && (
         <Stack gap="md">
           {remove.isError && (
-            <Alert color="red" variant="light" icon={<IconAlertCircle aria-hidden />}>
+            <Alert
+              color="red"
+              variant="light"
+              icon={<IconAlertCircle aria-hidden />}
+            >
               {remove.error.message}
             </Alert>
           )}
           <Text size="sm">
-            Delete the group <strong>{group.name}</strong>? Its members lose the organizations it
-            gave them; their own accounts stay.
+            Delete the group <strong>{group.name}</strong>? Its members lose the
+            organizations it gave them; their own accounts stay.
           </Text>
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} data-autofocus>

@@ -28,12 +28,19 @@ export function organizationOptions(
     ...organizations.map((o) => ({ value: o.id, label: o.name })),
     ...chosen
       .filter((id) => !known.has(id))
-      .map((id) => ({ value: id, label: "Organization you cannot access", disabled: true })),
+      .map((id) => ({
+        value: id,
+        label: "Organization you cannot access",
+        disabled: true,
+      })),
   ];
 }
 
 export function userOptions(users: readonly User[]): Option[] {
-  return users.map((u) => ({ value: u.id, label: `${displayName(u)} (${u.email})` }));
+  return users.map((u) => ({
+    value: u.id,
+    label: `${displayName(u)} (${u.email})`,
+  }));
 }
 
 export function groupOptions(groups: readonly Group[]): Option[] {
@@ -43,5 +50,7 @@ export function groupOptions(groups: readonly Group[]): Option[] {
 /** "Acme, Globex +2", for table cells. */
 export function namesSummary(names: readonly string[], shown = 2): string {
   const head = names.slice(0, shown).join(", ");
-  return names.length > shown ? `${head} +${String(names.length - shown)}` : head;
+  return names.length > shown
+    ? `${head} +${String(names.length - shown)}`
+    : head;
 }

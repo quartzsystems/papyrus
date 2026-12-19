@@ -3,8 +3,10 @@
 // root directory of this project.
 
 import { Image, type MantineSize } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import logoUrl from "../assets/papyrus-logo-on-dark.svg";
 import markUrl from "../assets/papyrus-mark-color.svg";
+import { brandingQueryOptions } from "../branding/queries";
 import { PRODUCT_NAME } from "./usePageTitle";
 
 interface LogoProps {
@@ -18,11 +20,20 @@ interface LogoProps {
   hiddenFrom?: MantineSize;
 }
 
-/** The Papyrus logo, from the brand assets (dark-background variant). */
-export function Logo({ variant = "full", h, visibleFrom, hiddenFrom }: LogoProps) {
+/**
+ * The instance's own logo when Branding sets one, the same at every size;
+ * otherwise the Papyrus logo, from the brand assets (dark-background variant).
+ */
+export function Logo({
+  variant = "full",
+  h,
+  visibleFrom,
+  hiddenFrom,
+}: LogoProps) {
+  const own = useQuery(brandingQueryOptions).data?.logo_url ?? null;
   return (
     <Image
-      src={variant === "full" ? logoUrl : markUrl}
+      src={own ?? (variant === "full" ? logoUrl : markUrl)}
       alt={PRODUCT_NAME}
       h={h}
       w="auto"

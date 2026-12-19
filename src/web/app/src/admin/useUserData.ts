@@ -11,9 +11,18 @@ import { usersQueryOptions } from "./users";
 /** Users with the roles, groups and organizations they refer to. */
 export function useUserData() {
   return useQueries({
-    queries: [usersQueryOptions, rolesQueryOptions, groupsQueryOptions, organizationsQueryOptions],
+    queries: [
+      usersQueryOptions,
+      rolesQueryOptions,
+      groupsQueryOptions,
+      organizationsQueryOptions,
+    ],
     combine: ([users, roles, groups, organizations]) => ({
-      isPending: users.isPending || roles.isPending || groups.isPending || organizations.isPending,
+      isPending:
+        users.isPending ||
+        roles.isPending ||
+        groups.isPending ||
+        organizations.isPending,
       error: users.error ?? roles.error ?? groups.error ?? organizations.error,
       data:
         users.data !== undefined &&
