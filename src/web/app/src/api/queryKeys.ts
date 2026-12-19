@@ -44,6 +44,8 @@ export const queryKeys = {
   documentRevisions: ["documents", "revisions"],
   documentAccess: ["documents", "access"],
   documentPasswords: ["documents", "passwords"],
+  /** What a canvas holds, by document id. */
+  canvases: ["documents", "canvas"],
   /** A file document's contents, by document id: apart, so changes to documents do not fetch them again. */
   documentFiles: ["document-files"],
   /** The Admin list of document statuses, with counts. */

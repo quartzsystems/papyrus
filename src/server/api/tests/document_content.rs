@@ -306,6 +306,99 @@ async fn canvases_have_no_text(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "db::MIGRATOR")]
+async fn canvases_save_their_nodes(pool: PgPool) {
+    let w = world(pool).await;
+    let app = &w.app;
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/organizations/{}/documents", w.org),
+            Some(json!({ "name": "Rack", "kind": "canvas" })),
+            &w.ed,
+        )
+        .await;
+    let id = res.json()["id"].as_str().unwrap().to_owned();
+    let canvas = format!("/api/v1/documents/{id}/canvas");
+
+    let (status, empty) = app.get_as(&canvas, &w.ed).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(empty, json!({ "nodes": [], "editable": true }));
+    assert_eq!(app.get_as(&canvas, &w.ro).await.1["editable"], false);
+
+    let card = json!({ "id": "a", "kind": "card", "x": 20.0, "y": 40.0, "width": 240.0,
+                       "height": 60.0, "text": "**Core** switch", "color": "cyan",
+                       "shape": "diamond", "align": "center", "outline": "dashed" });
+    let group = json!({ "id": "g", "kind": "group", "x": 0.0, "y": 0.0, "width": 400.0,
+                        "height": 200.0, "text": "Rack 1" });
+    let body = json!({ "nodes": [group, card] });
+    let res = app
+        .send(Method::PUT, &canvas, Some(body.clone()), &w.ro)
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    let res = app
+        .send(Method::PUT, &canvas, Some(body.clone()), &w.ed)
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+    let (_, saved) = app.get_as(&canvas, &w.ro).await;
+    assert_eq!(saved["nodes"], body["nodes"]);
+    // Saving the same again records nothing.
+    app.send(Method::PUT, &canvas, Some(body), &w.ed).await;
+    assert_eq!(
+        actions(app, "document.canvas%").await,
+        ["document.canvas_save"]
+    );
+
+    // Broken rules, and pictures not attached to it, are refused.
+    for nodes in [
+        json!([{ "id": "a", "kind": "card", "x": 0, "y": 0, "width": 0, "height": 60 }]),
+        json!([{ "id": "a", "kind": "card", "x": 0, "y": 0, "width": 50, "height": 60,
+                 "color": "magenta" }]),
+        json!([{ "id": "m", "kind": "media", "x": 0, "y": 0, "width": 50, "height": 60,
+                 "attachment": "0192f0c4-0000-7000-8000-000000000001" }]),
+    ] {
+        let res = app
+            .send(Method::PUT, &canvas, Some(json!({ "nodes": nodes })), &w.ed)
+            .await;
+        assert_eq!(
+            res.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            res.json()
+        );
+    }
+    let res = app
+        .request_bytes(
+            Method::POST,
+            &format!("/api/v1/documents/{id}/attachments?name=rack.png"),
+            "image/png",
+            b"not really a png".to_vec(),
+            &[("cookie", &w.ed.cookie), ("x-csrf-token", &w.ed.csrf)],
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED);
+    let picture = res.json()[0]["id"].as_str().map_or_else(
+        || res.json()["id"].as_str().unwrap().to_owned(),
+        str::to_owned,
+    );
+    let media = json!({ "nodes": [{ "id": "m", "kind": "media", "x": 0, "y": 0,
+                                    "width": 50, "height": 60, "attachment": picture }] });
+    let res = app.send(Method::PUT, &canvas, Some(media), &w.ed).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.json());
+
+    // Written documents hold no nodes.
+    let doc = create_document(&w, "Notes", &w.ed).await;
+    let res = app
+        .send(
+            Method::PUT,
+            &format!("/api/v1/documents/{}/canvas", doc["id"].as_str().unwrap()),
+            Some(json!({ "nodes": [] })),
+            &w.ed,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+}
+
+#[sqlx::test(migrator = "db::MIGRATOR")]
 async fn access_hides_documents_everywhere(pool: PgPool) {
     let w = world(pool).await;
     let app = &w.app;

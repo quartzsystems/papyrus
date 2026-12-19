@@ -48,3 +48,26 @@ if (typeof Range !== "undefined" && !("getClientRects" in Range.prototype)) {
     value: () => new DOMRect(0, 0, 0, 0),
   });
 }
+
+// Nor pointer capture, which dragging on the canvas uses.
+if (!("setPointerCapture" in window.Element.prototype)) {
+  Object.assign(window.Element.prototype, {
+    setPointerCapture: () => undefined,
+    releasePointerCapture: () => undefined,
+    hasPointerCapture: () => false,
+  });
+}
+
+// Nor pointer events: as mouse events with a pointer id.
+if (typeof window.PointerEvent === "undefined") {
+  class PointerEventStub extends MouseEvent {
+    readonly pointerId: number;
+    readonly pointerType: string;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? "mouse";
+    }
+  }
+  window.PointerEvent = PointerEventStub as unknown as typeof PointerEvent;
+}

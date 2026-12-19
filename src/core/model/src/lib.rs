@@ -6,6 +6,7 @@
 
 mod access;
 mod avatar;
+mod canvas;
 mod document;
 mod error;
 mod id;
@@ -22,6 +23,10 @@ pub use access::{
     OrganizationAccess, Permission, PermissionSet, Role, RoleInput,
 };
 pub use avatar::{Avatar, ImageFormat, MAX_AVATAR_BYTES};
+pub use canvas::{
+    CanvasContent, CanvasNode, MAX_CANVAS_NODES, MAX_CANVAS_TEXT_CHARS, NodeKind, NodeShape,
+    OutlineStyle, TextAlign,
+};
 pub use document::{
     DOCUMENT_STATUS_COLORS, DocumentFileType, MAX_DOCUMENT_NAME_CHARS, MAX_DOCUMENT_STATUS_CHARS,
     MAX_TEXT_FILE_BYTES, document_file, document_name, document_status_color, document_status_name,

@@ -10,6 +10,8 @@ import { useState } from "react";
 import { ApiProblem } from "../../../../../api/problem";
 import { Canvas, canvasClasses } from "../../../../../canvas/Canvas";
 import { CanvasTitle } from "../../../../../canvas/CanvasTitle";
+import { CanvasEditor } from "../../../../../canvas/CanvasEditor";
+import { canvasQueryOptions } from "../../../../../canvas/queries";
 import { usePageTitle } from "../../../../../components/usePageTitle";
 import { DocumentActions, useDocumentRights } from "../../../../../documents/DocumentActions";
 import { DocumentSidebar } from "../../../../../documents/DocumentSidebar";
@@ -138,9 +140,10 @@ function CanvasView({
   const { shortId } = Route.useParams();
   const { canEdit, canArchive } = useDocumentRights(canvas, organizationArchived);
   const [editing, setEditing] = useState(false);
+  const content = useQuery(canvasQueryOptions(canvas.id));
 
-  return (
-    <Canvas id={canvas.id} label={canvas.name}>
+  const chrome = (
+    <>
       <div className={canvasClasses.title}>
         <Group gap="sm" wrap="nowrap">
           <CanvasTitle canvas={canvas} editable={canEdit && editing} />
@@ -154,13 +157,32 @@ function CanvasView({
       <DocumentActions
         organization={shortId}
         document={canvas}
-        canEdit={canEdit}
+        // Editable once what it holds has loaded, and if the server allows.
+        canEdit={canEdit && content.data?.editable === true}
         canArchive={canArchive}
         editing={editing}
         onEditing={setEditing}
         className={canvasClasses.toolbar}
       />
-    </Canvas>
+    </>
+  );
+  // What it holds loads apart; until then, the empty canvas.
+  if (content.data === undefined) {
+    return (
+      <Canvas id={canvas.id} label={canvas.name}>
+        {chrome}
+      </Canvas>
+    );
+  }
+  return (
+    <CanvasEditor
+      documentId={canvas.id}
+      label={canvas.name}
+      initial={content.data.nodes}
+      editing={editing && canEdit}
+    >
+      {chrome}
+    </CanvasEditor>
   );
 }
 

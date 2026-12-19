@@ -319,6 +319,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{id}/canvas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a canvas holds. */
+        get: operations["getCanvas"];
+        /** Save what a canvas holds, all of it. */
+        put: operations["saveCanvas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/content": {
         parameters: {
             query?: never;
@@ -1792,6 +1810,67 @@ export interface components {
              * @description Active users with the role.
              */
             user_count: number;
+        };
+        /** @enum {string} */
+        CanvasAlign: "left" | "center" | "right";
+        /**
+         * @description One thing on a canvas. Places and sizes are in canvas units: screen
+         *     pixels at 100%.
+         */
+        CanvasNode: {
+            align?: components["schemas"]["CanvasAlign"] | null;
+            /**
+             * Format: uuid
+             * @description The attachment of this canvas a media node shows.
+             */
+            attachment?: string | null;
+            /**
+             * @description `red`, `orange`, `yellow`, `green`, `cyan`, `purple` or `#rrggbb`;
+             *     absent for the default.
+             */
+            color?: string | null;
+            /**
+             * Format: double
+             * @description From 10 to 100,000.
+             */
+            height: number;
+            /** @description Made by the editor; unique on the canvas, 1 to 64 characters. */
+            id: string;
+            kind: components["schemas"]["CanvasNodeKind"];
+            outline?: components["schemas"]["CanvasOutline"] | null;
+            shape?: components["schemas"]["CanvasShape"] | null;
+            /** @description A card's Markdown, or a group's title. */
+            text?: string;
+            /**
+             * Format: double
+             * @description From 10 to 100,000.
+             */
+            width: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        /**
+         * @description What a node is.
+         * @enum {string}
+         */
+        CanvasNodeKind: "card" | "media" | "group";
+        /** @description What a canvas holds, drawn in order: later nodes are on top. */
+        CanvasNodes: {
+            nodes: components["schemas"]["CanvasNode"][];
+        };
+        /** @enum {string} */
+        CanvasOutline: "solid" | "dashed" | "dotted" | "none";
+        /**
+         * @description The outline of a card: the common shapes of diagrams.
+         * @enum {string}
+         */
+        CanvasShape: "rectangle" | "rounded" | "diamond" | "parallelogram" | "ellipse" | "process" | "document" | "cylinder";
+        /** @description A canvas, and whether the reader may change it. */
+        CanvasView: {
+            editable: boolean;
+            nodes: components["schemas"]["CanvasNode"][];
         };
         /** @description Your new sign-in password. */
         ChangePassword: {
@@ -3931,6 +4010,110 @@ export interface operations {
                 };
             };
             /** @description No usable file name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getCanvas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The canvas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasView"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a canvas */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saveCanvas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CanvasNodes"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanvasView"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such document */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Archived, or not a canvas */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Invalid input */
             422: {
                 headers: {
                     [name: string]: unknown;

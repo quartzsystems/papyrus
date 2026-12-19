@@ -3,7 +3,7 @@
 // root directory of this project.
 
 import { Button, Tooltip } from "@mantine/core";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import classes from "./Canvas.module.css";
 import {
   edgePan,
@@ -17,6 +17,15 @@ import {
   type Point,
   type Viewport,
 } from "./viewport";
+
+/** What the layer is drawn with. */
+export interface CanvasHelpers {
+  view: Viewport;
+  /** Where on the canvas a pointer event is. */
+  toCanvas: (e: { clientX: number; clientY: number }) => Point;
+  /** The surface's size, in pixels. */
+  size: () => { width: number; height: number };
+}
 
 const PERCENT = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
 
@@ -41,13 +50,32 @@ function savedView(id: string): Viewport {
 export function Canvas({
   id,
   label,
+  layer,
+  onSelect,
+  onMenu,
   children,
 }: {
   id: string;
   label: string;
+  /** What lies on the canvas, drawn above the grid and under `children`. */
+  layer?: (helpers: CanvasHelpers) => ReactNode;
+  /**
+   * A box dragged on the grid with the left button, from one corner to the
+   * other on the canvas; a click is a box with no size. `adding` with Shift
+   * or Ctrl held.
+   */
+  onSelect?: (from: Point, to: Point, adding: boolean) => void;
+  /** A right click that did not move the canvas: where on the canvas, and on the surface. */
+  onMenu?: (at: Point, screen: { x: number; y: number }) => void;
   children?: ReactNode;
 }) {
   const surface = useRef<HTMLDivElement>(null);
+  // The surface as state too, for the layer's helpers, which read it later.
+  const [surfaceEl, setSurfaceEl] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    surface.current = el;
+    setSurfaceEl(el);
+  }, []);
   const [view, setView] = useState<Viewport>(() => savedView(id));
 
   // Kept a moment after it stops moving, not on every step.
@@ -63,11 +91,20 @@ export function Canvas({
       window.clearTimeout(timer);
     };
   }, [id, view]);
-  const [drag, setDrag] = useState<{ pointer: number; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<{
+    pointer: number;
+    x: number;
+    y: number;
+    /** How far it has moved in all, in pixels, to tell a click from a drag. */
+    moved: number;
+  } | null>(null);
   // Its corners are on the canvas, so it stays put if the view moves under it.
-  const [selecting, setSelecting] = useState<{ pointer: number; from: Point; to: Point } | null>(
-    null,
-  );
+  const [selecting, setSelecting] = useState<{
+    pointer: number;
+    from: Point;
+    to: Point;
+    adding: boolean;
+  } | null>(null);
 
   // Where the pointer is on the surface while selecting, and the view as of
   // now, for the frames that move the canvas at its edges.
@@ -138,7 +175,7 @@ export function Canvas({
 
   return (
     <div
-      ref={surface}
+      ref={attach}
       role="application"
       aria-label={label}
       aria-roledescription="canvas"
@@ -152,7 +189,7 @@ export function Canvas({
           if (e.target !== e.currentTarget) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           const at = pointAt(e, view);
-          setSelecting({ pointer: e.pointerId, from: at, to: at });
+          setSelecting({ pointer: e.pointerId, from: at, to: at, adding: e.shiftKey || e.ctrlKey || e.metaKey });
           return;
         }
         // Middle or right button: move the canvas.
@@ -160,7 +197,7 @@ export function Canvas({
         // No autoscroll from the middle button.
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        setDrag({ pointer: e.pointerId, x: e.clientX, y: e.clientY });
+        setDrag({ pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 });
       }}
       onPointerMove={(e) => {
         if (selecting?.pointer === e.pointerId) {
@@ -170,12 +207,23 @@ export function Canvas({
         if (drag?.pointer !== e.pointerId) return;
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
-        setDrag({ ...drag, x: e.clientX, y: e.clientY });
+        setDrag({ ...drag, x: e.clientX, y: e.clientY, moved: drag.moved + Math.hypot(dx, dy) });
         setView((v) => pan(v, dx, dy));
       }}
       onPointerUp={(e) => {
-        if (drag?.pointer === e.pointerId) setDrag(null);
-        if (selecting?.pointer === e.pointerId) setSelecting(null);
+        if (drag?.pointer === e.pointerId) {
+          setDrag(null);
+          // A right click, not a drag: the menu.
+          if (e.button === 2 && drag.moved < 4 && onMenu !== undefined) {
+            const box = surface.current?.getBoundingClientRect();
+            const screen = { x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) };
+            onMenu(toWorld(view, screen.x, screen.y), screen);
+          }
+        }
+        if (selecting?.pointer === e.pointerId) {
+          setSelecting(null);
+          onSelect?.(selecting.from, selecting.to, selecting.adding);
+        }
       }}
       onPointerCancel={() => {
         setDrag(null);
@@ -185,6 +233,17 @@ export function Canvas({
         e.preventDefault();
       }}
     >
+      {layer?.({
+        view,
+        toCanvas: (e) => {
+          const box = surfaceEl?.getBoundingClientRect();
+          return toWorld(view, e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0));
+        },
+        size: () => ({
+          width: surfaceEl?.clientWidth ?? 0,
+          height: surfaceEl?.clientHeight ?? 0,
+        }),
+      })}
       {selecting !== null && (
         <div
           className={classes.selection}

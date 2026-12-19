@@ -1,0 +1,203 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+/* Everything on the canvas, in canvas units: the view moves and scales it. */
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.node {
+  position: absolute;
+  pointer-events: auto;
+
+  &[data-editable] {
+    cursor: grab;
+  }
+
+  &[data-selected] {
+    outline: calc(0.125rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
+    outline-offset: calc(0.1875rem * var(--mantine-scale));
+    border-radius: calc(0.25rem * var(--mantine-scale));
+  }
+}
+
+/* The shape, drawn under the text and stretched to the node. */
+.shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+
+  & path {
+    vector-effect: non-scaling-stroke;
+    stroke-width: calc(0.09375rem * var(--mantine-scale));
+  }
+}
+
+/* A card's text, in Markdown. */
+.text {
+  position: absolute;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: calc(0.5rem * var(--mantine-scale)) calc(0.75rem * var(--mantine-scale));
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--mantine-color-text);
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & > :last-child {
+    margin-bottom: 0;
+  }
+
+  & p,
+  & ul,
+  & ol,
+  & pre,
+  & blockquote {
+    margin-block: calc(0.25rem * var(--mantine-scale));
+  }
+
+  & h1,
+  & h2,
+  & h3,
+  & h4 {
+    margin-block: calc(0.25rem * var(--mantine-scale));
+    line-height: 1.2;
+  }
+
+  & h1 {
+    font-size: var(--mantine-font-size-xl);
+  }
+
+  & h2 {
+    font-size: var(--mantine-font-size-lg);
+  }
+
+  & h3,
+  & h4 {
+    font-size: var(--mantine-font-size-md);
+  }
+
+  & a {
+    color: var(--mantine-color-anchor);
+  }
+}
+
+/* Where a card's Markdown is typed. */
+.editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: calc(0.5rem * var(--mantine-scale)) calc(0.75rem * var(--mantine-scale));
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  color: var(--mantine-color-text);
+  background-color: var(--mantine-color-body);
+  border-radius: calc(0.25rem * var(--mantine-scale));
+  cursor: text;
+}
+
+/* A group's frame; its title sits above it. */
+.group {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(0.75rem * var(--mantine-scale));
+  border-width: calc(0.125rem * var(--mantine-scale));
+}
+
+.groupTitle {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: calc(0.25rem * var(--mantine-scale));
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--mantine-color-text);
+}
+
+.groupTitleInput {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: calc(0.25rem * var(--mantine-scale));
+  min-width: calc(12rem * var(--mantine-scale));
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  color: var(--mantine-color-text);
+  background-color: var(--mantine-color-body);
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  border-radius: calc(0.25rem * var(--mantine-scale));
+  padding-inline: calc(0.25rem * var(--mantine-scale));
+}
+
+.media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The squares on a selected node's sides and corners that resize it. */
+.handle {
+  position: absolute;
+  width: calc(0.625rem * var(--mantine-scale));
+  height: calc(0.625rem * var(--mantine-scale));
+  margin: calc(-0.3125rem * var(--mantine-scale));
+  background-color: var(--mantine-color-body);
+  border: calc(0.125rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
+  border-radius: calc(0.125rem * var(--mantine-scale));
+  pointer-events: auto;
+  z-index: 1;
+}
+
+/* Floating over the canvas, in screen pixels: the selection's toolbar and
+   the right-click menu's anchor. */
+.toolbar {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -100%);
+  padding: calc(0.25rem * var(--mantine-scale));
+  background-color: var(--mantine-color-body);
+  border: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* Saving, bottom left. */
+.status {
+  position: absolute;
+  left: var(--mantine-spacing-md);
+  bottom: var(--mantine-spacing-md);
+  z-index: 1;
+}

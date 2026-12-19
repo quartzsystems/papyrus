@@ -402,6 +402,32 @@ pub async fn save_draft<'e>(
     Ok(())
 }
 
+/// A canvas's stored nodes, as JSON; empty for none yet.
+pub async fn canvas<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<String, Error> {
+    sqlx::query_scalar!("select content from documents where id = $1", id)
+        .fetch_optional(ex)
+        .await?
+        .ok_or(Error::NotFound)
+}
+
+/// Saves a canvas's nodes, checked already, as changed now by `by`.
+pub async fn save_canvas<'e>(
+    ex: impl PgExecutor<'e>,
+    id: Uuid,
+    stored: &str,
+    by: UserId,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "update documents set content = $2, updated_at = now(), updated_by = $3 where id = $1",
+        id,
+        stored,
+        by.as_uuid(),
+    )
+    .execute(ex)
+    .await?;
+    Ok(())
+}
+
 /// Throws the draft away; the published text stays.
 pub async fn discard_draft<'e>(ex: impl PgExecutor<'e>, id: Uuid) -> Result<(), Error> {
     sqlx::query!(

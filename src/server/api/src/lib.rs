@@ -255,6 +255,7 @@ fn protected() -> OpenApiRouter<AppState> {
         .routes(routes!(routes::document_content::restore_revision))
         .routes(routes!(routes::document_content::access))
         .routes(routes!(routes::document_content::passwords))
+        .routes(routes!(routes::canvas::canvas, routes::canvas::save_canvas))
         .routes(routes!(routes::documents::create_folder))
         .routes(routes!(
             routes::documents::update_folder,

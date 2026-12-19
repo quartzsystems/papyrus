@@ -265,6 +265,10 @@ describe("Documents", () => {
     });
     let current = CANVAS;
     respondWith("GET", "/api/v1/documents/{id}", () => result(200, current));
+    respond("GET", "/api/v1/documents/{id}/canvas", 200, {
+      nodes: [],
+      editable: true,
+    });
     const renamed: unknown[] = [];
     respondWith("PATCH", "/api/v1/documents/{id}", (body) => {
       renamed.push(body);
@@ -310,7 +314,7 @@ describe("Documents", () => {
     expect(
       screen.queryByRole("button", { name: "Rename Untitled Canvas" }),
     ).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.click(
       screen.getByRole("button", { name: "Rename Untitled Canvas" }),
     );
