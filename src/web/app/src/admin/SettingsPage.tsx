@@ -18,7 +18,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { IconAlertCircle, IconCheck, IconShieldLock } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck, IconMail, IconPalette, IconShieldLock } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -46,18 +46,35 @@ function Settings() {
   return (
     <Stack gap="md">
       <Title order={1}>Settings</Title>
-      <Tabs defaultValue="security" keepMounted={false}>
+      <Tabs defaultValue="branding" keepMounted={false}>
         <Tabs.List>
+          <Tabs.Tab value="branding" leftSection={<IconPalette size="1rem" aria-hidden />}>
+            Branding
+          </Tabs.Tab>
           <Tabs.Tab value="security" leftSection={<IconShieldLock size="1rem" aria-hidden />}>
             Security
           </Tabs.Tab>
+          <Tabs.Tab value="email" leftSection={<IconMail size="1rem" aria-hidden />}>
+            Email
+          </Tabs.Tab>
         </Tabs.List>
+        <Tabs.Panel value="branding" pt="md">
+          <NotBuilt />
+        </Tabs.Panel>
         <Tabs.Panel value="security" pt="md">
           <SecurityTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="email" pt="md">
+          <NotBuilt />
         </Tabs.Panel>
       </Tabs>
     </Stack>
   );
+}
+
+/** A tab whose settings are not built yet. */
+function NotBuilt() {
+  return <Text c="dimmed">This section is not built yet.</Text>;
 }
 
 function SecurityTab() {
@@ -224,16 +241,27 @@ function SecurityForm({ saved }: { saved: SecuritySettings }) {
           </Stack>
         </Paper>
 
-        <Group justify="flex-end" gap="sm">
+        <Group gap="sm">
+          <Button type="submit" loading={update.isPending} disabled={!form.isDirty()}>
+            Save
+          </Button>
+          <Button
+            variant="default"
+            disabled={!form.isDirty() || update.isPending}
+            onClick={() => {
+              // Back to the settings as saved.
+              form.reset();
+              update.reset();
+            }}
+          >
+            Cancel
+          </Button>
           {justSaved && (
             <Group gap={4} c="teal">
               <IconCheck size="1rem" aria-hidden />
               <Text size="sm">Saved</Text>
             </Group>
           )}
-          <Button type="submit" loading={update.isPending} disabled={!form.isDirty()}>
-            Save
-          </Button>
         </Group>
       </Stack>
     </form>

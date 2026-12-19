@@ -35,11 +35,20 @@ async function openSettings() {
   const user = userEvent.setup();
   const { router } = renderApp("/admin/settings");
   expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  await user.click(screen.getByRole("tab", { name: "Security" }));
   await screen.findByLabelText("Minimum Length");
   return { user, router };
 }
 
 describe("Admin / Settings", () => {
+  it("opens at Branding, before Security and Email", async () => {
+    renderApp("/admin/settings");
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Branding", "Security", "Email"]);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("This section is not built yet.")).toBeTruthy();
+  });
+
   it("has a Security tab with the current settings", async () => {
     await openSettings();
     expect(document.title).toBe("Settings — Papyrus");
@@ -102,6 +111,22 @@ describe("Admin / Settings", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved")).toBeTruthy();
     expect(sent).toEqual({ ...DEFAULTS, idle_timeout_minutes: 60 });
+  });
+
+  it("Cancel puts back what was saved", async () => {
+    const { user } = await openSettings();
+    const cancel = screen.getByRole<HTMLButtonElement>("button", { name: "Cancel" });
+    expect(cancel.disabled).toBe(true);
+    await user.click(screen.getByRole("switch", { name: REQUIRE_MFA }));
+    const length = screen.getByLabelText<HTMLInputElement>("Minimum Length");
+    await user.clear(length);
+    await user.type(length, "20");
+    expect(cancel.disabled).toBe(false);
+    await user.click(cancel);
+    expect(length.value).toBe("12");
+    expect(screen.getByRole<HTMLInputElement>("switch", { name: REQUIRE_MFA }).checked).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+    expect(cancel.disabled).toBe(true);
   });
 
   it("refuses a minimum length out of range", async () => {
