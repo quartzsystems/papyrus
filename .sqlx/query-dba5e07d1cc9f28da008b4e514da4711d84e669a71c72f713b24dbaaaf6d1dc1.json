@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select organization_id, name, city, address_1, archived_at\n                 from organization_locations where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "organization_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organization_locations",
+            "name": "organization_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_locations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_locations",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "address_1",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organization_locations",
+            "name": "address_1"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organization_locations",
+            "name": "archived_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "dba5e07d1cc9f28da008b4e514da4711d84e669a71c72f713b24dbaaaf6d1dc1"
+}

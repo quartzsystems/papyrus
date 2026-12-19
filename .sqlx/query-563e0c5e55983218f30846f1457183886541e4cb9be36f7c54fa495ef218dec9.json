@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select organization_id from organization_locations where id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "organization_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organization_locations",
+            "name": "organization_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "563e0c5e55983218f30846f1457183886541e4cb9be36f7c54fa495ef218dec9"
+}

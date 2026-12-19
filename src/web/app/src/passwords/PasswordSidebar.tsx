@@ -6,6 +6,7 @@ import {
   ActionIcon,
   Alert,
   Anchor,
+  Badge,
   Box,
   Button,
   Collapse,
@@ -32,6 +33,7 @@ import {
   IconDownload,
   IconInfoCircle,
   IconKey,
+  IconMapPin,
   IconPaperclip,
   IconPencil,
   IconPlus,
@@ -42,11 +44,12 @@ import {
 import { Link, useMatch, useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useCan, useCurrentUser } from "../auth/guards";
+import { PageAside, useAside } from "../layout/pageAside";
 import {
   MAX_ATTACHMENT_BYTES,
   accessOptionsQueryOptions,
   attachmentsQueryOptions,
-  passwordListQueryOptions,
+  organizationItemsQueryOptions,
   relatedQueryOptions,
   revisionsQueryOptions,
   useAddRelated,
@@ -57,7 +60,9 @@ import {
   useUploadAttachments,
   type AccessLevel,
   type Attachment,
+  type ItemKind,
   type PasswordDetail,
+  type RelatedItem,
 } from "./queries";
 import classes from "./PasswordSidebar.module.css";
 
@@ -104,10 +109,18 @@ export function PasswordSidebar({ organization, organizationName, password: p, v
   const navigate = useNavigate();
   const params = { shortId: organization, passwordId: String(p.short_id) };
   const writable = canEdit && !archived;
+  const aside = useAside();
 
+  if (aside.collapsed) {
+    return (
+      <PageAside label="Password sidebar">
+        <Rail password={p.id} onOpen={aside.expand} />
+      </PageAside>
+    );
+  }
   return (
-    <Box component="aside" aria-label="Password sidebar" className={classes.sidebar}>
-      <Stack gap="md">
+    <PageAside label="Password sidebar">
+      <Stack gap="md" p="md" pt="lg">
         <Group gap="xs">
           {canEdit && !archived && (
             <Button
@@ -184,7 +197,55 @@ export function PasswordSidebar({ organization, organizationName, password: p, v
           />
         </Section>
       </Stack>
-    </Box>
+    </PageAside>
+  );
+}
+
+/**
+ * The collapsed sidebar: an icon per section, with how many it holds. Any of
+ * them opens the sidebar again.
+ */
+function Rail({ password, onOpen }: { password: string; onOpen: () => void }) {
+  const attachments = useQuery(attachmentsQueryOptions(password)).data?.length;
+  const related = useQuery(relatedQueryOptions(password)).data?.length;
+  const revisions = useQuery(revisionsQueryOptions(password)).data?.length;
+  const entries: { label: string; icon: ReactNode; count?: number }[] = [
+    {
+      label: "Attachments",
+      icon: <IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />,
+      count: attachments ?? 0,
+    },
+    {
+      label: "Related Items",
+      icon: <IconTags aria-hidden size="1.25rem" stroke={1.5} />,
+      count: related ?? 0,
+    },
+    {
+      label: "Revisions",
+      icon: <IconClock aria-hidden size="1.25rem" stroke={1.5} />,
+      count: revisions ?? 0,
+    },
+    { label: "Security", icon: <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} /> },
+  ];
+  return (
+    <Stack gap={0} pt="xl" className={classes.rail}>
+      {entries.map((e) => (
+        <Tooltip key={e.label} label={e.label} position="left" openDelay={300}>
+          <UnstyledButton
+            className={classes.railEntry}
+            aria-label={e.count === undefined ? e.label : `${e.label}: ${String(e.count)}`}
+            onClick={onOpen}
+          >
+            {e.icon}
+            {e.count !== undefined && (
+              <Badge size="sm" variant="default" circle aria-hidden>
+                {e.count}
+              </Badge>
+            )}
+          </UnstyledButton>
+        </Tooltip>
+      ))}
+    </Stack>
   );
 }
 
@@ -343,7 +404,9 @@ function Attachments({ password, writable }: { password: string; writable: boole
                 </Anchor>
               </div>
               <Tooltip
-                label={`${a.created_by_name ?? "Unknown"}, ${DATE.format(new Date(a.created_at))}`}
+                label={[a.created_by_name, DATE.format(new Date(a.created_at))]
+                  .filter((part) => part !== null)
+                  .join(", ")}
                 openDelay={300}
               >
                 <Text size="xs" c="dimmed">
@@ -404,6 +467,49 @@ function Attachments({ password, writable }: { password: string; writable: boole
   );
 }
 
+/** What each kind of item is called, and its icon. */
+const ITEM_KINDS: Record<ItemKind, { singular: string; plural: string; icon: ReactNode }> = {
+  password: {
+    singular: "Password",
+    plural: "Passwords",
+    icon: <IconKey aria-hidden size="1rem" stroke={1.5} />,
+  },
+  location: {
+    singular: "Location",
+    plural: "Locations",
+    icon: <IconMapPin aria-hidden size="1rem" stroke={1.5} />,
+  },
+};
+
+/** A related item's name: a link to its page, for items that have one. */
+function RelatedName({ organization, item: r }: { organization: string; item: RelatedItem }) {
+  const name = `${r.name}${r.archived ? " (archived)" : ""}`;
+  if (r.item_type === "password" && r.short_id !== null) {
+    return (
+      <Anchor
+        size="sm"
+        truncate
+        display="block"
+        c={r.archived ? "dimmed" : undefined}
+        renderRoot={(props) => (
+          <Link
+            to="/organizations/$shortId/passwords/$passwordId"
+            params={{ shortId: organization, passwordId: String(r.short_id) }}
+            {...props}
+          />
+        )}
+      >
+        {name}
+      </Anchor>
+    );
+  }
+  return (
+    <Text size="sm" truncate c={r.archived ? "dimmed" : undefined}>
+      {name}
+    </Text>
+  );
+}
+
 function RelatedItems({
   organization,
   password: p,
@@ -415,13 +521,20 @@ function RelatedItems({
 }) {
   const related = useQuery(relatedQueryOptions(p.id));
   const [adding, setAdding] = useState(false);
-  const all = useQuery({ ...passwordListQueryOptions(organization), enabled: adding });
+  const all = useQuery({ ...organizationItemsQueryOptions(organization), enabled: adding });
   const add = useAddRelated(p.id);
   const remove = useRemoveRelated();
-  const linked = new Set((related.data ?? []).map((r) => r.item_id));
-  const choices = (all.data?.passwords ?? [])
-    .filter((o) => o.id !== p.id && !linked.has(o.id) && o.archived_at === null)
-    .map((o) => ({ value: o.id, label: o.category === "" ? o.name : `${o.name} (${o.category})` }));
+  const linked = new Set((related.data ?? []).map((r) => `${r.item_type}:${r.item_id}`));
+  // Every kind of item, a group each, in the order the server lists them.
+  const groups = new Map<ItemKind, { value: string; label: string }[]>();
+  for (const o of all.data ?? []) {
+    const key = `${o.item_type}:${o.item_id}`;
+    if (o.archived || linked.has(key) || (o.item_type === "password" && o.item_id === p.id)) continue;
+    const list = groups.get(o.item_type) ?? [];
+    list.push({ value: key, label: o.detail === "" ? o.name : `${o.name} (${o.detail})` });
+    groups.set(o.item_type, list);
+  }
+  const choices = [...groups].map(([kind, items]) => ({ group: ITEM_KINDS[kind].plural, items }));
 
   return (
     <Stack gap="xs">
@@ -435,24 +548,13 @@ function RelatedItems({
         <Stack gap={4} component="ul" style={{ listStyle: "none", padding: 0, margin: 0 }}>
           {related.data.map((r) => (
             <li key={r.id} className={classes.row}>
-              <IconKey aria-hidden size="1rem" stroke={1.5} />
+              <Tooltip label={ITEM_KINDS[r.item_type].singular} openDelay={300}>
+                <Box component="span" display="inline-flex" aria-label={ITEM_KINDS[r.item_type].singular}>
+                  {ITEM_KINDS[r.item_type].icon}
+                </Box>
+              </Tooltip>
               <div className={classes.rowMain}>
-                <Anchor
-                  size="sm"
-                  truncate
-                  display="block"
-                  c={r.archived ? "dimmed" : undefined}
-                  renderRoot={(props) => (
-                    <Link
-                      to="/organizations/$shortId/passwords/$passwordId"
-                      params={{ shortId: organization, passwordId: String(r.short_id) }}
-                      {...props}
-                    />
-                  )}
-                >
-                  {r.name}
-                  {r.archived ? " (archived)" : ""}
-                </Anchor>
+                <RelatedName organization={organization} item={r} />
               </div>
               {r.detail !== "" && (
                 <Text size="xs" c="dimmed" truncate>
@@ -487,16 +589,17 @@ function RelatedItems({
           <Group gap="xs" wrap="nowrap" align="flex-end">
             <Select
               style={{ flex: 1 }}
-              label="Password"
-              placeholder={all.isPending ? "Loading…" : "Search this organization's passwords"}
+              label="Item"
+              placeholder={all.isPending ? "Loading…" : "Search this organization"}
               data={choices}
               searchable
               autoFocus
-              nothingFoundMessage="No other passwords"
+              nothingFoundMessage="Nothing else in this organization"
               value={null}
               onChange={(value) => {
-                if (value !== null) {
-                  add.mutate(value, {
+                const [kind, id] = value?.split(":") ?? [];
+                if ((kind === "password" || kind === "location") && id !== undefined) {
+                  add.mutate({ item_type: kind, item_id: id }, {
                     onSuccess: () => {
                       setAdding(false);
                     },
@@ -573,9 +676,11 @@ function Revisions({
                 </Text>
               )}
             </div>
-            <Text size="xs" c="dimmed" truncate>
-              {r.created_by_name ?? "Unknown"}
-            </Text>
+            {r.created_by_name !== null && (
+              <Text size="xs" c="dimmed" truncate>
+                {r.created_by_name}
+              </Text>
+            )}
           </li>
         );
       })}

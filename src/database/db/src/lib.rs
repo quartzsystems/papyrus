@@ -15,6 +15,7 @@ pub mod avatars;
 mod error;
 pub mod groups;
 pub mod instance_keys;
+pub mod items;
 pub mod maintenance;
 pub mod mfa;
 pub mod migrate;

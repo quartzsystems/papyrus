@@ -532,6 +532,60 @@ async fn attachments_and_links_follow_who_may_do_what(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 
+    // Locations are items of the organization too.
+    let location = uuid::Uuid::now_v7();
+    sqlx::query(
+        "insert into organization_locations (id, organization_id, name, address_1, city)
+         values ($1, $2, 'Head Office', '1 Main St', 'Springfield')",
+    )
+    .bind(location)
+    .bind(org.parse::<uuid::Uuid>().unwrap())
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let (status, items) = app
+        .get_as(&format!("/api/v1/organizations/{org}/items"), &reader)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let kinds: Vec<(&str, &str)> = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["item_type"].as_str().unwrap(),
+                i["name"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("password", "A"),
+            ("password", "B"),
+            ("location", "Head Office")
+        ]
+    );
+    let res = app
+        .send(
+            Method::POST,
+            &format!("/api/v1/passwords/{a_id}/related-items"),
+            Some(json!({ "item_type": "location", "item_id": location })),
+            &admin,
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.json());
+    assert_eq!(res.json()["short_id"], Value::Null);
+    assert_eq!(res.json()["detail"], "Springfield");
+    let (status, _) = app
+        .get_as(&format!("/api/v1/organizations/{other_org}/items"), &reader)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = app
+        .get_as(&format!("/api/v1/organizations/{org}/items"), &outsider)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
     // The admin unlinks them, from either side.
     let res = app
         .send(

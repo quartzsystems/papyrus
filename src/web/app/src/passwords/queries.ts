@@ -18,6 +18,8 @@ export type Revision = Schemas["RevisionView"];
 export type PasswordRevision = Schemas["PasswordRevision"];
 export type Attachment = Schemas["AttachmentView"];
 export type RelatedItem = Schemas["RelatedItemView"];
+export type OrganizationItem = Schemas["ItemView"];
+export type ItemKind = Schemas["ItemKind"];
 
 /** Every password and folder of the organization with this short id. */
 export const passwordListQueryOptions = (organization: string) =>
@@ -310,14 +312,27 @@ export const relatedQueryOptions = (password: string) =>
     },
   });
 
-/** Relates another password to this one; the link shows on both. */
+/** Every item of an organization one may see: what related items are picked from. */
+export const organizationItemsQueryOptions = (organization: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.passwordRelated, "candidates", organization],
+    queryFn: async (): Promise<OrganizationItem[]> => {
+      const { data, error, response } = await api.GET("/api/v1/organizations/{id}/items", {
+        params: { path: { id: organization } },
+      });
+      if (data === undefined) throw new ApiProblem(response.status, error);
+      return data;
+    },
+  });
+
+/** Relates another item of the organization to this password; the link shows on both. */
 export function useAddRelated(password: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (other: string) => {
+    mutationFn: async (other: { item_type: ItemKind; item_id: string }) => {
       const { data, error, response } = await api.POST("/api/v1/passwords/{id}/related-items", {
         params: { path: { id: password } },
-        body: { item_type: "password", item_id: other },
+        body: other,
       });
       if (data === undefined) throw new ApiProblem(response.status, error);
       return data;

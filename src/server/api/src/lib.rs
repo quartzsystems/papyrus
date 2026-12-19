@@ -231,6 +231,7 @@ fn protected() -> OpenApiRouter<AppState> {
             routes::items::add_password_related
         ))
         .routes(routes!(routes::items::remove_related))
+        .routes(routes!(routes::items::list_organization_items))
         .routes(routes!(
             routes::password_categories::list,
             routes::password_categories::create

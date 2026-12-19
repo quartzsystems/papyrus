@@ -376,6 +376,61 @@ describe("Passwords", () => {
     expect(security.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("relates any item of the organization, grouped by kind", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(ROUTER));
+    respond("GET", "/api/v1/organizations/{id}/items", 200, [
+      { item_type: "password", item_id: ROUTER.id, short_id: ROUTER.short_id, name: "Core Router", detail: "Network", archived: false },
+      { item_type: "password", item_id: WIFI.id, short_id: WIFI.short_id, name: "Guest Wi-Fi", detail: "Wireless", archived: false },
+      { item_type: "location", item_id: "0192f0c4-0000-7000-8000-0000000000a7", short_id: null, name: "Head Office", detail: "Springfield", archived: false },
+    ]);
+    let sent: unknown;
+    respondWith("POST", "/api/v1/passwords/{id}/related-items", (body) => {
+      sent = body;
+      return result(201, {});
+    });
+    renderApp(`/organizations/${ORG}/passwords/${String(ROUTER.short_id)}`);
+    const sidebar = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: "Add Related Item" }));
+    await user.click(sidebar.getByLabelText("Item", { selector: "input" }));
+    const listbox = within(await screen.findByRole("listbox"));
+    expect(listbox.getByText("Passwords")).toBeTruthy();
+    expect(listbox.getByText("Locations")).toBeTruthy();
+    // Not the password itself.
+    expect(listbox.queryByRole("option", { name: /Core Router/ })).toBeNull();
+    await user.click(listbox.getByRole("option", { name: "Head Office (Springfield)" }));
+    await waitFor(() => {
+      expect(sent).toEqual({ item_type: "location", item_id: "0192f0c4-0000-7000-8000-0000000000a7" });
+    });
+  });
+
+  it("collapses the sidebar to its icons with counts, and opens it again", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
+    respond("GET", "/api/v1/passwords/{id}/revisions", 200, [
+      revision(300000002, "2026-08-20T11:58:00Z", true),
+      { ...revision(300000001, "2026-08-20T11:57:00Z"), created_by: null, created_by_name: null },
+    ]);
+    renderApp(`/organizations/${ORG}/passwords/${String(WIFI.short_id)}`);
+    const aside = within(await screen.findByRole("complementary", { name: "Password sidebar" }));
+    // A version saved by no one known shows no name, not "Unknown".
+    expect(await aside.findAllByText("Ada Lovelace")).toHaveLength(1);
+    expect(aside.queryByText("Unknown")).toBeNull();
+
+    await user.click(aside.getByRole("button", { name: "Collapse password sidebar" }));
+    expect(await aside.findByRole("button", { name: "Revisions: 2" })).toBeTruthy();
+    expect(aside.getByRole("button", { name: "Attachments: 0" })).toBeTruthy();
+    expect(aside.queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(localStorage.getItem("papyrus.aside.collapsed")).toBe("true");
+    await user.click(aside.getByRole("button", { name: "Revisions: 2" }));
+    expect(await aside.findByRole("button", { name: "Archive" })).toBeTruthy();
+    expect(aside.getByRole("separator", { name: "Resize password sidebar" }).getAttribute("aria-valuenow")).toBe(
+      "480",
+    );
+  });
+
   it("shows a saved version and replaces the live one with it", async () => {
     signIn(ADA);
     const user = userEvent.setup();

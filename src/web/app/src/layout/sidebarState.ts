@@ -14,12 +14,45 @@ export const SIDEBAR_COLLAPSED_WIDTH = 52;
 /** Dragged narrower than this, it collapses to icons. */
 export const SIDEBAR_COLLAPSE_BELOW = 130;
 
-/** Where dragging the sidebar's edge to `width` leaves it. */
-export function resizedSidebar(width: number): { collapsed: boolean; width: number | null } {
-  if (width < SIDEBAR_COLLAPSE_BELOW) return { collapsed: true, width: null };
+/** How wide one side's sidebar may be, in pixels. */
+export interface SideLimits {
+  /** Until someone resizes it, and after a double-click on its edge. */
+  width: number;
+  min: number;
+  max: number;
+  /** Collapsed to its icons. */
+  collapsed: number;
+  /** Dragged narrower than this, it collapses. */
+  collapseBelow: number;
+}
+
+/** The left sidebar: an organization's or Admin's entries. */
+export const LEFT_SIDEBAR: SideLimits = {
+  width: SIDEBAR_WIDTH,
+  min: SIDEBAR_MIN_WIDTH,
+  max: SIDEBAR_MAX_WIDTH,
+  collapsed: SIDEBAR_COLLAPSED_WIDTH,
+  collapseBelow: SIDEBAR_COLLAPSE_BELOW,
+};
+
+/** The right sidebar a page may ask for, such as a password's. */
+export const RIGHT_SIDEBAR: SideLimits = {
+  width: 480,
+  min: 320,
+  max: 800,
+  collapsed: SIDEBAR_COLLAPSED_WIDTH,
+  collapseBelow: 220,
+};
+
+/** Where dragging a sidebar's edge to `width` leaves it. */
+export function resizedSidebar(
+  width: number,
+  limits: SideLimits = LEFT_SIDEBAR,
+): { collapsed: boolean; width: number | null } {
+  if (width < limits.collapseBelow) return { collapsed: true, width: null };
   return {
     collapsed: false,
-    width: Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width))),
+    width: Math.round(Math.min(limits.max, Math.max(limits.min, width))),
   };
 }
 

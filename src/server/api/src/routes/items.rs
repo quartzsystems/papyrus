@@ -39,12 +39,14 @@ use crate::{
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
     Password,
+    Location,
 }
 
 impl From<ItemType> for ItemKind {
     fn from(t: ItemType) -> Self {
         match t {
             ItemType::Password => Self::Password,
+            ItemType::Location => Self::Location,
         }
     }
 }
@@ -53,6 +55,7 @@ impl From<ItemKind> for ItemType {
     fn from(k: ItemKind) -> Self {
         match k {
             ItemKind::Password => Self::Password,
+            ItemKind::Location => Self::Location,
         }
     }
 }
@@ -66,7 +69,30 @@ async fn item_readable(
 ) -> ApiResult<OrganizationId> {
     match item.kind {
         ItemType::Password => readable(conn, current, item.id).await,
+        // A location is the organization's: whoever reads it reads them.
+        ItemType::Location => {
+            let org = db::items::organization_of(&mut *conn, item)
+                .await
+                .map_err(|e| crate::routes::passwords::missing(e, "No such item."))?;
+            current
+                .authorize(Action::OrganizationRead, Resource::Organization(org))
+                .map_err(|_| ApiError::not_found("No such item."))?;
+            Ok(org)
+        }
     }
+}
+
+/// Checks the actor may change `org`'s items of `kind`.
+fn authorize_change(
+    current: &CurrentSession,
+    kind: ItemType,
+    org: OrganizationId,
+) -> ApiResult<()> {
+    let action = match kind {
+        ItemType::Password => Action::PasswordUpdate,
+        ItemType::Location => Action::OrganizationUpdate,
+    };
+    current.authorize(action, Resource::Organization(org))
 }
 
 /// The organization of `item`, if the actor may change it now: it can be
@@ -78,17 +104,13 @@ async fn item_editable(
     item: ItemRef,
 ) -> ApiResult<OrganizationId> {
     let org = item_readable(&mut *conn, current, item).await?;
-    match item.kind {
-        ItemType::Password => {
-            current.authorize(Action::PasswordUpdate, Resource::Organization(org))?;
-            writable(&mut *conn, org).await?;
-            if db::passwords::get(&mut *conn, item.id).await?.is_archived() {
-                return Err(ApiError::conflict(
-                    "archived",
-                    "Archived passwords cannot be changed; restore it first.",
-                ));
-            }
-        }
+    authorize_change(current, item.kind, org)?;
+    writable(&mut *conn, org).await?;
+    if db::items::get(&mut *conn, item).await?.archived {
+        return Err(ApiError::conflict(
+            "archived",
+            "Archived items cannot be changed; restore it first.",
+        ));
     }
     Ok(org)
 }
@@ -458,6 +480,35 @@ pub async fn delete_attachment(
 
 // Related items.
 
+/// A documented item of an organization.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ItemView {
+    pub item_type: ItemKind,
+    pub item_id: Uuid,
+    /// The item's nine-digit id, for its address; absent for items without a
+    /// page of their own, such as locations.
+    #[schema(required = true)]
+    pub short_id: Option<i64>,
+    pub name: String,
+    /// A word about it, such as a password's category or a location's city;
+    /// may be empty.
+    pub detail: String,
+    pub archived: bool,
+}
+
+impl From<db::items::ItemSummary> for ItemView {
+    fn from(i: db::items::ItemSummary) -> Self {
+        Self {
+            item_type: i.item.kind.into(),
+            item_id: i.item.id,
+            short_id: i.short_id,
+            name: i.name,
+            detail: i.detail,
+            archived: i.archived,
+        }
+    }
+}
+
 /// An item related to the one asked about.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RelatedItemView {
@@ -465,10 +516,13 @@ pub struct RelatedItemView {
     pub id: Uuid,
     pub item_type: ItemKind,
     pub item_id: Uuid,
-    /// The item's nine-digit id, for its address.
-    pub short_id: i64,
+    /// The item's nine-digit id, for its address; absent for items without a
+    /// page of their own, such as locations.
+    #[schema(required = true)]
+    pub short_id: Option<i64>,
     pub name: String,
-    /// A word about it, such as a password's category; may be empty.
+    /// A word about it, such as a password's category or a location's city;
+    /// may be empty.
     pub detail: String,
     pub archived: bool,
 }
@@ -489,27 +543,60 @@ async fn related_view(
     of: ItemRef,
 ) -> ApiResult<Option<RelatedItemView>> {
     let other = link.other(of);
-    match other.kind {
-        ItemType::Password => {
-            if !db::passwords::visible(&mut *conn, other.id, viewer).await? {
-                return Ok(None);
-            }
-            let p = match db::passwords::get(&mut *conn, other.id).await {
-                Ok(p) => p,
-                Err(db::Error::NotFound) => return Ok(None),
-                Err(e) => return Err(e.into()),
-            };
-            Ok(Some(RelatedItemView {
-                id: link.id,
-                item_type: ItemKind::Password,
-                item_id: p.id,
-                short_id: p.short_id,
-                archived: p.is_archived(),
-                name: p.name,
-                detail: p.category,
-            }))
-        }
+    if other.kind == ItemType::Password
+        && !db::passwords::visible(&mut *conn, other.id, viewer).await?
+    {
+        return Ok(None);
     }
+    let i = match db::items::get(&mut *conn, other).await {
+        Ok(i) => i,
+        Err(db::Error::NotFound) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    Ok(Some(RelatedItemView {
+        id: link.id,
+        item_type: other.kind.into(),
+        item_id: other.id,
+        short_id: i.short_id,
+        name: i.name,
+        detail: i.detail,
+        archived: i.archived,
+    }))
+}
+
+/// Every item of an organization the user may see, archived ones included:
+/// passwords, then locations, each by name. What related items are picked from.
+#[utoipa::path(
+    get,
+    path = "/organizations/{id}/items",
+    tag = "items",
+    operation_id = "listOrganizationItems",
+    params(("id" = String, Path, description = "Organization id or short id")),
+    security(("session" = [])),
+    responses(
+        (status = OK, description = "The items", body = Vec<ItemView>),
+        (status = NOT_FOUND, description = "No such organization",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list_organization_items(
+    State(state): State<AppState>,
+    current: CurrentSession,
+    Path(id): Path<String>,
+) -> ApiResult<axum::Json<Vec<ItemView>>> {
+    let mut conn = state.pool.acquire().await.map_err(ApiError::internal)?;
+    let org = crate::routes::organizations::resolve(&mut conn, &id).await?;
+    crate::routes::organizations::authorize_in(&current, Action::OrganizationRead, org)?;
+    let viewer = crate::routes::passwords::viewer(&current);
+    let mut items = db::items::in_organization(&mut *conn, org, viewer).await?;
+    // Passwords need the right to read them on top of the organization.
+    if current
+        .authorize(Action::PasswordRead, Resource::Organization(org))
+        .is_err()
+    {
+        items.retain(|i| i.item.kind != ItemType::Password);
+    }
+    Ok(axum::Json(items.into_iter().map(ItemView::from).collect()))
 }
 
 /// A password's related items that the user may see, oldest link first.
@@ -664,11 +751,7 @@ pub async fn remove_related(
     let org = item_readable(&mut tx, &current, link.source)
         .await
         .map_err(not_found)?;
-    match link.source.kind {
-        ItemType::Password => {
-            current.authorize(Action::PasswordUpdate, Resource::Organization(org))?;
-        }
-    }
+    authorize_change(&current, link.source.kind, org)?;
     writable(&mut tx, org).await?;
     db::related_items::delete(&mut *tx, id).await?;
     db::audit::record(

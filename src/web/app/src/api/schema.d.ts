@@ -589,6 +589,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every item of an organization the user may see, archived ones included:
+         *     passwords, then locations, each by name. What related items are picked from.
+         */
+        get: operations["listOrganizationItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{id}/logo": {
         parameters: {
             query?: never;
@@ -1388,7 +1408,26 @@ export interface components {
          * @description A kind of documented item.
          * @enum {string}
          */
-        ItemKind: "password";
+        ItemKind: "password" | "location";
+        /** @description A documented item of an organization. */
+        ItemView: {
+            archived: boolean;
+            /**
+             * @description A word about it, such as a password's category or a location's city;
+             *     may be empty.
+             */
+            detail: string;
+            /** Format: uuid */
+            item_id: string;
+            item_type: components["schemas"]["ItemKind"];
+            name: string;
+            /**
+             * Format: int64
+             * @description The item's nine-digit id, for its address; absent for items without a
+             *     page of their own, such as locations.
+             */
+            short_id: number | null;
+        };
         /** @description The name of a new organization type or status, or a new name for one. */
         LabelName: {
             name: string;
@@ -1697,7 +1736,10 @@ export interface components {
         /** @description An item related to the one asked about. */
         RelatedItemView: {
             archived: boolean;
-            /** @description A word about it, such as a password's category; may be empty. */
+            /**
+             * @description A word about it, such as a password's category or a location's city;
+             *     may be empty.
+             */
             detail: string;
             /**
              * Format: uuid
@@ -1710,9 +1752,10 @@ export interface components {
             name: string;
             /**
              * Format: int64
-             * @description The item's nine-digit id, for its address.
+             * @description The item's nine-digit id, for its address; absent for items without a
+             *     page of their own, such as locations.
              */
-            short_id: number;
+            short_id: number | null;
         };
         /** @description A temporary password for someone else. */
         ResetPassword: {
@@ -3523,6 +3566,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No such organization */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listOrganizationItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization id or short id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemView"][];
+                };
             };
             /** @description No such organization */
             404: {

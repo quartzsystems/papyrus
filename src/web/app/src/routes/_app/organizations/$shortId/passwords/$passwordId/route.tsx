@@ -9,7 +9,6 @@ import { createFileRoute, Outlet, useParams, useSearch } from "@tanstack/react-r
 import { ApiProblem } from "../../../../../../api/problem";
 import { useCurrentOrganization } from "../../../../../../organizations/OrganizationPage";
 import { PasswordSidebar } from "../../../../../../passwords/PasswordSidebar";
-import classes from "../../../../../../passwords/PasswordSidebar.module.css";
 import { passwordQueryOptions, type PasswordDetail } from "../../../../../../passwords/queries";
 
 /** The password of the page being shown, from the address. */
@@ -23,7 +22,7 @@ function PasswordCrumb(): string {
 }
 
 // One password, by its nine-digit id: its page and its edit page, each with
-// the sidebar beside it.
+// the password's sidebar on the right.
 export const Route = createFileRoute("/_app/organizations/$shortId/passwords/$passwordId")({
   staticData: { crumb: PasswordCrumb },
   component: PasswordLayout,
@@ -61,16 +60,14 @@ function PasswordLayout() {
     );
   }
   return (
-    <div className={classes.layout}>
-      <div className={classes.main}>
-        <Outlet />
-      </div>
+    <>
+      <Outlet />
       <PasswordSidebar
         organization={shortId}
         organizationName={org?.name ?? "this organization"}
         password={password.data}
         version={search.version_id}
       />
-    </div>
+    </>
   );
 }

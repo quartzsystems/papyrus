@@ -7,23 +7,26 @@
 
 use crate::ValidationError;
 
-/// A kind of documented item. Only passwords exist so far; documents,
-/// configurations, contacts, locations and vendors join as they are built.
+/// A kind of documented item. Passwords and locations exist so far;
+/// documents, configurations, contacts and vendors join as they are built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ItemType {
     Password,
+    Location,
 }
 
 impl ItemType {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Password => "password",
+            Self::Location => "location",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "password" => Some(Self::Password),
+            "location" => Some(Self::Location),
             _ => None,
         }
     }
@@ -60,6 +63,7 @@ mod tests {
     fn item_types_round_trip() {
         assert_eq!(ItemType::parse("password"), Some(ItemType::Password));
         assert_eq!(ItemType::Password.as_str(), "password");
+        assert_eq!(ItemType::parse("location"), Some(ItemType::Location));
         assert_eq!(ItemType::parse("document"), None);
     }
 

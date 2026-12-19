@@ -3,32 +3,32 @@
 // root directory of this project.
 
 import { ActionIcon, AppShell, Container, rem, Tooltip } from "@mantine/core";
-import { useLocalStorage } from "@mantine/hooks";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useMatches } from "@tanstack/react-router";
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { usePermissions } from "../auth/guards";
 import { can } from "../auth/permissions";
 import classes from "./AppFrame.module.css";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { Header, HEADER_HEIGHT } from "./Header";
+import { AsideContext, type AsideSlot } from "./pageAside";
 import { SIDEBARS } from "./sidebars";
 import {
-  resizedSidebar,
-  SIDEBAR_COLLAPSED_WIDTH,
+  LEFT_SIDEBAR,
+  RIGHT_SIDEBAR,
   SIDEBAR_WIDTH,
   SidebarCollapsedContext,
 } from "./sidebarState";
-
-const KEY_STEP = 16;
+import { useResizableSide } from "./useResizableSide";
 
 /**
  * The signed-in layout: the header bar across the top; on pages whose route
  * asks for one (`staticData.sidebar`), a sidebar on the left, hidden on narrow
  * screens for now; then the breadcrumb bar and the page, left-aligned
- * under it. The sidebar's edge drags to resize it (double-click for the
- * default width); its button, or dragging it narrow, collapses it to icons.
- * Both are remembered in this browser.
+ * under it; and on pages that put something there (`PageAside`), a sidebar
+ * on the right, full height. Each sidebar's inner edge drags to resize it
+ * (double-click for the default width); its button, or dragging it narrow,
+ * collapses it to icons. Both are remembered in this browser.
  */
 export function AppFrame({ children }: { children: ReactNode }) {
   const permissions = usePermissions();
@@ -38,116 +38,144 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const sidebar = name === undefined ? undefined : SIDEBARS[name];
   const showSidebar =
     sidebar !== undefined && (sidebar.requires === undefined || can(permissions, sidebar.requires));
-  const [width, setWidth] = useLocalStorage({
-    key: "papyrus.sidebar.width",
-    defaultValue: SIDEBAR_WIDTH,
-    getInitialValueInEffect: false,
-  });
-  const [collapsed, setCollapsed] = useLocalStorage({
-    key: "papyrus.sidebar.collapsed",
-    defaultValue: false,
-    getInitialValueInEffect: false,
-  });
-  const [resizing, setResizing] = useState(false);
-  const shown = collapsed ? SIDEBAR_COLLAPSED_WIDTH : width;
+  const left = useResizableSide("sidebar", LEFT_SIDEBAR, "left");
+  const right = useResizableSide("aside", RIGHT_SIDEBAR, "right");
 
-  const resizeTo = (next: number) => {
-    const r = resizedSidebar(next);
-    setCollapsed(r.collapsed);
-    if (r.width !== null) setWidth(r.width);
-  };
-
-  const startResize = (event: PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const start = shown;
-    setResizing(true);
-    const move = (e: globalThis.PointerEvent) => {
-      resizeTo(start + e.clientX - startX);
+  const [asideLabel, setAsideLabel] = useState<string | null>(null);
+  const [asideTarget, setAsideTarget] = useState<HTMLElement | null>(null);
+  const open = useCallback((label: string) => {
+    setAsideLabel(label);
+    return () => {
+      setAsideLabel((current) => (current === label ? null : current));
     };
-    const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-      setResizing(false);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-  };
-
-  const resizeByKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === "ArrowLeft" ? -KEY_STEP : event.key === "ArrowRight" ? KEY_STEP : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    resizeTo(shown + step);
-  };
+  }, []);
+  const setRightCollapsed = right.setCollapsed;
+  const expand = useCallback(() => {
+    setRightCollapsed(false);
+  }, [setRightCollapsed]);
+  const slot = useMemo<AsideSlot>(
+    () => ({ target: asideTarget, collapsed: right.collapsed, expand, open }),
+    [asideTarget, right.collapsed, expand, open],
+  );
+  const resizing = left.resizing || right.resizing;
 
   return (
-    <AppShell
-      header={{ height: HEADER_HEIGHT }}
-      navbar={
-        showSidebar
-          ? { width: shown, breakpoint: "sm", collapsed: { mobile: true } }
-          : undefined
-      }
-      transitionDuration={resizing ? 0 : 150}
-      className={classes.app}
-      data-resizing={resizing || undefined}
-      __vars={{ "--papyrus-sidebar-width": rem(SIDEBAR_WIDTH) }}
-    >
-      <AppShell.Header withBorder={false} className={classes.header}>
-        <Header />
-      </AppShell.Header>
-      {showSidebar && (
-        <AppShell.Navbar withBorder={false} className={classes.sidebar} aria-label="Sidebar">
-          <SidebarCollapsedContext.Provider value={collapsed}>
-            <div className={classes.sidebarScroll} data-collapsed={collapsed || undefined}>
-              <sidebar.Content />
-            </div>
-          </SidebarCollapsedContext.Provider>
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuenow={shown}
-            tabIndex={0}
-            className={classes.sidebarHandle}
-            data-active={resizing || undefined}
-            onPointerDown={startResize}
-            onKeyDown={resizeByKey}
-            onDoubleClick={() => {
-              setCollapsed(false);
-              setWidth(SIDEBAR_WIDTH);
-            }}
-          />
-          <Tooltip label={collapsed ? "Expand sidebar" : "Collapse sidebar"} position="right" openDelay={300}>
-            <ActionIcon
-              variant="default"
-              radius="xl"
-              size="sm"
-              className={classes.sidebarToggle}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-expanded={!collapsed}
-              onClick={() => {
-                setCollapsed((c) => !c);
+    <AsideContext.Provider value={slot}>
+      <AppShell
+        header={{ height: HEADER_HEIGHT }}
+        navbar={
+          showSidebar
+            ? { width: left.shown, breakpoint: "sm", collapsed: { mobile: true } }
+            : undefined
+        }
+        aside={
+          asideLabel !== null
+            ? { width: right.shown, breakpoint: "sm", collapsed: { mobile: true } }
+            : undefined
+        }
+        transitionDuration={resizing ? 0 : 150}
+        className={classes.app}
+        data-resizing={resizing || undefined}
+        __vars={{ "--papyrus-sidebar-width": rem(SIDEBAR_WIDTH) }}
+      >
+        <AppShell.Header withBorder={false} className={classes.header}>
+          <Header />
+        </AppShell.Header>
+        {showSidebar && (
+          <AppShell.Navbar withBorder={false} className={classes.sidebar} aria-label="Sidebar">
+            <SidebarCollapsedContext.Provider value={left.collapsed}>
+              <div className={classes.sidebarScroll} data-collapsed={left.collapsed || undefined}>
+                <sidebar.Content />
+              </div>
+            </SidebarCollapsedContext.Provider>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize sidebar"
+              tabIndex={0}
+              className={classes.sidebarHandle}
+              data-active={left.resizing || undefined}
+              {...left.handle}
+            />
+            <SideToggle
+              collapsed={left.collapsed}
+              side="left"
+              noun="sidebar"
+              onToggle={() => {
+                left.setCollapsed((c) => !c);
               }}
-            >
-              {collapsed ? (
-                <IconChevronRight aria-hidden size="0.875rem" />
-              ) : (
-                <IconChevronLeft aria-hidden size="0.875rem" />
-              )}
-            </ActionIcon>
-          </Tooltip>
-        </AppShell.Navbar>
-      )}
-      <AppShell.Main>
-        <Breadcrumbs />
-        <Container fluid px="md" py="md">
-          {children}
-        </Container>
-      </AppShell.Main>
-    </AppShell>
+            />
+          </AppShell.Navbar>
+        )}
+        {asideLabel !== null && (
+          <AppShell.Aside withBorder={false} className={classes.aside} aria-label={asideLabel}>
+            <div
+              ref={setAsideTarget}
+              className={classes.asideScroll}
+              data-collapsed={right.collapsed || undefined}
+            />
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={`Resize ${asideLabel.toLowerCase()}`}
+              tabIndex={0}
+              className={classes.asideHandle}
+              data-active={right.resizing || undefined}
+              {...right.handle}
+            />
+            <SideToggle
+              collapsed={right.collapsed}
+              side="right"
+              noun={asideLabel.toLowerCase()}
+              onToggle={() => {
+                right.setCollapsed((c) => !c);
+              }}
+            />
+          </AppShell.Aside>
+        )}
+        <AppShell.Main>
+          <Breadcrumbs />
+          <Container fluid px="md" py="md">
+            {children}
+          </Container>
+        </AppShell.Main>
+      </AppShell>
+    </AsideContext.Provider>
+  );
+}
+
+/** The round button half over a sidebar's inner edge that collapses and expands it. */
+function SideToggle({
+  collapsed,
+  side,
+  noun,
+  onToggle,
+}: {
+  collapsed: boolean;
+  side: "left" | "right";
+  noun: string;
+  onToggle: () => void;
+}) {
+  const label = collapsed ? `Expand ${noun}` : `Collapse ${noun}`;
+  // The chevron points the way the sidebar will move.
+  const pointsLeft = side === "left" ? !collapsed : collapsed;
+  return (
+    <Tooltip label={label} position={side === "left" ? "right" : "left"} openDelay={300}>
+      <ActionIcon
+        variant="default"
+        radius="xl"
+        size="sm"
+        className={side === "left" ? classes.sidebarToggle : classes.asideToggle}
+        aria-label={label}
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+      >
+        {pointsLeft ? (
+          <IconChevronLeft aria-hidden size="0.875rem" />
+        ) : (
+          <IconChevronRight aria-hidden size="0.875rem" />
+        )}
+      </ActionIcon>
+    </Tooltip>
   );
 }

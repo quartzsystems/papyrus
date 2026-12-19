@@ -228,9 +228,10 @@ data key, with the owning row id as associated data.
   and are audited. At start `serve` removes files no row names.
 - `related_items` links two items of one organization, stored once per pair
   (a unique index on the ordered pair) and shown on both. Items are named by
-  type and id (`model::ItemType`; only `password` so far), so the other kinds
-  join it as they are built. Both are listed only to someone who may see the
-  other end.
+  type and id (`model::ItemType`: `password` and `location` so far), so the
+  other kinds join it as they are built; `db::items` lists and looks up any of
+  them alike, and `GET /organizations/{id}/items` is what the picker offers. A
+  link is listed only to someone who may see its other end.
 - Secrets that belong to no organization use **instance keys**, one per purpose, in
   `instance_keys`, wrapped with `papyrus:instance-key:<purpose>` as associated data.
   `serve` loads (or on first start creates) the `auth` and `organizations` keys with
