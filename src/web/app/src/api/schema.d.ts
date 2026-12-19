@@ -8,6 +8,46 @@
  */
 
 export interface paths {
+    "/api/v1/admin/activity-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything everyone did, newest first: in the organizations you may
+         *     access, and outside any.
+         */
+        get: operations["activityLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/activity-log/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The kinds of action in the log, for its filter: the parts before the
+         *     dot, such as `auth` and `password`.
+         */
+        get: operations["activityLogCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ping": {
         parameters: {
             query?: never;
@@ -1919,6 +1959,57 @@ export interface components {
             /** @description State, province or region. */
             region?: string;
         };
+        /** @description One thing someone did. */
+        LogEntryView: {
+            /** @description The action, such as `password.update` or `auth.login`. */
+            action: string;
+            actor_avatar_url: string | null;
+            /** Format: uuid */
+            actor_id: string | null;
+            /**
+             * @description The actor's name, or their email without one; null for the system or
+             *     someone not signed in.
+             */
+            actor_name: string | null;
+            /** Format: date-time */
+            at: string;
+            /** @description More about it, as recorded. */
+            detail: Record<string, never>;
+            /** Format: uuid */
+            id: string;
+            /** @description Where the request came from. */
+            ip: string | null;
+            organization: components["schemas"]["LogOrganization"] | null;
+            /** Format: uuid */
+            resource_id: string | null;
+            /** @description What it is called now, for kinds that have a name and still exist. */
+            resource_name: string | null;
+            /**
+             * Format: int64
+             * @description Its nine-digit id, for kinds with a page of their own.
+             */
+            resource_short_id: number | null;
+            /** @description The kind of thing acted on, such as `password` or `user`. */
+            resource_type: string;
+        };
+        /** @description An organization an entry happened in. */
+        LogOrganization: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            short_id: number;
+        };
+        /** @description One page of the activity log. */
+        LogPage: {
+            /** @description Newest first. */
+            items: components["schemas"]["LogEntryView"][];
+            /**
+             * Format: int64
+             * @description How many entries match.
+             */
+            total: number;
+        };
         /** @description Credentials for signing in. */
         LoginRequest: {
             email: string;
@@ -2583,6 +2674,84 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    activityLog: {
+        parameters: {
+            query?: {
+                /** @description Only what this user did. */
+                user_id?: string;
+                /** @description Only what happened in this organization. */
+                organization_id?: string;
+                /** @description Only actions of this kind: the part before the dot, such as `password`. */
+                category?: string;
+                /** @description From 1. */
+                page?: number;
+                /** @description 1 to 200; 50 by default. */
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the log */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            /** @description Invalid parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    activityLogCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kinds of action */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     adminPing: {
         parameters: {
             query?: never;

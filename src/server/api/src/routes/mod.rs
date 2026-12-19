@@ -2,6 +2,7 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
+pub mod activity_log;
 pub mod admin;
 pub mod auth;
 pub mod document_statuses;

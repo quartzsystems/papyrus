@@ -1,0 +1,188 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select a.id, a.at, a.action, a.actor_id, a.resource_type, a.resource_id,\n                  host(a.ip) as ip, a.detail,\n                  coalesce(nullif(btrim(coalesce(u.first_name, '') || ' ' || coalesce(u.last_name, '')), ''),\n                           u.email) as actor_name,\n                  av.updated_at as \"avatar_updated_at?\",\n                  o.id as \"org_id?\", o.short_id as \"org_short_id?\", o.name as \"org_name?\",\n                  case a.resource_type\n                      when 'password' then p.name\n                      when 'document' then d.name\n                      when 'organization' then ro.name\n                      when 'user' then coalesce(nullif(btrim(coalesce(tu.first_name, '') || ' '\n                                                             || coalesce(tu.last_name, '')), ''),\n                                                tu.email)\n                      when 'group' then g.name\n                      when 'role' then r.name\n                      when 'password_folder' then pf.name\n                      when 'document_folder' then df.name\n                  end as resource_name,\n                  case a.resource_type\n                      when 'password' then p.short_id\n                      when 'document' then d.short_id\n                      when 'organization' then ro.short_id\n                      when 'user' then tu.short_id\n                  end as resource_short_id,\n                  count(*) over () as \"total!\"\n           from audit_log a\n           left join users u on u.id = a.actor_id\n           left join user_avatars av on av.user_id = a.actor_id\n           left join organizations o on o.id = a.organization_id\n           left join passwords p on a.resource_type = 'password' and p.id = a.resource_id\n           left join documents d on a.resource_type = 'document' and d.id = a.resource_id\n           left join organizations ro on a.resource_type = 'organization' and ro.id = a.resource_id\n           left join users tu on a.resource_type = 'user' and tu.id = a.resource_id\n           left join groups g on a.resource_type = 'group' and g.id = a.resource_id\n           left join roles r on a.resource_type = 'role' and r.id = a.resource_id\n           left join password_folders pf on a.resource_type = 'password_folder' and pf.id = a.resource_id\n           left join document_folders df on a.resource_type = 'document_folder' and df.id = a.resource_id\n           where ($1::uuid is null or a.actor_id = $1)\n             and ($2::uuid is null or a.organization_id = $2)\n             and ($3::text is null or split_part(a.action, '.', 1) = $3)\n             and ($4::uuid[] is null or a.organization_id is null or a.organization_id = any($4))\n           order by a.at desc, a.id desc\n           limit $5 offset $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "actor_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "resource_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "resource_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "resource_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "resource_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ip",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "detail",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "detail"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "actor_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "avatar_updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "user_avatars",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "org_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "org_short_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "short_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "org_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organizations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "resource_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "resource_short_id",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "UuidArray",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      null,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "aec8d32272c1fd33a8618c912c87eac68e5789a3661b3a5d0741ca3cf719d5b0"
+}

@@ -7,7 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { IconActivity, IconAlertCircle } from "@tabler/icons-react";
 import { useState } from "react";
 import { relativeTime } from "../../passwords/PasswordPage";
-import { actionWords } from "./activity";
+import { actionWords } from "../../activity/words";
 import { ItemLink } from "./Dashboard";
 import { activityQueryOptions, type ActivityEntry } from "./queries";
 import classes from "./Home.module.css";

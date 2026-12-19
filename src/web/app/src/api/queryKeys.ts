@@ -39,6 +39,9 @@ export const queryKeys = {
   documentFiles: ["document-files"],
   /** The Admin list of document statuses, with counts. */
   documentStatuses: ["document-statuses"],
+  /** Admin's Activity Logs: a page of them by filter, and the kinds of action. */
+  activityLog: ["activity-log"],
+  activityLogCategories: ["activity-log", "categories"],
   /** The Admin list of password categories, with counts. */
   passwordCategories: ["password-categories"],
 } as const;

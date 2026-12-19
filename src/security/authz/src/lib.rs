@@ -101,6 +101,9 @@ pub enum Action {
     PasswordChangeOwn,
     /// Give someone else a temporary sign-in password.
     UserPasswordReset,
+    /// Read the activity log: everything everyone did, in the organizations
+    /// one may access and outside any.
+    ActivityLogRead,
     /// Read the instance settings.
     SettingsRead,
     /// Change the instance settings.
@@ -212,6 +215,7 @@ pub fn authorize(actor: &Actor<'_>, action: Action, resource: Resource) -> Resul
         // The handler refuses one's own (409): that is a change, with the
         // current password.
         (UserPasswordReset, Resource::User(_)) => actor.can(P::UsersManage),
+        (ActivityLogRead, Resource::Instance) => actor.can(P::ActivityLogsView),
         (SettingsRead | SettingsUpdate, Resource::Instance) => actor.can(P::SettingsManage),
         (PasswordPolicyRead, Resource::Instance) => true,
         (PasswordRead | PasswordReveal, Resource::Organization(org)) => actor.in_organization(org),
@@ -551,7 +555,9 @@ mod tests {
         };
         let a = actor(role, &a);
         assert!(ok(&a, Action::AdminAccess, Resource::Instance));
+        assert!(ok(&a, Action::ActivityLogRead, Resource::Instance));
         assert!(!ok(&a, Action::UserList, Resource::Instance));
+        assert!(!ok(&a, Action::SettingsRead, Resource::Instance));
         assert!(!ok(&a, Action::OrganizationCreate, Resource::Instance));
     }
 
