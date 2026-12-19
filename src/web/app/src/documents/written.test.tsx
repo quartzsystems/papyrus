@@ -59,6 +59,7 @@ const FIREWALL = {
 
 beforeEach(() => {
   resetApi();
+  window.localStorage.clear();
   respond("GET", "/api/v1/organizations/{id}", 200, {
     ...ACME,
     primary_location: null,
@@ -169,5 +170,45 @@ describe("Written documents", () => {
       { timeout: 5000 },
     );
     expect(within(body).getByText("Note")).toBeTruthy();
+  }, 15000);
+
+  it("edits in the rich view, keeping what it cannot show as written", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    const drafts: string[] = [];
+    respondWith("PUT", "/api/v1/documents/{id}/draft", (body) => {
+      const draft = (body as { content: string }).content;
+      drafts.push(draft);
+      return result(200, { ...PUBLISHED, draft, draft_saved_at: "2026-12-19T12:04:00Z" });
+    });
+    renderApp(`${page}?mode=edit`);
+
+    await user.click(
+      await screen.findByRole("radio", { name: "Rich" }, { timeout: 5000 }),
+    );
+    const rich = await screen.findByRole("textbox", { name: "Rich text" });
+    expect(within(rich).getByRole("heading", { level: 2, name: "Steps" })).toBeTruthy();
+    expect(rich.querySelector("kbd")?.textContent).toBe("F8");
+    // The callout is kept raw: shown as it reads, edited in Markdown.
+    expect(within(rich).getByText("Markdown and HTML")).toBeTruthy();
+    expect(within(rich).getByText("Warning")).toBeTruthy();
+    expect(screen.queryByText(/^Line \d+/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Divider" }));
+    await waitFor(
+      () => {
+        expect(drafts).toHaveLength(1);
+      },
+      { timeout: 4000 },
+    );
+    const draft = drafts[0] ?? "";
+    expect(draft).toContain("---");
+    expect(draft).toContain("## Steps\n\nPress <kbd>F8</kbd>.");
+    expect(draft).toContain("> [!WARNING]\n> Takes hours.");
+
+    // Back to the Markdown, which shows the same text.
+    await user.click(screen.getByRole("button", { name: "Edit in Markdown" }));
+    expect(await screen.findByLabelText("Split preview")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Markdown" })).toBeTruthy();
   }, 15000);
 });

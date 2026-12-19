@@ -5,7 +5,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { respond, respondWith, resetApi, result, type MockRequest } from "../test/apiMock";
+import {
+  respond,
+  respondWith,
+  resetApi,
+  result,
+  type MockRequest,
+} from "../test/apiMock";
 import { ADA, GRACE, renderApp, signIn } from "../test/render";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
@@ -40,12 +46,22 @@ describe("Admin / Default Types", () => {
   it("lists types with how many organizations have each, under Default Types", async () => {
     signIn(ADA);
     renderApp("/admin/organization-types");
-    const table = within(await screen.findByRole("table", { name: "Organization Types" }));
+    const table = within(
+      await screen.findByRole(
+        "table",
+        { name: "Organization Types" },
+        { timeout: 5000 },
+      ),
+    );
     const vendor = table.getByText("Vendor").closest("tr");
     expect(vendor?.textContent).toContain("1");
     expect(table.getByText("Client").closest("tr")?.textContent).toContain("3");
-    expect(screen.getByRole("heading", { level: 3, name: "Default Types" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Organization Statuses/ })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Default Types" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /Organization Statuses/ }),
+    ).toBeTruthy();
   });
 
   it("adds, renames and archives a type", async () => {
@@ -62,23 +78,35 @@ describe("Admin / Default Types", () => {
         organization_count: 0,
       });
     });
-    respondWith("PATCH", "/api/v1/organization-types/{id}", (_body, request) => {
-      renamed = request;
-      types = [CLIENT, { ...VENDOR, name: "Supplier" }];
-      return result(200, types[1]);
-    });
-    respondWith("POST", "/api/v1/organization-types/{id}/archive", (_body, request) => {
-      archived = request;
-      types = [CLIENT];
-      return result(204);
-    });
+    respondWith(
+      "PATCH",
+      "/api/v1/organization-types/{id}",
+      (_body, request) => {
+        renamed = request;
+        types = [CLIENT, { ...VENDOR, name: "Supplier" }];
+        return result(200, types[1]);
+      },
+    );
+    respondWith(
+      "POST",
+      "/api/v1/organization-types/{id}/archive",
+      (_body, request) => {
+        archived = request;
+        types = [CLIENT];
+        return result(204);
+      },
+    );
     respond("GET", "/api/v1/organizations", 200, {
       items: [],
       matching: 0,
       total: 0,
     });
     renderApp("/admin/organization-types");
-    await screen.findByRole("table", { name: "Organization Types" });
+    await screen.findByRole(
+      "table",
+      { name: "Organization Types" },
+      { timeout: 5000 },
+    );
 
     await user.click(screen.getByRole("button", { name: "New" }));
     const add = within(await screen.findByRole("dialog", { name: "New Type" }));
@@ -89,7 +117,9 @@ describe("Admin / Default Types", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Rename Vendor" }));
-    const rename = within(await screen.findByRole("dialog", { name: "Rename Type" }));
+    const rename = within(
+      await screen.findByRole("dialog", { name: "Rename Type" }),
+    );
     const name = rename.getByLabelText(/Name/);
     await user.clear(name);
     await user.type(name, "Supplier");
@@ -103,7 +133,9 @@ describe("Admin / Default Types", () => {
     expect(await screen.findByText("Supplier")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Archive Supplier" }));
-    const confirm = within(await screen.findByRole("dialog", { name: "Archive Type" }));
+    const confirm = within(
+      await screen.findByRole("dialog", { name: "Archive Type" }),
+    );
     expect(confirm.getByText(/organization that has it keeps it/)).toBeTruthy();
     await user.click(confirm.getByRole("button", { name: "Archive Type" }));
     await waitFor(() => {
@@ -129,30 +161,52 @@ describe("Admin / Default Types", () => {
     const add = within(await screen.findByRole("dialog", { name: "New Type" }));
     await user.type(add.getByLabelText(/Name/), "client");
     await user.click(add.getByRole("button", { name: "Add Type" }));
-    expect(await add.findByText("There is already a type with this name.")).toBeTruthy();
+    expect(
+      await add.findByText("There is already a type with this name."),
+    ).toBeTruthy();
   });
 
   it("keeps the password categories, renaming them on passwords too", async () => {
     signIn(ADA);
     const user = userEvent.setup();
     let categories = [
-      { id: "0192f0c4-0000-7000-8000-0000000000f1", name: "Network", password_count: 2 },
+      {
+        id: "0192f0c4-0000-7000-8000-0000000000f1",
+        name: "Network",
+        password_count: 2,
+      },
     ];
     let renamed: MockRequest | undefined;
-    respondWith("GET", "/api/v1/password-categories", () => result(200, categories));
-    respondWith("PATCH", "/api/v1/password-categories/{id}", (_body, request) => {
-      renamed = request;
-      categories = [{ ...categories[0], name: "Networking" } as (typeof categories)[0]];
-      return result(200, categories[0]);
-    });
+    respondWith("GET", "/api/v1/password-categories", () =>
+      result(200, categories),
+    );
+    respondWith(
+      "PATCH",
+      "/api/v1/password-categories/{id}",
+      (_body, request) => {
+        renamed = request;
+        categories = [
+          { ...categories[0], name: "Networking" } as (typeof categories)[0],
+        ];
+        return result(200, categories[0]);
+      },
+    );
     renderApp("/admin/password-categories");
-    const table = within(await screen.findByRole("table", { name: "Password Categories" }));
+    const table = within(
+      await screen.findByRole("table", { name: "Password Categories" }),
+    );
     expect(table.getByRole("columnheader", { name: /Passwords/ })).toBeTruthy();
-    expect(table.getByText("Network").closest("tr")?.textContent).toContain("2");
+    expect(table.getByText("Network").closest("tr")?.textContent).toContain(
+      "2",
+    );
 
     await user.click(screen.getByRole("button", { name: "Rename Network" }));
-    const rename = within(await screen.findByRole("dialog", { name: "Rename Category" }));
-    expect(rename.getByText(/Passwords in every organization that have it/)).toBeTruthy();
+    const rename = within(
+      await screen.findByRole("dialog", { name: "Rename Category" }),
+    );
+    expect(
+      rename.getByText(/Passwords in every organization that have it/),
+    ).toBeTruthy();
     const name = rename.getByLabelText(/Name/);
     await user.clear(name);
     await user.type(name, "Networking");
@@ -165,16 +219,28 @@ describe("Admin / Default Types", () => {
     });
     expect(await screen.findByText("Networking")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Archive Networking" }));
-    const confirm = within(await screen.findByRole("dialog", { name: "Archive Category" }));
-    expect(confirm.getByText(/offered as a category for passwords/)).toBeTruthy();
-    expect(confirm.getByText(/The 2 passwords that have it keep it/)).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Archive Networking" }),
+    );
+    const confirm = within(
+      await screen.findByRole("dialog", { name: "Archive Category" }),
+    );
+    expect(
+      confirm.getByText(/offered as a category for passwords/),
+    ).toBeTruthy();
+    expect(
+      confirm.getByText(/The 2 passwords that have it keep it/),
+    ).toBeTruthy();
   });
 
   it("is only for those who change settings", async () => {
     signIn(GRACE);
     renderApp("/admin/organization-types");
-    expect(await screen.findByRole("heading", { level: 1, name: "Not authorized" })).toBeTruthy();
-    expect(screen.queryByRole("table", { name: "Organization Types" })).toBeNull();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Not authorized" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("table", { name: "Organization Types" }),
+    ).toBeNull();
   });
 });

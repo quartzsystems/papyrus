@@ -50,7 +50,7 @@ function headingIds(state: StateCore) {
 }
 
 /** `[ ]` and `[x]` at the start of a list item become checkboxes. */
-function taskLists(state: StateCore) {
+export function taskLists(state: StateCore) {
   const tokens = state.tokens;
   for (let i = 2; i < tokens.length; i++) {
     const inline = tokens[i];

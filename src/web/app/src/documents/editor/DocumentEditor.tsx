@@ -18,10 +18,11 @@ import { queryKeys } from "../../api/queryKeys";
 import { saveDraft, type DocumentContent } from "../queries";
 import { MarkdownView } from "../markdown/MarkdownView";
 import { wordCount } from "../markdown/render";
-import { headingAt, position, type Change, type Selection } from "./commands";
+import { RichEditor } from "../rich/RichEditor";
+import { sourceActions, type EditorActions } from "./actions";
+import { headingAt, position } from "./commands";
 import { MarkdownSource, type Shortcut, type SourceHandle } from "./MarkdownSource";
 import { Toolbar, type EditorView } from "./Toolbar";
-import * as cmd from "./commands";
 import classes from "./Editor.module.css";
 
 /** How long typing pauses before the draft is saved. */
@@ -40,13 +41,12 @@ export interface EditorHandle {
 }
 
 const VIEWS: EditorView[] = ["rich", "split", "markdown"];
-// The rich view comes next; until then Split and Markdown are offered.
-const OFFERED: EditorView[] = ["split", "markdown"];
 
 /**
- * A written document's editor: the toolbar, the Markdown (beside its preview
- * in Split), and a status bar. What is typed is saved as the draft a moment
- * after typing stops.
+ * A written document's editor: the toolbar; the document as it reads (Rich),
+ * its Markdown beside a preview (Split) or its Markdown alone; and a status
+ * bar. Every view edits the same Markdown, which is saved as the draft a
+ * moment after typing stops.
  */
 export function DocumentEditor({
   organization,
@@ -71,11 +71,19 @@ export function DocumentEditor({
     key: "papyrus.editor.view",
     defaultValue: "split",
   });
-  const view = OFFERED.includes(stored) ? stored : "split";
+  const view = VIEWS.includes(stored) ? stored : "split";
   const [fullScreen, setFullScreen] = useState(false);
   const [insertOpened, setInsertOpened] = useState(false);
   const [linkOpened, setLinkOpened] = useState(false);
   const source = useRef<SourceHandle | null>(null);
+  const rich = useRef<EditorActions | null>(null);
+  // The source's actions, made once; the rich view gives its own.
+  const markdownActions = useRef<EditorActions | null>(null);
+  useEffect(() => {
+    markdownActions.current = sourceActions(source);
+  }, []);
+  const actions = view === "rich" ? rich : markdownActions;
+  const [richHeading, setRichHeading] = useState(0);
 
   // The text last sent, and the one the server keeps (its HTML cleaned).
   const sent = useRef(initial);
@@ -169,31 +177,19 @@ export function DocumentEditor({
     }, AUTOSAVE_MS);
   };
 
-  const apply = (command: (sel: Selection) => Change) => {
-    source.current?.apply(command);
-  };
-  const onShortcut = (s: Shortcut) => {
-    const wrap = (before: string, after: string, placeholder?: string) => {
-      apply((sel) => cmd.wrap(sel, before, after, placeholder));
-    };
-    switch (s) {
+  const onShortcut = (sc: Shortcut) => {
+    const a = actions.current;
+    if (a === null) return;
+    switch (sc) {
       case "bold":
-        wrap("**", "**");
-        break;
       case "italic":
-        wrap("*", "*");
-        break;
       case "strike":
-        wrap("~~", "~~");
-        break;
       case "code":
-        wrap("`", "`", "code");
-        break;
       case "underline":
-        wrap("<u>", "</u>");
+        a.mark(sc);
         break;
       case "clear":
-        apply(cmd.clearFormatting);
+        a.clearFormatting();
         break;
       case "link":
         setLinkOpened(true);
@@ -201,30 +197,24 @@ export function DocumentEditor({
       case "bullet":
       case "numbered":
       case "task":
-        apply((sel) => cmd.list(sel, s));
+        a.list(sc);
         break;
       case "quote":
-        apply(cmd.quote);
-        break;
       case "codeblock":
-        apply((sel) => cmd.codeBlock(sel));
+        a.block(sc);
         break;
       case "indent":
-        apply((sel) => cmd.indent(sel));
-        break;
       case "outdent":
-        apply((sel) => cmd.indent(sel, true));
+        a.indent(sc === "outdent");
         break;
-      case "view": {
-        const next = OFFERED[(OFFERED.indexOf(view) + 1) % OFFERED.length] ?? "split";
-        setView(next);
+      case "view":
+        setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length] ?? "split");
         break;
-      }
       case "slash":
         setInsertOpened(true);
         break;
       default:
-        apply((sel) => cmd.heading(sel, Number(s.slice("heading".length))));
+        a.heading(Number(sc.slice("heading".length)));
     }
   };
 
@@ -234,16 +224,16 @@ export function DocumentEditor({
   return (
     <div className={classes.editor} data-full-screen={fullScreen || undefined}>
       <Toolbar
-        source={source}
+        source={actions}
         organization={organization}
         document={document}
         view={view}
         onView={(v) => {
-          if (VIEWS.includes(v) && OFFERED.includes(v)) setView(v);
+          if (VIEWS.includes(v)) setView(v);
         }}
         fullScreen={fullScreen}
         onFullScreen={setFullScreen}
-        headingLevel={headingAt(text, Math.min(cursor, text.length))}
+        headingLevel={view === "rich" ? richHeading : headingAt(text, Math.min(cursor, text.length))}
         readOnly={false}
         insertOpened={insertOpened}
         onInsertOpened={setInsertOpened}
@@ -252,14 +242,27 @@ export function DocumentEditor({
       />
       <div className={classes.panes} data-split={view === "split" || undefined}>
         <div className={classes.pane}>
-          <MarkdownSource
-            label="Markdown"
-            value={text}
-            onChange={onChange}
-            onCursor={setCursor}
-            onShortcut={onShortcut}
-            handle={source}
-          />
+          {view === "rich" ? (
+            <RichEditor
+              value={text}
+              onChange={onChange}
+              onHeading={setRichHeading}
+              onShortcut={onShortcut}
+              onEditSource={() => {
+                setView("split");
+              }}
+              actions={rich}
+            />
+          ) : (
+            <MarkdownSource
+              label="Markdown"
+              value={text}
+              onChange={onChange}
+              onCursor={setCursor}
+              onShortcut={onShortcut}
+              handle={source}
+            />
+          )}
         </div>
         {view === "split" && (
           <div className={classes.pane} aria-label="Split preview">
@@ -277,9 +280,11 @@ export function DocumentEditor({
           <span>
             {words} {words === 1 ? "word" : "words"}
           </span>
-          <span>
-            Line {at.line}, column {at.column}
-          </span>
+          {view !== "rich" && (
+            <span>
+              Line {at.line}, column {at.column}
+            </span>
+          )}
         </div>
       </div>
     </div>

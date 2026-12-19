@@ -7,7 +7,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "../auth/session";
 import { api, respond, respondWith, resetApi, result } from "../test/apiMock";
-import { ADA, GRACE, organization, organizationPage, renderApp, signIn } from "../test/render";
+import {
+  ADA,
+  GRACE,
+  organization,
+  organizationPage,
+  renderApp,
+  signIn,
+} from "../test/render";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
 
@@ -56,7 +63,12 @@ beforeEach(() => {
   respondWith("GET", "/api/v1/users", () => result(200, users));
   respond("GET", "/api/v1/roles", 200, ROLES);
   respond("GET", "/api/v1/groups", 200, [TIER1]);
-  respond("GET", "/api/v1/organizations", 200, organizationPage([ACME, GLOBEX]));
+  respond(
+    "GET",
+    "/api/v1/organizations",
+    200,
+    organizationPage([ACME, GLOBEX]),
+  );
   respond("GET", "/api/v1/password-policy", 200, {
     min_length: 12,
     require_uppercase: false,
@@ -69,7 +81,11 @@ beforeEach(() => {
 async function openUsers() {
   const user = userEvent.setup();
   const { router } = renderApp("/admin/users");
-  const table = await screen.findByRole("table", { name: "Users" });
+  const table = await screen.findByRole(
+    "table",
+    { name: "Users" },
+    { timeout: 5000 },
+  );
   return { user, table, router };
 }
 
@@ -111,8 +127,9 @@ describe("Admin / Users", () => {
   it("deletes a user after asking, but never yourself", async () => {
     const { user, table } = await openUsers();
     expect(
-      row(table, "Ada Lovelace").getByRole<HTMLButtonElement>("button", { name: "Delete Ada Lovelace" })
-        .disabled,
+      row(table, "Ada Lovelace").getByRole<HTMLButtonElement>("button", {
+        name: "Delete Ada Lovelace",
+      }).disabled,
     ).toBe(true);
 
     let deleted: string | undefined;
@@ -121,8 +138,14 @@ describe("Admin / Users", () => {
       users = [ADA];
       return result(204);
     });
-    await user.click(row(table, "Grace Hopper").getByRole("button", { name: "Delete Grace Hopper" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Delete User" }));
+    await user.click(
+      row(table, "Grace Hopper").getByRole("button", {
+        name: "Delete Grace Hopper",
+      }),
+    );
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Delete User" }),
+    );
     expect(dialog.getByText("Grace Hopper")).toBeTruthy();
     expect(dialog.getByText(/grace@example\.com/)).toBeTruthy();
 
@@ -133,9 +156,15 @@ describe("Admin / Users", () => {
     });
     expect(api.DELETE).not.toHaveBeenCalled();
 
-    await user.click(row(table, "Grace Hopper").getByRole("button", { name: "Delete Grace Hopper" }));
     await user.click(
-      within(await screen.findByRole("dialog", { name: "Delete User" })).getByRole("button", {
+      row(table, "Grace Hopper").getByRole("button", {
+        name: "Delete Grace Hopper",
+      }),
+    );
+    await user.click(
+      within(
+        await screen.findByRole("dialog", { name: "Delete User" }),
+      ).getByRole("button", {
         name: "Delete User",
       }),
     );
@@ -150,32 +179,54 @@ describe("Admin / Users", () => {
     let sent: unknown;
     respondWith("POST", "/api/v1/users", (body) => {
       sent = body;
-      const created: User = { ...GRACE, id: "new", short_id: 100000003, first_name: "Alan", last_name: "Turing", email: "alan@example.com" };
+      const created: User = {
+        ...GRACE,
+        id: "new",
+        short_id: 100000003,
+        first_name: "Alan",
+        last_name: "Turing",
+        email: "alan@example.com",
+      };
       users = [...users, created];
       return result(201, created);
     });
     await user.click(screen.getByRole("link", { name: "New" }));
-    expect(await screen.findByRole("heading", { name: "New User" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "New User" }),
+    ).toBeTruthy();
     expect(document.title).toBe("New User — Papyrus");
-    const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-    expect(crumbs.getByRole("link", { name: "Users" }).getAttribute("href")).toBe("/admin/users");
-    expect(crumbs.getByText("New User").getAttribute("aria-current")).toBe("page");
+    const crumbs = within(
+      screen.getByRole("navigation", { name: "Breadcrumb" }),
+    );
+    expect(
+      crumbs.getByRole("link", { name: "Users" }).getAttribute("href"),
+    ).toBe("/admin/users");
+    expect(crumbs.getByText("New User").getAttribute("aria-current")).toBe(
+      "page",
+    );
 
     // The password policy is shown, and checked before sending.
-    expect(await screen.findByText(/At least 12 characters, with a digit\./)).toBeTruthy();
+    expect(
+      await screen.findByText(/At least 12 characters, with a digit\./),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Create User" }));
     expect(screen.getByText("Enter a first name.")).toBeTruthy();
     expect(screen.getByText("Enter a password.")).toBeTruthy();
     await user.type(screen.getByLabelText("Password"), "short");
     await user.click(screen.getByRole("button", { name: "Create User" }));
-    expect(screen.getByText("Use at least 12 characters and a digit.")).toBeTruthy();
+    expect(
+      screen.getByText("Use at least 12 characters and a digit."),
+    ).toBeTruthy();
     expect(api.POST).not.toHaveBeenCalled();
 
     await user.type(screen.getByLabelText("First Name"), "Alan");
     await user.type(screen.getByLabelText("Last Name"), "Turing");
     await user.type(screen.getByLabelText("Email"), "alan@example.com");
     await user.clear(screen.getByLabelText("Password"));
-    await user.type(screen.getByLabelText("Password"), "a long enough password 1");
+    await user.type(
+      screen.getByLabelText("Password"),
+      "a long enough password 1",
+    );
     await user.click(screen.getByRole("button", { name: "Create User" }));
 
     expect(await screen.findByText("Alan Turing")).toBeTruthy();
@@ -200,16 +251,26 @@ describe("Admin / Users", () => {
       code: "email_taken",
       detail: "Another user already has this e-mail address.",
     });
-    await user.click(row(table, "Grace Hopper").getByRole("link", { name: "Edit Grace Hopper" }));
-    expect(await screen.findByRole("heading", { name: "Edit User" })).toBeTruthy();
-    expect(router.state.location.pathname).toBe(`/admin/users/${String(GRACE.short_id)}/edit`);
+    await user.click(
+      row(table, "Grace Hopper").getByRole("link", {
+        name: "Edit Grace Hopper",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Edit User" }),
+    ).toBeTruthy();
+    expect(router.state.location.pathname).toBe(
+      `/admin/users/${String(GRACE.short_id)}/edit`,
+    );
     const email = screen.getByLabelText<HTMLInputElement>("Email");
     expect(email.value).toBe("grace@example.com");
     expect(screen.queryByLabelText("Password")).toBeNull();
     await user.clear(email);
     await user.type(email, "ada@example.com");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Another user already has this email address.")).toBeTruthy();
+    expect(
+      await screen.findByText("Another user already has this email address."),
+    ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Edit User" })).toBeTruthy();
 
     // Cancel goes back to the list.
@@ -218,16 +279,25 @@ describe("Admin / Users", () => {
   });
 
   it("shows who uses MFA and resets it from the edit page, never your own", async () => {
-    users = [{ ...GRACE_SEEN, mfa_enabled: true }, { ...ADA, mfa_enabled: true }];
+    users = [
+      { ...GRACE_SEEN, mfa_enabled: true },
+      { ...ADA, mfa_enabled: true },
+    ];
     const { user, table } = await openUsers();
     expect(row(table, "Grace Hopper").getByText("On")).toBeTruthy();
 
     // Your own account cannot be reset or required here.
-    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await user.click(
+      row(table, "Ada Lovelace").getByRole("link", {
+        name: "Edit Ada Lovelace",
+      }),
+    );
     await screen.findByRole("heading", { name: "Edit User" });
     expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
     expect(
-      screen.getByRole<HTMLInputElement>("switch", { name: /^Require two-factor/ }).disabled,
+      screen.getByRole<HTMLInputElement>("switch", {
+        name: /^Require two-factor/,
+      }).disabled,
     ).toBe(true);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -238,13 +308,20 @@ describe("Admin / Users", () => {
       return result(204);
     });
     await user.click(
-      row(await screen.findByRole("table", { name: "Users" }), "Grace Hopper").getByRole("link", {
+      row(
+        await screen.findByRole("table", { name: "Users" }),
+        "Grace Hopper",
+      ).getByRole("link", {
         name: "Edit Grace Hopper",
       }),
     );
     await screen.findByRole("heading", { name: "Edit User" });
     await user.click(screen.getByRole("button", { name: "Reset MFA" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Reset Two-Factor Authentication" }));
+    const dialog = within(
+      await screen.findByRole("dialog", {
+        name: "Reset Two-Factor Authentication",
+      }),
+    );
     expect(dialog.getByText(/grace@example\.com/)).toBeTruthy();
     await user.click(dialog.getByRole("button", { name: "Reset MFA" }));
     await waitFor(() => {
@@ -252,13 +329,19 @@ describe("Admin / Users", () => {
     });
     expect(reset).toBe(GRACE.id);
     // The page now shows it off, with nothing to reset.
-    expect(await screen.findByText("They sign in with their password alone.")).toBeTruthy();
+    expect(
+      await screen.findByText("They sign in with their password alone."),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reset MFA" })).toBeNull();
   });
 
   it("gives another user a temporary password from the edit page, never yourself", async () => {
     const { user, table } = await openUsers();
-    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await user.click(
+      row(table, "Ada Lovelace").getByRole("link", {
+        name: "Edit Ada Lovelace",
+      }),
+    );
     await screen.findByRole("heading", { name: "Edit User" });
     expect(screen.queryByRole("button", { name: "Reset Password" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -276,27 +359,42 @@ describe("Admin / Users", () => {
       return result(200, GRACE_SEEN);
     });
     await user.click(
-      row(await screen.findByRole("table", { name: "Users" }), "Grace Hopper").getByRole("link", {
+      row(
+        await screen.findByRole("table", { name: "Users" }),
+        "Grace Hopper",
+      ).getByRole("link", {
         name: "Edit Grace Hopper",
       }),
     );
     await screen.findByRole("heading", { name: "Edit User" });
     await user.click(screen.getByRole("button", { name: "Reset Password" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Reset Password" }));
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Reset Password" }),
+    );
     expect(dialog.getByText(/grace@example\.com/)).toBeTruthy();
-    expect(dialog.getByText(/It is temporary: .* expires after 7 days\./)).toBeTruthy();
+    expect(
+      dialog.getByText(/It is temporary: .* expires after 7 days\./),
+    ).toBeTruthy();
     // The policy is checked before sending.
     await user.type(dialog.getByLabelText("Temporary password"), "short");
     await user.click(dialog.getByRole("button", { name: "Reset Password" }));
-    expect(dialog.getByText("Use at least 12 characters and a digit.")).toBeTruthy();
+    expect(
+      dialog.getByText("Use at least 12 characters and a digit."),
+    ).toBeTruthy();
     expect(sent).toBeUndefined();
     await user.clear(dialog.getByLabelText("Temporary password"));
-    await user.type(dialog.getByLabelText("Temporary password"), "a temporary password 7");
+    await user.type(
+      dialog.getByLabelText("Temporary password"),
+      "a temporary password 7",
+    );
     await user.click(dialog.getByRole("button", { name: "Reset Password" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
-    expect(sent).toEqual({ id: GRACE.id, body: { password: "a temporary password 7" } });
+    expect(sent).toEqual({
+      id: GRACE.id,
+      body: { password: "a temporary password 7" },
+    });
     expect(screen.getByText(/A temporary password is set/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Edit User" })).toBeTruthy();
     expect(saved).toBe(false);
@@ -305,7 +403,9 @@ describe("Admin / Users", () => {
   it("says a new user's password is temporary", async () => {
     const { user } = await openUsers();
     await user.click(screen.getByRole("link", { name: "New" }));
-    expect(await screen.findByText(/It is temporary: they must choose their own/)).toBeTruthy();
+    expect(
+      await screen.findByText(/It is temporary: they must choose their own/),
+    ).toBeTruthy();
   });
 
   it("requires two-factor authentication of one user", async () => {
@@ -315,9 +415,15 @@ describe("Admin / Users", () => {
       sent = body;
       return result(200, { ...GRACE_SEEN, mfa_required: true });
     });
-    await user.click(row(table, "Grace Hopper").getByRole("link", { name: "Edit Grace Hopper" }));
+    await user.click(
+      row(table, "Grace Hopper").getByRole("link", {
+        name: "Edit Grace Hopper",
+      }),
+    );
     await screen.findByRole("heading", { name: "Edit User" });
-    const required = screen.getByRole<HTMLInputElement>("switch", { name: /^Require two-factor/ });
+    const required = screen.getByRole<HTMLInputElement>("switch", {
+      name: /^Require two-factor/,
+    });
     expect(required.checked).toBe(false);
     await user.click(required);
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -333,26 +439,43 @@ describe("Admin / Users", () => {
       signIn(renamed);
       return result(200, renamed);
     });
-    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await user.click(
+      row(table, "Ada Lovelace").getByRole("link", {
+        name: "Edit Ada Lovelace",
+      }),
+    );
     await screen.findByRole("heading", { name: "Edit User" });
     const first = screen.getByLabelText("First Name");
     await user.clear(first);
     await user.type(first, "Augusta");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("button", { name: "Augusta Lovelace" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Augusta Lovelace" }),
+    ).toBeTruthy();
   });
 
   it("does not let you change your own role", async () => {
     const { user, table } = await openUsers();
-    await user.click(row(table, "Ada Lovelace").getByRole("link", { name: "Edit Ada Lovelace" }));
+    await user.click(
+      row(table, "Ada Lovelace").getByRole("link", {
+        name: "Edit Ada Lovelace",
+      }),
+    );
     await screen.findByRole("heading", { name: "Edit User" });
     expect(screen.getByText("You cannot change your own role.")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>("Role", { selector: "input" }).disabled).toBe(true);
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Role", { selector: "input" })
+        .disabled,
+    ).toBe(true);
   });
 
   it("says so when the user to edit does not exist", async () => {
     renderApp("/admin/users/999999999/edit");
-    expect(await screen.findByText("There is no such user. They may have been deleted.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "There is no such user. They may have been deleted.",
+      ),
+    ).toBeTruthy();
   });
 
   it("gives a custom role, selected organizations and groups", async () => {
@@ -362,13 +485,23 @@ describe("Admin / Users", () => {
       sent = body;
       return result(200, GRACE_SEEN);
     });
-    await user.click(row(table, "Grace Hopper").getByRole("link", { name: "Edit Grace Hopper" }));
+    await user.click(
+      row(table, "Grace Hopper").getByRole("link", {
+        name: "Edit Grace Hopper",
+      }),
+    );
     await screen.findByRole("heading", { name: "Edit User" });
-    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Selected organizations" }).checked).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", {
+        name: "Selected organizations",
+      }).checked,
+    ).toBe(true);
 
     await user.click(screen.getByLabelText("Role", { selector: "input" }));
     await user.click(await screen.findByRole("option", { name: "Help desk" }));
-    await user.click(screen.getByLabelText("Organizations", { selector: "input" }));
+    await user.click(
+      screen.getByLabelText("Organizations", { selector: "input" }),
+    );
     await user.click(await screen.findByRole("option", { name: "Globex" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {

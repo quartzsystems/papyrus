@@ -1,0 +1,95 @@
+/*
+ * Copyright (C), 2026 Quartz Systems. Some rights reserved. This work is
+ * licensed under the terms of the MIT license which can be found in the
+ * root directory of this project.
+ */
+
+.rich {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* The link, image or table the cursor is in: what can be done to it. */
+.context {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: calc(0.25rem * var(--mantine-scale)) var(--mantine-spacing-sm);
+  border-bottom: calc(0.0625rem * var(--mantine-scale)) solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-dark-6);
+}
+
+.content {
+  min-height: calc(24rem * var(--mantine-scale));
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  outline: none;
+  overflow-wrap: anywhere;
+
+  & p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: var(--mantine-color-dimmed);
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+
+  & ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: var(--mantine-spacing-xs);
+  }
+
+  & ul[data-type="taskList"] li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--mantine-spacing-xs);
+  }
+
+  & ul[data-type="taskList"] li > label {
+    flex: 0 0 auto;
+    margin-top: calc(0.2rem * var(--mantine-scale));
+  }
+
+  & ul[data-type="taskList"] li > div {
+    flex: 1 1 auto;
+  }
+
+  & mark {
+    background-color: var(--mantine-color-yellow-light);
+    color: inherit;
+  }
+
+  & img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  & img:global(.ProseMirror-selectednode) {
+    outline: calc(0.125rem * var(--mantine-scale)) solid var(--mantine-primary-color-filled);
+  }
+
+  & table :global(.selectedCell) {
+    background-color: var(--mantine-primary-color-light);
+  }
+}
+
+/* A raw block: what the rich view keeps as written. */
+.raw {
+  margin-block: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: calc(0.0625rem * var(--mantine-scale)) dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.raw[data-selected] {
+  border-color: var(--mantine-primary-color-filled);
+  border-style: solid;
+}
+
+.rawBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  margin-bottom: calc(0.25rem * var(--mantine-scale));
+}

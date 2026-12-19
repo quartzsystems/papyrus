@@ -70,8 +70,7 @@ import {
   uploadAttachments,
   type OrganizationItem,
 } from "../../passwords/queries";
-import * as cmd from "./commands";
-import type { SourceHandle } from "./MarkdownSource";
+import type { EditorActions, MarkKind } from "./actions";
 import classes from "./Editor.module.css";
 
 export type EditorView = "rich" | "split" | "markdown";
@@ -187,7 +186,7 @@ export function Toolbar({
   linkOpened,
   onLinkOpened,
 }: {
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   /** The organization's short id. */
   organization: string;
   /** The document's id, for its attachments. */
@@ -208,11 +207,13 @@ export function Toolbar({
   // Under about 52rem the toolbar would wrap: fold the middle groups instead.
   const compact = width > 0 && width < 52 * 16;
   const [helpOpened, setHelpOpened] = useState(false);
-  const run = (command: (sel: cmd.Selection) => cmd.Change) => {
-    source.current?.apply(command);
+  const run = (f: (a: EditorActions) => void) => {
+    if (source.current !== null) f(source.current);
   };
-  const wrap = (before: string, after: string, placeholder?: string) => () => {
-    run((s) => cmd.wrap(s, before, after, placeholder));
+  const mark = (kind: MarkKind) => () => {
+    run((a) => {
+      a.mark(kind);
+    });
   };
   const disabled = readOnly;
 
@@ -222,7 +223,7 @@ export function Toolbar({
       shortcut: "Ctrl+Shift+8",
       icon: icon(IconList),
       run: () => {
-        run((s) => cmd.list(s, "bullet"));
+        run((a) => { a.list("bullet"); });
       },
     },
     {
@@ -230,7 +231,7 @@ export function Toolbar({
       shortcut: "Ctrl+Shift+7",
       icon: icon(IconListNumbers),
       run: () => {
-        run((s) => cmd.list(s, "numbered"));
+        run((a) => { a.list("numbered"); });
       },
     },
     {
@@ -238,7 +239,7 @@ export function Toolbar({
       shortcut: "Ctrl+Shift+9",
       icon: icon(IconListCheck),
       run: () => {
-        run((s) => cmd.list(s, "task"));
+        run((a) => { a.list("task"); });
       },
     },
     {
@@ -246,7 +247,7 @@ export function Toolbar({
       shortcut: "Shift+Tab",
       icon: icon(IconIndentDecrease),
       run: () => {
-        run((s) => cmd.indent(s, true));
+        run((a) => { a.indent(true); });
       },
     },
     {
@@ -254,7 +255,7 @@ export function Toolbar({
       shortcut: "Tab",
       icon: icon(IconIndentIncrease),
       run: () => {
-        run((s) => cmd.indent(s));
+        run((a) => { a.indent(false); });
       },
     },
   ];
@@ -264,7 +265,7 @@ export function Toolbar({
       shortcut: "Ctrl+Shift+B",
       icon: icon(IconBlockquote),
       run: () => {
-        run(cmd.quote);
+        run((a) => { a.block("quote"); });
       },
     },
     {
@@ -272,21 +273,21 @@ export function Toolbar({
       shortcut: "Ctrl+Alt+C",
       icon: icon(IconSourceCode),
       run: () => {
-        run((s) => cmd.codeBlock(s));
+        run((a) => { a.block("codeblock"); });
       },
     },
     {
       label: "Callout",
       icon: icon(IconInfoCircle),
       run: () => {
-        run((s) => cmd.callout(s));
+        run((a) => { a.block("callout"); });
       },
     },
     {
       label: "Divider",
       icon: icon(IconSeparator),
       run: () => {
-        run((s) => cmd.insertBlock(s, "---"));
+        run((a) => { a.block("divider"); });
       },
     },
   ];
@@ -334,7 +335,7 @@ export function Toolbar({
                 </Text>
               }
               onClick={() => {
-                run((s) => cmd.heading(s, level));
+                run((a) => { a.heading(level); });
               }}
             >
               {name}
@@ -344,23 +345,23 @@ export function Toolbar({
       </Menu>
       <Divider orientation="vertical" />
       <Group gap={2} wrap="nowrap">
-        <Tool label="Bold" shortcut="Ctrl+B" icon={icon(IconBold)} disabled={disabled} onClick={wrap("**", "**")} />
-        <Tool label="Italic" shortcut="Ctrl+I" icon={icon(IconItalic)} disabled={disabled} onClick={wrap("*", "*")} />
+        <Tool label="Bold" shortcut="Ctrl+B" icon={icon(IconBold)} disabled={disabled} onClick={mark("bold")} />
+        <Tool label="Italic" shortcut="Ctrl+I" icon={icon(IconItalic)} disabled={disabled} onClick={mark("italic")} />
         <Tool
           label="Strikethrough"
           shortcut="Ctrl+Shift+X"
           icon={icon(IconStrikethrough)}
           disabled={disabled}
-          onClick={wrap("~~", "~~")}
+          onClick={mark("strike")}
         />
         <Tool
           label="Inline code"
           shortcut="Ctrl+E"
           icon={icon(IconCode)}
           disabled={disabled}
-          onClick={wrap("`", "`", "code")}
+          onClick={mark("code")}
         />
-        <Tool label="Highlight" icon={icon(IconHighlight)} disabled={disabled} onClick={wrap("==", "==")} />
+        <Tool label="Highlight" icon={icon(IconHighlight)} disabled={disabled} onClick={mark("highlight")} />
         <Menu position="bottom-start" disabled={disabled}>
           <Menu.Target>
             <ActionIcon variant="subtle" color="gray" aria-label="More text formats" disabled={disabled}>
@@ -368,16 +369,16 @@ export function Toolbar({
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
-            <Menu.Item leftSection={icon(IconUnderline)} rightSection={<Kbd>Ctrl+U</Kbd>} onClick={wrap("<u>", "</u>")}>
+            <Menu.Item leftSection={icon(IconUnderline)} rightSection={<Kbd>Ctrl+U</Kbd>} onClick={mark("underline")}>
               Underline
             </Menu.Item>
-            <Menu.Item leftSection={icon(IconSuperscript)} onClick={wrap("<sup>", "</sup>")}>
+            <Menu.Item leftSection={icon(IconSuperscript)} onClick={mark("superscript")}>
               Superscript
             </Menu.Item>
-            <Menu.Item leftSection={icon(IconSubscript)} onClick={wrap("<sub>", "</sub>")}>
+            <Menu.Item leftSection={icon(IconSubscript)} onClick={mark("subscript")}>
               Subscript
             </Menu.Item>
-            <Menu.Item leftSection={icon(IconKeyboard)} onClick={wrap("<kbd>", "</kbd>", "Ctrl")}>
+            <Menu.Item leftSection={icon(IconKeyboard)} onClick={mark("kbd")}>
               Keyboard key
             </Menu.Item>
             <Menu.Divider />
@@ -385,7 +386,7 @@ export function Toolbar({
               leftSection={icon(IconClearFormatting)}
               rightSection={<Kbd>Ctrl+\</Kbd>}
               onClick={() => {
-                run(cmd.clearFormatting);
+                run((a) => { a.clearFormatting(); });
               }}
             >
               Clear formatting
@@ -465,7 +466,7 @@ export function Toolbar({
             onView(v);
           }}
           data={[
-            { value: "rich", label: "Rich", disabled: true },
+            { value: "rich", label: "Rich" },
             { value: "split", label: "Split" },
             { value: "markdown", label: "Markdown" },
           ]}
@@ -512,7 +513,7 @@ function LinkTool({
   onOpened,
 }: {
   organization: string;
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   disabled: boolean;
   opened: boolean;
   onOpened: (opened: boolean) => void;
@@ -538,8 +539,7 @@ function LinkTool({
               e.preventDefault();
             }}
             onClick={() => {
-              const sel = source.current?.selection();
-              setText(sel === undefined ? "" : sel.doc.slice(sel.from, sel.to));
+              setText(source.current?.selectedText() ?? "");
               onOpened(!opened);
             }}
           >
@@ -559,7 +559,7 @@ function LinkTool({
                 e.preventDefault();
                 const target = url.trim();
                 if (target === "" || target === "https://") return;
-                source.current?.apply((s) => cmd.link(s, target, text.trim() === "" ? undefined : text.trim()));
+                source.current?.link(target, text.trim() === "" ? undefined : text.trim());
                 close();
               }}
             >
@@ -593,9 +593,7 @@ function LinkTool({
             <ItemPicker
               organization={organization}
               onPick={(item, path) => {
-                source.current?.apply((s) =>
-                  cmd.link(s, path, text.trim() === "" ? item.name : text.trim()),
-                );
+                source.current?.link(path, text.trim() === "" ? item.name : text.trim());
                 close();
               }}
             />
@@ -650,7 +648,7 @@ function ItemTool({
   disabled,
 }: {
   organization: string;
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   disabled: boolean;
 }) {
   const [opened, setOpened] = useState(false);
@@ -678,7 +676,7 @@ function ItemTool({
         <ItemPicker
           organization={organization}
           onPick={(item, path) => {
-            source.current?.apply((s) => cmd.link(s, path, item.name));
+            source.current?.link(path, item.name);
             setOpened(false);
           }}
         />
@@ -696,7 +694,7 @@ function ImageTool({
   disabled,
 }: {
   document: string;
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   disabled: boolean;
 }) {
   const [opened, setOpened] = useState(false);
@@ -740,13 +738,11 @@ function ImageTool({
           onSubmit={(e) => {
             e.preventDefault();
             if (src.trim() === "") return;
-            source.current?.apply((s) =>
-              cmd.image(s, src.trim(), {
-                alt,
-                caption,
-                width: typeof width === "number" ? width : undefined,
-              }),
-            );
+            source.current?.image(src.trim(), {
+              alt,
+              caption,
+              width: typeof width === "number" ? width : undefined,
+            });
             close();
           }}
         >
@@ -820,7 +816,7 @@ function TableTool({
   source,
   disabled,
 }: {
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   disabled: boolean;
 }) {
   const [opened, setOpened] = useState(false);
@@ -866,7 +862,7 @@ function TableTool({
                     }}
                     onClick={() => {
                       // The first row is the heading row.
-                      source.current?.apply((s) => cmd.table(s, Math.max(1, r), c + 1));
+                      source.current?.table(Math.max(1, r), c + 1);
                       setOpened(false);
                     }}
                   />
@@ -890,7 +886,7 @@ function AttachTool({
   disabled,
 }: {
   document: string;
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   disabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
@@ -908,11 +904,13 @@ function AttachTool({
             .then((list) => {
               const added = [...(list.data ?? [])].reverse().find((a) => a.name === file.name);
               if (added !== undefined) {
-                source.current?.apply((s) =>
-                  IMAGE_NAME.test(added.name)
-                    ? cmd.image(s, added.download_url, { alt: added.name.replace(/\.[^.]+$/, "") })
-                    : cmd.link(s, added.download_url, added.name),
-                );
+                if (IMAGE_NAME.test(added.name)) {
+                  source.current?.image(added.download_url, {
+                    alt: added.name.replace(/\.[^.]+$/, ""),
+                  });
+                } else {
+                  source.current?.link(added.download_url, added.name);
+                }
               }
             })
             .catch((e: unknown) => {
@@ -951,14 +949,14 @@ function InsertMenu({
   onOpened,
 }: {
   organization: string;
-  source: RefObject<SourceHandle | null>;
+  source: RefObject<EditorActions | null>;
   disabled: boolean;
   opened: boolean;
   onOpened: (opened: boolean) => void;
 }) {
   const [picking, setPicking] = useState<"item" | "emoji" | null>(null);
-  const run = (command: (sel: cmd.Selection) => cmd.Change) => {
-    source.current?.apply(command);
+  const run = (f: (a: EditorActions) => void) => {
+    if (source.current !== null) f(source.current);
   };
   const now = () =>
     new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date());
@@ -989,16 +987,16 @@ function InsertMenu({
           >
             Link to a Papyrus item
           </Menu.Item>
-          <Menu.Item leftSection={icon(IconLayoutNavbarCollapse)} onClick={() => { run(cmd.details); }}>
+          <Menu.Item leftSection={icon(IconLayoutNavbarCollapse)} onClick={() => { run((a) => { a.block("details"); }); }}>
             Collapsible section
           </Menu.Item>
-          <Menu.Item leftSection={<Text size="xs">[^1]</Text>} onClick={() => { run(cmd.footnote); }}>
+          <Menu.Item leftSection={<Text size="xs">[^1]</Text>} onClick={() => { run((a) => { a.block("footnote"); }); }}>
             Footnote
           </Menu.Item>
           <Menu.Item
             leftSection={icon(IconListDetails)}
             onClick={() => {
-              run((s) => cmd.insertBlock(s, "[toc]"));
+              run((a) => { a.block("toc"); });
             }}
           >
             Table of contents
@@ -1006,7 +1004,7 @@ function InsertMenu({
           <Menu.Item
             leftSection={icon(IconCalendarTime)}
             onClick={() => {
-              run((s) => cmd.insertText(s, now()));
+              run((a) => { a.text(now()); });
             }}
           >
             Date and time
@@ -1019,15 +1017,15 @@ function InsertMenu({
           >
             Emoji
           </Menu.Item>
-          <Menu.Item leftSection={icon(IconCode)} onClick={() => { run(cmd.htmlBlock); }}>
+          <Menu.Item leftSection={icon(IconCode)} onClick={() => { run((a) => { a.block("html"); }); }}>
             HTML block
           </Menu.Item>
           <Menu.Divider />
           <Menu.Label>Also in the toolbar</Menu.Label>
-          <Menu.Item leftSection={icon(IconTable)} onClick={() => { run((s) => cmd.table(s, 2, 2)); }}>
+          <Menu.Item leftSection={icon(IconTable)} onClick={() => { run((a) => { a.table(2, 2); }); }}>
             Table
           </Menu.Item>
-          <Menu.Item leftSection={icon(IconSeparator)} onClick={() => { run((s) => cmd.insertBlock(s, "---")); }}>
+          <Menu.Item leftSection={icon(IconSeparator)} onClick={() => { run((a) => { a.block("divider"); }); }}>
             Divider
           </Menu.Item>
         </Menu.Dropdown>
@@ -1044,7 +1042,7 @@ function InsertMenu({
           <ItemPicker
             organization={organization}
             onPick={(item, path) => {
-              run((s) => cmd.link(s, path, item.name));
+              run((a) => { a.link(path, item.name); });
               setPicking(null);
             }}
           />
@@ -1059,7 +1057,7 @@ function InsertMenu({
                   size="lg"
                   aria-label={name.replace(/_/g, " ")}
                   onClick={() => {
-                    run((s) => cmd.insertText(s, `:${name}:`));
+                    run((a) => { a.text(`:${name}:`); });
                     setPicking(null);
                   }}
                 >
