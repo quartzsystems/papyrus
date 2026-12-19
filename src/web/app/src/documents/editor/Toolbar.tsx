@@ -204,9 +204,9 @@ export function Toolbar({
   onLinkOpened: (opened: boolean) => void;
 }) {
   const { ref, width } = useElementSize();
-  // Under about 64rem every group will not fit on one row: fold the middle
-  // ones into menus instead. Narrower still, the toolbar wraps.
-  const compact = width > 0 && width < 64 * 16;
+  // Every group on one row takes about 78rem: under that, lists and blocks
+  // fold into one menu (about 63rem). Narrower still, the toolbar wraps.
+  const compact = width > 0 && width < 80 * 16;
   const [helpOpened, setHelpOpened] = useState(false);
   const run = (f: (a: EditorActions) => void) => {
     if (source.current !== null) f(source.current);
@@ -442,14 +442,10 @@ export function Toolbar({
           opened={linkOpened}
           onOpened={onLinkOpened}
         />
-        {!compact && (
-          <>
-            <ImageTool document={document} source={source} disabled={disabled} />
-            <TableTool source={source} disabled={disabled} />
-            <AttachTool document={document} source={source} disabled={disabled} />
-            <ItemTool organization={organization} source={source} disabled={disabled} />
-          </>
-        )}
+        <ImageTool document={document} source={source} disabled={disabled} />
+        <TableTool source={source} disabled={disabled} />
+        <AttachTool document={document} source={source} disabled={disabled} />
+        <ItemTool organization={organization} source={source} disabled={disabled} />
         <InsertMenu
           organization={organization}
           source={source}

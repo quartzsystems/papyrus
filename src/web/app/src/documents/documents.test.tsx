@@ -591,9 +591,12 @@ describe("Documents", () => {
     expect(
       screen.queryByRole("button", { name: "Edit Switch Manual" }),
     ).toBeNull();
+    // Written text has an Edit that opens its editor.
     expect(
-      screen.getByRole("button", { name: "Edit Subscriptions" }),
-    ).toBeTruthy();
+      screen
+        .getByRole("link", { name: "Edit Subscriptions" })
+        .getAttribute("href"),
+    ).toContain("mode=edit");
     cleanup();
 
     respond("GET", "/api/v1/documents/{id}", 200, MANUAL);

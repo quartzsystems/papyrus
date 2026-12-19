@@ -2,7 +2,18 @@
 // licensed under the terms of the MIT license which can be found in the
 // root directory of this project.
 
-import { ActionIcon, Anchor, Badge, Box, Center, Checkbox, Group, Stack, Text, Tooltip } from "@mantine/core";
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Box,
+  Center,
+  Checkbox,
+  Group,
+  Stack,
+  Text,
+  Tooltip,
+} from "@mantine/core";
 import {
   IconArchive,
   IconArchiveOff,
@@ -26,23 +37,29 @@ import { statusColor } from "./statuses";
 
 /** A row: a folder (with how many folders and documents it holds) or a document. */
 export type DocumentRow =
-  | { kind: "folder"; folder: DocumentFolder; count: number; subfolders: number }
+  | {
+      kind: "folder";
+      folder: DocumentFolder;
+      count: number;
+      subfolders: number;
+    }
   | { kind: "document"; document: DocumentView };
 
 /** A row's key in the selection: a document's id, or "folder:" and a folder's id. */
 export const documentRowKey = (r: DocumentRow) =>
   r.kind === "folder" ? `folder:${r.folder.id}` : r.document.id;
 
-
-const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const TIME = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 /** "Sep 23, 2026 - 05:02 PM". */
-/** Whether a document has a page to open: canvases and uploaded files, not yet written text. */
-function opens(d: DocumentView): boolean {
-  return d.kind !== "document";
-}
-
 /** What kind of document it is, at a glance. */
 function DocumentIcon({ document }: { document: DocumentView }) {
   const Icon =
@@ -53,7 +70,14 @@ function DocumentIcon({ document }: { document: DocumentView }) {
         : document.file?.file_type === "text"
           ? IconFileTypeTxt
           : IconFileText;
-  return <Icon aria-hidden size="1rem" stroke={1.75} color="var(--mantine-color-dimmed)" />;
+  return (
+    <Icon
+      aria-hidden
+      size="1rem"
+      stroke={1.75}
+      color="var(--mantine-color-dimmed)"
+    />
+  );
 }
 
 export function formatUpdated(iso: string): string {
@@ -162,13 +186,24 @@ export function DocumentsTable({
     {
       key: "flag",
       header: "Status",
-      headerLabel: <IconFlag aria-hidden size="1rem" stroke={1.75} className={classes.headerIcon} />,
+      headerLabel: (
+        <IconFlag
+          aria-hidden
+          size="1rem"
+          stroke={1.75}
+          className={classes.headerIcon}
+        />
+      ),
       width: "4.5rem",
       align: "center",
       resizable: false,
       // Folders first, then by status name; documents without one last.
       sortValue: (r) =>
-        r.kind === "folder" ? "0" : r.document.status === null ? "2" : `1 ${r.document.status.name}`,
+        r.kind === "folder"
+          ? "0"
+          : r.document.status === null
+            ? "2"
+            : `1 ${r.document.status.name}`,
       render: (r) =>
         r.kind === "document" && r.document.status !== null ? (
           <Center>
@@ -179,7 +214,9 @@ export function DocumentsTable({
                 w="0.625rem"
                 h="0.625rem"
                 bdrs="xl"
-                style={{ backgroundColor: statusColor(r.document.status.color) }}
+                style={{
+                  backgroundColor: statusColor(r.document.status.color),
+                }}
               />
             </Tooltip>
           </Center>
@@ -234,34 +271,34 @@ export function DocumentsTable({
                 )}
               </Group>
               <Text size="xs" c="dimmed">
-                {holdsLabel(r.subfolders, r.count, { one: "Document", many: "Documents" })}
+                {holdsLabel(r.subfolders, r.count, {
+                  one: "Document",
+                  many: "Documents",
+                })}
               </Text>
             </Stack>
           </Group>
         ) : (
           <Group gap="xs" wrap="nowrap">
             <DocumentIcon document={r.document} />
-            {opens(r.document) ? (
-              <Anchor
-                size="sm"
-                fw={500}
-                c="inherit"
-                truncate
-                renderRoot={(props) => (
-                  <Link
-                    to="/organizations/$shortId/documents/$documentId"
-                    params={{ shortId: organization, documentId: String(r.document.short_id) }}
-                    {...props}
-                  />
-                )}
-              >
-                {r.document.name}
-              </Anchor>
-            ) : (
-              <Text size="sm" fw={500} truncate>
-                {r.document.name}
-              </Text>
-            )}
+            <Anchor
+              size="sm"
+              fw={500}
+              c="inherit"
+              truncate
+              renderRoot={(props) => (
+                <Link
+                  to="/organizations/$shortId/documents/$documentId"
+                  params={{
+                    shortId: organization,
+                    documentId: String(r.document.short_id),
+                  }}
+                  {...props}
+                />
+              )}
+            >
+              {r.document.name}
+            </Anchor>
             {r.document.archived_at !== null && (
               <Badge color="gray" variant="light" size="sm">
                 Archived
@@ -273,19 +310,23 @@ export function DocumentsTable({
     {
       key: "updated",
       header: "Updated",
-      sortValue: (r) => (r.kind === "folder" ? 0 : Date.parse(lastUpdated(r.document))),
-      render: (r) => (r.kind === "folder" ? null : formatUpdated(lastUpdated(r.document))),
+      sortValue: (r) =>
+        r.kind === "folder" ? 0 : Date.parse(lastUpdated(r.document)),
+      render: (r) =>
+        r.kind === "folder" ? null : formatUpdated(lastUpdated(r.document)),
     },
     {
       key: "updated_by",
       header: "Updated By",
-      sortValue: (r) => (r.kind === "folder" ? "" : (r.document.updated_by_name ?? "")),
+      sortValue: (r) =>
+        r.kind === "folder" ? "" : (r.document.updated_by_name ?? ""),
       render: (r) => (r.kind === "folder" ? null : r.document.updated_by_name),
     },
     {
       key: "owner",
       header: "Owner",
-      sortValue: (r) => (r.kind === "folder" ? "" : (r.document.created_by_name ?? "")),
+      sortValue: (r) =>
+        r.kind === "folder" ? "" : (r.document.created_by_name ?? ""),
       render: (r) => (r.kind === "folder" ? null : r.document.created_by_name),
     },
     {
@@ -320,8 +361,7 @@ export function DocumentsTable({
             {canEdit &&
               !archived &&
               // An uploaded file is shown as it is: there is nothing of it to edit.
-              d.kind !== "file" &&
-              (opens(d) ? (
+              d.kind !== "file" && (
                 <Tooltip label="Edit" openDelay={400}>
                   <ActionIcon
                     variant="subtle"
@@ -330,7 +370,12 @@ export function DocumentsTable({
                     renderRoot={(props) => (
                       <Link
                         to="/organizations/$shortId/documents/$documentId"
-                        params={{ shortId: organization, documentId: String(d.short_id) }}
+                        params={{
+                          shortId: organization,
+                          documentId: String(d.short_id),
+                        }}
+                        // Written text opens in its editor; a canvas is edited where it is.
+                        search={d.kind === "document" ? { mode: "edit" } : {}}
                         {...props}
                       />
                     )}
@@ -338,12 +383,7 @@ export function DocumentsTable({
                     <IconPencil aria-hidden size="1rem" stroke={1.75} />
                   </ActionIcon>
                 </Tooltip>
-              ) : (
-                // There is no editor for written documents yet.
-                <ActionIcon variant="subtle" color="gray" aria-label={`Edit ${d.name}`} disabled>
-                  <IconPencil aria-hidden size="1rem" stroke={1.75} />
-                </ActionIcon>
-              ))}
+              )}
             {canArchive &&
               (archived ? (
                 <Tooltip label="Restore" openDelay={400}>
