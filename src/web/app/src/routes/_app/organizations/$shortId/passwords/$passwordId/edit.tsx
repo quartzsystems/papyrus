@@ -56,7 +56,6 @@ function EditPasswordPage() {
           organization={shortId}
           organizationName={organizationName}
           password={password}
-          folders={list.data.folders}
           categories={list.data.categories}
           standardCategories={list.data.standard_categories}
           onDone={back}

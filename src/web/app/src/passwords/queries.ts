@@ -272,22 +272,25 @@ export const attachmentsQueryOptions = (password: string) =>
     },
   });
 
+/** Attaches files to a password (its id), one after another. */
+export async function uploadAttachments(password: string, files: readonly File[]) {
+  for (const file of files) {
+    const { error, response } = await api.POST("/api/v1/passwords/{id}/attachments", {
+      params: { path: { id: password }, query: { name: file.name } },
+      // The file goes as it is, not as JSON.
+      body: file as unknown as number[],
+      bodySerializer: (body: unknown) => body as Blob,
+      headers: { "Content-Type": file.type === "" ? "application/octet-stream" : file.type },
+    });
+    if (!response.ok) throw new ApiProblem(response.status, error);
+  }
+}
+
 /** Attaches files to a password, one after another. */
 export function useUploadAttachments(password: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (files: readonly File[]) => {
-      for (const file of files) {
-        const { error, response } = await api.POST("/api/v1/passwords/{id}/attachments", {
-          params: { path: { id: password }, query: { name: file.name } },
-          // The file goes as it is, not as JSON.
-          body: file as unknown as number[],
-          bodySerializer: (body: unknown) => body as Blob,
-          headers: { "Content-Type": file.type === "" ? "application/octet-stream" : file.type },
-        });
-        if (!response.ok) throw new ApiProblem(response.status, error);
-      }
-    },
+    mutationFn: (files: readonly File[]) => uploadAttachments(password, files),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: [...queryKeys.passwordAttachments, password] }),
   });
@@ -333,18 +336,21 @@ export const organizationItemsQueryOptions = (organization: string) =>
     },
   });
 
+/** Relates another item of the organization to a password (its id); the link shows on both. */
+export async function addRelated(password: string, other: { item_type: ItemKind; item_id: string }) {
+  const { data, error, response } = await api.POST("/api/v1/passwords/{id}/related-items", {
+    params: { path: { id: password } },
+    body: other,
+  });
+  if (data === undefined) throw new ApiProblem(response.status, error);
+  return data;
+}
+
 /** Relates another item of the organization to this password; the link shows on both. */
 export function useAddRelated(password: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (other: { item_type: ItemKind; item_id: string }) => {
-      const { data, error, response } = await api.POST("/api/v1/passwords/{id}/related-items", {
-        params: { path: { id: password } },
-        body: other,
-      });
-      if (data === undefined) throw new ApiProblem(response.status, error);
-      return data;
-    },
+    mutationFn: (other: { item_type: ItemKind; item_id: string }) => addRelated(password, other),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.passwordRelated }),
   });
 }

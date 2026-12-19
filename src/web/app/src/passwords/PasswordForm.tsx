@@ -12,7 +12,6 @@ import {
   MultiSelect,
   PasswordInput,
   Radio,
-  Select,
   Stack,
   Text,
   TextInput,
@@ -20,24 +19,27 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   IconAlertCircle,
   IconInfoCircle,
   IconRefresh,
 } from "@tabler/icons-react";
 import { ApiProblem } from "../api/problem";
+import { queryKeys } from "../api/queryKeys";
 import { useCurrentUser } from "../auth/guards";
 import { categoryOptions } from "./categories";
 import { passwordStrength } from "./passwordStrength";
 import {
   accessOptionsQueryOptions,
+  addRelated,
+  uploadAttachments,
   useCreatePassword,
   useUpdatePassword,
-  type Folder,
   type PasswordDetail,
 } from "./queries";
-import { NewPasswordSidebar } from "./PasswordSidebar";
+import { NewPasswordSidebar, type Pending } from "./PasswordSidebar";
 import { StrengthMeter } from "./StrengthMeter";
 
 const GENERATED_LENGTH = 20;
@@ -66,12 +68,11 @@ interface Props {
   organizationName: string;
   /** The password to edit, or `null` for a new one. */
   password: PasswordDetail | null;
-  folders: readonly Folder[];
   /** The categories this organization's passwords have. */
   categories: readonly string[];
   /** The Admin list of categories, suggested first. */
   standardCategories: readonly string[];
-  /** The folder a new password starts in. */
+  /** The folder a new password goes in: the one it was created from. */
   initialFolder?: string | null;
   onDone: (saved: PasswordDetail | null) => void;
 }
@@ -81,7 +82,6 @@ export function PasswordForm({
   organization,
   organizationName,
   password,
-  folders,
   categories,
   standardCategories,
   initialFolder = null,
@@ -97,12 +97,46 @@ export function PasswordForm({
   const create = useCreatePassword(organization);
   const update = useUpdatePassword();
   const mutation = isNew ? create : update;
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState<Pending>({ files: [], related: [] });
+  // A new password once it is saved, while its files and related items are
+  // added to it; with `failed` if one of them could not be.
+  const [saved, setSaved] = useState<{
+    password: PasswordDetail;
+    failed?: string;
+  } | null>(null);
+
+  /** Adds the held files and related items to the new password. */
+  const finish = async (created: PasswordDetail) => {
+    setSaved({ password: created });
+    const failed: string[] = [];
+    try {
+      await uploadAttachments(created.id, pending.files);
+    } catch (e) {
+      failed.push(`The files could not all be attached: ${(e as Error).message}`);
+    }
+    for (const item of pending.related) {
+      try {
+        await addRelated(created.id, {
+          item_type: item.item_type,
+          item_id: item.item_id,
+        });
+      } catch (e) {
+        failed.push(`${item.name} could not be related: ${(e as Error).message}`);
+      }
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.passwordAttachments }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.passwordRelated }),
+    ]);
+    if (failed.length === 0) onDone(created);
+    else setSaved({ password: created, failed: failed.join(" ") });
+  };
 
   const form = useForm({
     mode: "controlled",
     initialValues: {
       name: password?.name ?? "",
-      folder_id: password?.folder_id ?? initialFolder ?? null,
       category: password?.category ?? "",
       username: password?.username ?? "",
       password: "",
@@ -139,7 +173,6 @@ export function PasswordForm({
     };
     const fields = {
       name: values.name.trim(),
-      folder_id: values.folder_id,
       category: values.category.trim(),
       username: values.username,
       url: values.url.trim(),
@@ -149,6 +182,7 @@ export function PasswordForm({
       create.mutate(
         {
           ...fields,
+          folder_id: initialFolder,
           access: values.access,
           access_user_ids:
             values.access === "specific" ? values.access_user_ids : [],
@@ -158,11 +192,17 @@ export function PasswordForm({
           otp_secret:
             values.otp_secret.trim() === "" ? null : values.otp_secret.trim(),
         },
-        { onSuccess: onDone, onError },
+        {
+          onSuccess: (created) => {
+            void finish(created);
+          },
+          onError,
+        },
       );
       return;
     }
-    // Access is changed in the sidebar's Security, not here.
+    // Access is changed in the sidebar's Security, and the folder by moving
+    // the password in the list, not here.
     const body: Parameters<typeof update.mutate>[0]["body"] = { ...fields };
     if (values.remove_password) body.password = "";
     else if (values.password !== "") body.password = values.password;
@@ -180,6 +220,28 @@ export function PasswordForm({
     <form onSubmit={submit} noValidate>
       <Group align="flex-start" gap="xl" wrap="wrap">
         <Stack gap="md" style={{ flex: "1 1 30rem" }} maw="52rem">
+          {saved?.failed !== undefined && (
+            <Alert
+              color="yellow"
+              variant="light"
+              icon={<IconAlertCircle aria-hidden />}
+            >
+              <Stack gap="xs" align="flex-start">
+                <span>
+                  {saved.password.name} was saved. {saved.failed}
+                </span>
+                <Button
+                  size="compact-sm"
+                  variant="default"
+                  onClick={() => {
+                    onDone(saved.password);
+                  }}
+                >
+                  Open Password
+                </Button>
+              </Stack>
+            </Alert>
+          )}
           {mutation.error !== null && !fieldError && (
             <Alert
               color="red"
@@ -195,16 +257,6 @@ export function PasswordForm({
             data-autofocus
             key={form.key("name")}
             {...form.getInputProps("name")}
-          />
-          <Select
-            label="Folder"
-            placeholder="No folder"
-            data={folders.map((f) => ({ value: f.id, label: f.name }))}
-            clearable
-            searchable
-            nothingFoundMessage="No such folder"
-            key={form.key("folder_id")}
-            {...form.getInputProps("folder_id")}
           />
           <Autocomplete
             label="Category"
@@ -305,7 +357,12 @@ export function PasswordForm({
             >
               Cancel
             </Button>
-            <Button type="submit" loading={mutation.isPending}>
+            <Button
+              type="submit"
+              loading={mutation.isPending || (saved !== null && saved.failed === undefined)}
+              // Saved already: saving again would make a second one.
+              disabled={saved !== null}
+            >
               Save
             </Button>
           </Group>
@@ -313,6 +370,9 @@ export function PasswordForm({
 
         {isNew && (
           <NewPasswordSidebar
+            organization={organization}
+            pending={pending}
+            onChange={setPending}
             security={
               <Stack gap="md">
                 <Radio.Group

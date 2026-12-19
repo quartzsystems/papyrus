@@ -300,14 +300,41 @@ describe("Passwords", () => {
     });
   });
 
-  it("creates a password and opens it", async () => {
+  it("creates a password with files and related items, and opens it", async () => {
     signIn(ADA);
     const user = userEvent.setup();
+    const calls: string[] = [];
     let sent: Record<string, unknown> | undefined;
     respondWith("POST", "/api/v1/organizations/{id}/passwords", (body) => {
+      calls.push("create");
       sent = body as Record<string, unknown>;
       return result(201, detail(WIFI));
     });
+    respondWith(
+      "POST",
+      "/api/v1/passwords/{id}/attachments",
+      (_body, request) => {
+        calls.push(
+          `attach ${String(request.params?.path?.id)} ${String(request.params?.query?.name)}`,
+        );
+        return result(201, {});
+      },
+    );
+    respondWith("POST", "/api/v1/passwords/{id}/related-items", (body, request) => {
+      const b = body as { item_id: string };
+      calls.push(`relate ${String(request.params?.path?.id)} ${b.item_id}`);
+      return result(201, {});
+    });
+    respond("GET", "/api/v1/organizations/{id}/items", 200, [
+      {
+        item_type: "password",
+        item_id: ROUTER.id,
+        short_id: ROUTER.short_id,
+        name: "Core Router",
+        detail: "Network",
+        archived: false,
+      },
+    ]);
     respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
     renderApp(
       `/organizations/${ORG}/passwords?folder=${String(NETWORK.short_id)}`,
@@ -317,6 +344,8 @@ describe("Passwords", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Create Password" }),
     ).toBeTruthy();
+    // It goes in the folder it was created from, without asking.
+    expect(screen.queryByRole("textbox", { name: "Folder" })).toBeNull();
     await user.type(
       screen.getByRole("textbox", { name: "Name" }),
       "Guest Wi-Fi",
@@ -341,16 +370,29 @@ describe("Passwords", () => {
     expect(listbox.getByText("Used in this organization")).toBeTruthy();
     await user.click(listbox.getByRole("option", { name: "Wireless" }));
 
-    // Security, in the same sidebar as a saved password's: shared with a user by name.
+    // Files and related items are held until Save.
     const aside = within(
       screen.getByRole("complementary", { name: "Password sidebar" }),
     );
-    expect(
-      aside.getByText("Files can be attached once the password is saved."),
-    ).toBeTruthy();
+    await user.upload(
+      aside.getByLabelText("Files to attach"),
+      new File(["hello"], "notes.txt", { type: "text/plain" }),
+    );
+    expect(aside.getByText("notes.txt")).toBeTruthy();
+    await user.click(aside.getByRole("button", { name: "Add Related Item" }));
+    await user.click(aside.getByLabelText("Item", { selector: "input" }));
+    await user.click(await screen.findByRole("option", { name: /Core Router/ }));
+    expect(aside.getByText("Core Router")).toBeTruthy();
+    expect(calls).toEqual([]);
+
+    // Security, in the same sidebar as a saved password's and closed as
+    // there: shared with a user by name.
+    const toggle = aside.getByRole("button", { name: "Security" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await user.click(toggle);
     const security = within(aside.getByRole("region", { name: "Security" }));
     expect(
-      security.getByRole("radio", {
+      await security.findByRole("radio", {
         name: /All users with access to Acme Corp/,
       }),
     ).toBeTruthy();
@@ -374,6 +416,49 @@ describe("Passwords", () => {
       access_user_ids: [GRACE.id],
       access_group_ids: [],
     });
+    expect(calls).toEqual([
+      "create",
+      `attach ${WIFI.id} notes.txt`,
+      `relate ${WIFI.id} ${ROUTER.id}`,
+    ]);
+  });
+
+  it("keeps a created password's page open when a file fails, without saving it twice", async () => {
+    signIn(ADA);
+    const user = userEvent.setup();
+    let created = 0;
+    respondWith("POST", "/api/v1/organizations/{id}/passwords", () => {
+      created += 1;
+      return result(201, detail(WIFI));
+    });
+    respond("POST", "/api/v1/passwords/{id}/attachments", 500, {
+      title: "Internal Server Error",
+      status: 500,
+      detail: "Disk full",
+    });
+    respond("GET", "/api/v1/passwords/{id}", 200, detail(WIFI));
+    renderApp(`/organizations/${ORG}/passwords/new`);
+    await user.type(
+      await screen.findByRole("textbox", { name: "Name" }),
+      "Guest Wi-Fi",
+    );
+    const aside = within(
+      screen.getByRole("complementary", { name: "Password sidebar" }),
+    );
+    await user.upload(
+      aside.getByLabelText("Files to attach"),
+      new File(["hello"], "notes.txt", { type: "text/plain" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Guest Wi-Fi was saved\./)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled,
+    ).toBe(true);
+    expect(created).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Open Password" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Guest Wi-Fi/ }),
+    ).toBeTruthy();
   });
 
   it("shows a password's page: strength, values on request, notes and when it changed", async () => {
@@ -427,6 +512,8 @@ describe("Passwords", () => {
     expect(screen.getByText("Rack 2, top unit.")).toBeTruthy();
     expect(screen.getByText("Password Changed")).toBeTruthy();
     expect(screen.getByText(/ago$/)).toBeTruthy();
+    // Its folder is in the breadcrumbs, not among its fields.
+    expect(screen.queryByText("Folder")).toBeNull();
     const sidebar = within(
       screen.getByRole("complementary", { name: "Password sidebar" }),
     );
@@ -743,6 +830,9 @@ describe("Passwords", () => {
     });
     expect(sent).not.toHaveProperty("access");
     expect(sent).not.toHaveProperty("access_user_ids");
+    // The folder is changed by moving the password in the list.
+    expect(screen.queryByRole("textbox", { name: "Folder" })).toBeNull();
+    expect(sent).not.toHaveProperty("folder_id");
   });
 
   it("hides the notes without any, and editing from read-only accounts", async () => {

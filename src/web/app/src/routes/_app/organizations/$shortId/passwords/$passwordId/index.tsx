@@ -39,7 +39,7 @@ function ShowPassword() {
   usePageTitle(password?.name ?? "Password");
   if (password === undefined) return null;
   return version === undefined ? (
-    <PasswordPage organization={shortId} password={password} />
+    <PasswordPage password={password} />
   ) : (
     <PasswordVersion organization={shortId} live={password} version={version} />
   );
@@ -90,7 +90,7 @@ function PasswordVersion({
     );
   }
   const { revision: r, password } = revision.data;
-  if (r.live) return <PasswordPage organization={organization} password={live} />;
+  if (r.live) return <PasswordPage password={live} />;
   return (
     <Stack gap="lg">
       <Alert color="yellow" variant="light" icon={<IconAlertCircle aria-hidden />}>
@@ -115,7 +115,7 @@ function PasswordVersion({
           {restore.error.message}
         </Alert>
       )}
-      <PasswordPage organization={organization} password={password} version={version} />
+      <PasswordPage password={password} version={version} />
     </Stack>
   );
 }

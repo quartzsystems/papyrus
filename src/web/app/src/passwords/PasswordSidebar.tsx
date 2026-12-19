@@ -61,6 +61,7 @@ import {
   type AccessLevel,
   type Attachment,
   type ItemKind,
+  type OrganizationItem,
   type PasswordDetail,
   type RelatedItem,
 } from "./queries";
@@ -238,29 +239,42 @@ export function PasswordSidebar({
   );
 }
 
+/** What a password being created will have once it is saved. */
+export interface Pending {
+  files: File[];
+  related: OrganizationItem[];
+}
+
 /**
- * The sidebar of a password being created: the same sections, though only
- * Security, the form's own `security`, holds anything before it is saved.
+ * The sidebar of a password being created: the same sections. Files and
+ * related items are held until Save, which adds them to the new password;
+ * Security is the form's own `security`.
  */
-export function NewPasswordSidebar({ security }: { security: ReactNode }) {
+export function NewPasswordSidebar({
+  organization,
+  pending,
+  onChange,
+  security,
+}: {
+  organization: string;
+  pending: Pending;
+  onChange: (next: Pending) => void;
+  security: ReactNode;
+}) {
   const aside = useAside();
   if (aside.collapsed) {
     return (
       <PageAside label="Password sidebar">
         <RailEntries
-          attachments={0}
-          related={0}
+          attachments={pending.files.length}
+          related={pending.related.length}
           revisions={0}
           onOpen={aside.expand}
         />
       </PageAside>
     );
   }
-  const later = (what: string) => (
-    <Text size="sm" c="dimmed">
-      {what} once the password is saved.
-    </Text>
-  );
+  const key = (o: OrganizationItem) => `${o.item_type}:${o.item_id}`;
   return (
     <PageAside label="Password sidebar">
       <Stack gap="md" p="md" pt="lg">
@@ -268,21 +282,127 @@ export function NewPasswordSidebar({ security }: { security: ReactNode }) {
           title="Attachments"
           icon={<IconPaperclip aria-hidden size="1.25rem" stroke={1.5} />}
         >
-          {later("Files can be attached")}
+          <Stack gap="sm">
+            <Dropzone
+              onFiles={(files) => {
+                onChange({ ...pending, files: [...pending.files, ...files] });
+              }}
+            />
+            {pending.files.length > 0 && (
+              <Stack
+                gap={4}
+                component="ul"
+                style={{ listStyle: "none", padding: 0, margin: 0 }}
+              >
+                {pending.files.map((f, i) => (
+                  <li key={`${f.name}-${String(i)}`} className={classes.row}>
+                    <IconPaperclip aria-hidden size="1rem" stroke={1.5} />
+                    <div className={classes.rowMain}>
+                      <Text size="sm" truncate>
+                        {f.name}
+                      </Text>
+                    </div>
+                    <Text size="xs" c="dimmed">
+                      {formatBytes(f.size)}
+                    </Text>
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      size="sm"
+                      aria-label={`Remove ${f.name}`}
+                      onClick={() => {
+                        onChange({
+                          ...pending,
+                          files: pending.files.filter((_, j) => j !== i),
+                        });
+                      }}
+                    >
+                      <IconX aria-hidden size="0.875rem" />
+                    </ActionIcon>
+                  </li>
+                ))}
+              </Stack>
+            )}
+          </Stack>
         </Section>
         <Divider />
         <Section
           title="Related Items"
           icon={<IconTags aria-hidden size="1.25rem" stroke={1.5} />}
         >
-          {later("Items can be related")}
+          <Stack gap="xs">
+            {pending.related.length === 0 ? (
+              <Text size="xs" c="dimmed">
+                No related items
+              </Text>
+            ) : (
+              <Stack
+                gap={4}
+                component="ul"
+                style={{ listStyle: "none", padding: 0, margin: 0 }}
+              >
+                {pending.related.map((r) => (
+                  <li key={key(r)} className={classes.row}>
+                    <Tooltip
+                      label={ITEM_KINDS[r.item_type].singular}
+                      openDelay={300}
+                    >
+                      <Box
+                        component="span"
+                        display="inline-flex"
+                        aria-label={ITEM_KINDS[r.item_type].singular}
+                      >
+                        {ITEM_KINDS[r.item_type].icon}
+                      </Box>
+                    </Tooltip>
+                    <div className={classes.rowMain}>
+                      <Text size="sm" truncate>
+                        {r.name}
+                      </Text>
+                    </div>
+                    {r.detail !== "" && (
+                      <Text size="xs" c="dimmed" truncate>
+                        {r.detail}
+                      </Text>
+                    )}
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      size="sm"
+                      aria-label={`Remove related item ${r.name}`}
+                      onClick={() => {
+                        onChange({
+                          ...pending,
+                          related: pending.related.filter(
+                            (o) => key(o) !== key(r),
+                          ),
+                        });
+                      }}
+                    >
+                      <IconX aria-hidden size="0.875rem" />
+                    </ActionIcon>
+                  </li>
+                ))}
+              </Stack>
+            )}
+            <AddRelated
+              organization={organization}
+              exclude={new Set(pending.related.map(key))}
+              onPick={(item, done) => {
+                onChange({ ...pending, related: [...pending.related, item] });
+                done();
+              }}
+            />
+          </Stack>
         </Section>
         <Divider />
         <Section
           title="Revisions"
           icon={<IconClock aria-hidden size="1.25rem" stroke={1.5} />}
         >
-          {later("Versions are kept")}
+          <Text size="sm" c="dimmed">
+            Versions are kept once the password is saved.
+          </Text>
         </Section>
         <Divider />
         <Section
@@ -290,6 +410,7 @@ export function NewPasswordSidebar({ security }: { security: ReactNode }) {
           icon={
             <IconShieldHalfFilled aria-hidden size="1.25rem" stroke={1.5} />
           }
+          defaultOpened={false}
         >
           {security}
         </Section>
@@ -437,80 +558,17 @@ function Attachments({
   const list = useQuery(attachmentsQueryOptions(password));
   const upload = useUploadAttachments(password);
   const remove = useDeleteAttachment(password);
-  const [active, setActive] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Attachment | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-
-  const send = (files: readonly File[]) => {
-    const big = files.filter((f) => f.size > MAX_ATTACHMENT_BYTES);
-    setRefused(
-      big.length === 0
-        ? null
-        : `${big.map((f) => f.name).join(", ")} ${big.length === 1 ? "is" : "are"} larger than 512 MB.`,
-    );
-    const ok = files.filter((f) => f.size <= MAX_ATTACHMENT_BYTES);
-    if (ok.length > 0) upload.mutate(ok);
-  };
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setActive(false);
-    send(Array.from(e.dataTransfer.files));
-  };
 
   return (
     <Stack gap="sm">
       {writable && (
-        <div
-          className={classes.dropzone}
-          data-active={active || undefined}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setActive(true);
+        <Dropzone
+          busy={upload.isPending}
+          onFiles={(files) => {
+            upload.mutate(files);
           }}
-          onDragLeave={() => {
-            setActive(false);
-          }}
-          onDrop={onDrop}
-        >
-          {upload.isPending ? (
-            <Group gap="xs">
-              <Loader size="xs" aria-hidden />
-              <Text size="sm">Uploading&hellip;</Text>
-            </Group>
-          ) : (
-            <Text size="sm" fw={600}>
-              <Anchor
-                component="button"
-                type="button"
-                fw={600}
-                onClick={() => input.current?.click()}
-              >
-                Browse
-              </Anchor>{" "}
-              or drop files to attach
-            </Text>
-          )}
-          <Text size="sm" c="dimmed">
-            Maximum file size of 512 MB each
-          </Text>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            hidden
-            aria-label="Files to attach"
-            onChange={(e) => {
-              send(Array.from(e.currentTarget.files ?? []));
-              e.currentTarget.value = "";
-            }}
-          />
-        </div>
-      )}
-      {refused !== null && (
-        <Text size="sm" c="red">
-          {refused}
-        </Text>
+        />
       )}
       {upload.isError && (
         <Text size="sm" c="red">
@@ -614,6 +672,93 @@ function Attachments({
   );
 }
 
+/**
+ * Where files are dropped or browsed for. Files over the size limit are
+ * named and left out; the rest go to `onFiles`.
+ */
+function Dropzone({
+  busy = false,
+  onFiles,
+}: {
+  busy?: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  const [active, setActive] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const send = (files: readonly File[]) => {
+    const big = files.filter((f) => f.size > MAX_ATTACHMENT_BYTES);
+    setRefused(
+      big.length === 0
+        ? null
+        : `${big.map((f) => f.name).join(", ")} ${big.length === 1 ? "is" : "are"} larger than 512 MB.`,
+    );
+    const ok = files.filter((f) => f.size <= MAX_ATTACHMENT_BYTES);
+    if (ok.length > 0) onFiles(ok);
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setActive(false);
+    send(Array.from(e.dataTransfer.files));
+  };
+
+  return (
+    <>
+      <div
+        className={classes.dropzone}
+        data-active={active || undefined}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setActive(true);
+        }}
+        onDragLeave={() => {
+          setActive(false);
+        }}
+        onDrop={onDrop}
+      >
+        {busy ? (
+          <Group gap="xs">
+            <Loader size="xs" aria-hidden />
+            <Text size="sm">Uploading&hellip;</Text>
+          </Group>
+        ) : (
+          <Text size="sm" fw={600}>
+            <Anchor
+              component="button"
+              type="button"
+              fw={600}
+              onClick={() => input.current?.click()}
+            >
+              Browse
+            </Anchor>{" "}
+            or drop files to attach
+          </Text>
+        )}
+        <Text size="sm" c="dimmed">
+          Maximum file size of 512 MB each
+        </Text>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          hidden
+          aria-label="Files to attach"
+          onChange={(e) => {
+            send(Array.from(e.currentTarget.files ?? []));
+            e.currentTarget.value = "";
+          }}
+        />
+      </div>
+      {refused !== null && (
+        <Text size="sm" c="red">
+          {refused}
+        </Text>
+      )}
+    </>
+  );
+}
+
 /** What each kind of item is called, and its icon. */
 const ITEM_KINDS: Record<
   ItemKind,
@@ -676,37 +821,12 @@ function RelatedItems({
   writable: boolean;
 }) {
   const related = useQuery(relatedQueryOptions(p.id));
-  const [adding, setAdding] = useState(false);
-  const all = useQuery({
-    ...organizationItemsQueryOptions(organization),
-    enabled: adding,
-  });
   const add = useAddRelated(p.id);
   const remove = useRemoveRelated();
   const linked = new Set(
     (related.data ?? []).map((r) => `${r.item_type}:${r.item_id}`),
   );
-  // Every kind of item, a group each, in the order the server lists them.
-  const groups = new Map<ItemKind, { value: string; label: string }[]>();
-  for (const o of all.data ?? []) {
-    const key = `${o.item_type}:${o.item_id}`;
-    if (
-      o.archived ||
-      linked.has(key) ||
-      (o.item_type === "password" && o.item_id === p.id)
-    )
-      continue;
-    const list = groups.get(o.item_type) ?? [];
-    list.push({
-      value: key,
-      label: o.detail === "" ? o.name : `${o.name} (${o.detail})`,
-    });
-    groups.set(o.item_type, list);
-  }
-  const choices = [...groups].map(([kind, items]) => ({
-    group: ITEM_KINDS[kind].plural,
-    items,
-  }));
+  linked.add(`password:${p.id}`);
 
   return (
     <Stack gap="xs">
@@ -766,62 +886,109 @@ function RelatedItems({
           {(add.error ?? remove.error)?.message}
         </Text>
       )}
-      {writable &&
-        (adding ? (
-          <Group gap="xs" wrap="nowrap" align="flex-end">
-            <Select
-              style={{ flex: 1 }}
-              label="Item"
-              placeholder={
-                all.isPending ? "Loading…" : "Search this organization"
-              }
-              data={choices}
-              searchable
-              autoFocus
-              nothingFoundMessage="Nothing else in this organization"
-              value={null}
-              onChange={(value) => {
-                const [kind, id] = value?.split(":") ?? [];
-                if (
-                  (kind === "password" || kind === "location") &&
-                  id !== undefined
-                ) {
-                  add.mutate(
-                    { item_type: kind, item_id: id },
-                    {
-                      onSuccess: () => {
-                        setAdding(false);
-                      },
-                    },
-                  );
-                }
-              }}
-              disabled={add.isPending}
-            />
-            <Button
-              variant="default"
-              onClick={() => {
-                setAdding(false);
-              }}
-            >
-              Cancel
-            </Button>
-          </Group>
-        ) : (
-          <Box>
-            <Button
-              variant="subtle"
-              size="compact-sm"
-              leftSection={<IconPlus aria-hidden size="0.875rem" />}
-              onClick={() => {
-                setAdding(true);
-              }}
-            >
-              Add Related Item
-            </Button>
-          </Box>
-        ))}
+      {writable && (
+        <AddRelated
+          organization={organization}
+          exclude={linked}
+          busy={add.isPending}
+          onPick={(item, done) => {
+            add.mutate(
+              { item_type: item.item_type, item_id: item.item_id },
+              { onSuccess: done },
+            );
+          }}
+        />
+      )}
     </Stack>
+  );
+}
+
+/**
+ * Add Related Item, and the search it opens over the organization's items.
+ * `exclude` holds "kind:id" keys not to offer; `onPick` calls `done` to close
+ * the search once the item is added.
+ */
+function AddRelated({
+  organization,
+  exclude,
+  busy = false,
+  onPick,
+}: {
+  organization: string;
+  exclude: ReadonlySet<string>;
+  busy?: boolean;
+  onPick: (item: OrganizationItem, done: () => void) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const all = useQuery({
+    ...organizationItemsQueryOptions(organization),
+    enabled: adding,
+  });
+  const byKey = new Map<string, OrganizationItem>();
+  // Every kind of item, a group each, in the order the server lists them.
+  const groups = new Map<ItemKind, { value: string; label: string }[]>();
+  for (const o of all.data ?? []) {
+    const key = `${o.item_type}:${o.item_id}`;
+    if (o.archived || exclude.has(key)) continue;
+    byKey.set(key, o);
+    const list = groups.get(o.item_type) ?? [];
+    list.push({
+      value: key,
+      label: o.detail === "" ? o.name : `${o.name} (${o.detail})`,
+    });
+    groups.set(o.item_type, list);
+  }
+  const choices = [...groups].map(([kind, items]) => ({
+    group: ITEM_KINDS[kind].plural,
+    items,
+  }));
+
+  if (!adding) {
+    return (
+      <Box>
+        <Button
+          variant="subtle"
+          size="compact-sm"
+          leftSection={<IconPlus aria-hidden size="0.875rem" />}
+          onClick={() => {
+            setAdding(true);
+          }}
+        >
+          Add Related Item
+        </Button>
+      </Box>
+    );
+  }
+  return (
+    <Group gap="xs" wrap="nowrap" align="flex-end">
+      <Select
+        style={{ flex: 1 }}
+        label="Item"
+        placeholder={all.isPending ? "Loading…" : "Search this organization"}
+        data={choices}
+        searchable
+        autoFocus
+        nothingFoundMessage="Nothing else in this organization"
+        value={null}
+        onChange={(value) => {
+          const item = value === null ? undefined : byKey.get(value);
+          if (item !== undefined) {
+            onPick(item, () => {
+              setAdding(false);
+            });
+          }
+        }}
+        disabled={busy}
+      />
+      <Button
+        variant="default"
+        onClick={() => {
+          setAdding(false);
+        }}
+      >
+        Cancel
+      </Button>
+    </Group>
   );
 }
 

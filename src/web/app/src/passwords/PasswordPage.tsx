@@ -16,7 +16,6 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconExternalLink, IconEye, IconEyeOff } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { CopyButton } from "./CopyButton";
 import { useAutoHide } from "./reveal";
@@ -72,8 +71,6 @@ function None() {
 }
 
 interface Props {
-  /** The organization's short id. */
-  organization: string;
   password: PasswordDetail;
   /**
    * The saved version `password` is, if not the live one: showing and copying
@@ -86,7 +83,7 @@ interface Props {
  * A stored password: its fields, its value and one-time code on request, and
  * its notes. Editing, archiving and access are in the sidebar beside it.
  */
-export function PasswordPage({ organization, password: p, version }: Props) {
+export function PasswordPage({ password: p, version }: Props) {
   const archived = p.archived_at !== null;
   const url = openableUrl(p.url);
 
@@ -156,23 +153,6 @@ export function PasswordPage({ organization, password: p, version }: Props) {
             </Group>
           )}
         </Field>
-        {p.folder_name !== null && (
-          <Field label="Folder">
-            <Anchor
-              size="sm"
-              renderRoot={(props) => (
-                <Link
-                  to="/organizations/$shortId/passwords"
-                  params={{ shortId: organization }}
-                  search={{ folder: p.folder_short_id ?? undefined }}
-                  {...props}
-                />
-              )}
-            >
-              {p.folder_name}
-            </Anchor>
-          </Field>
-        )}
       </Box>
 
       {p.notes.trim() !== "" && (
