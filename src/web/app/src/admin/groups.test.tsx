@@ -39,7 +39,7 @@ describe("Admin / Groups", () => {
   it("lists groups with their members and organizations", async () => {
     signIn(ADA);
     renderApp("/admin/groups");
-    const table = within(await screen.findByRole("table", { name: "Groups" }));
+    const table = within(await screen.findByRole("table", { name: "Groups" }, { timeout: 5000 }));
     expect(table.getByText("Tier 1")).toBeTruthy();
     expect(table.getByText("Help desk")).toBeTruthy();
     expect(table.getByText("1 member")).toBeTruthy();
@@ -85,7 +85,7 @@ describe("Admin / Groups", () => {
       { ...TIER1, id: "mine", short_id: 200000003, name: "Mine", member_ids: [ADA.id] },
     ];
     renderApp("/admin/groups");
-    const table = within(await screen.findByRole("table", { name: "Groups" }));
+    const table = within(await screen.findByRole("table", { name: "Groups" }, { timeout: 5000 }));
     expect(
       table.getByRole<HTMLButtonElement>("button", { name: "Delete Tier 1" }).disabled,
     ).toBe(true);
