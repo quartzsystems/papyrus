@@ -9,6 +9,8 @@ import { useCan } from "../../auth/guards";
 import { OrganizationAvatar } from "../OrganizationAvatar";
 import { useSetFavorite, type OrganizationDetail } from "../queries";
 
+const LOGO = "2.5rem";
+
 /**
  * The top of an organization's home: logo and name, its status and type,
  * and on the right its favorite star and Edit.
@@ -23,26 +25,26 @@ export function HomeHeader({ org }: { org: OrganizationDetail }) {
 
   return (
     <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md">
-      <Group gap="md" wrap="nowrap" align="flex-start" miw={0}>
-        <OrganizationAvatar name={org.name} logoUrl={org.logo_url} size="2.5rem" />
-        <Stack gap={2} miw={0}>
-          <Group gap="sm" wrap="nowrap">
-            <Title order={1} style={{ overflowWrap: "anywhere" }}>
-              {org.name}
-            </Title>
-            {archived && (
-              <Badge color="gray" variant="light">
-                Archived
-              </Badge>
-            )}
-          </Group>
-          {labels.length > 0 && (
-            <Text size="sm" c="dimmed">
-              {labels.join(" — ")}
-            </Text>
+      <Stack gap={2} miw={0}>
+        {/* The logo sits centered on the name's line. */}
+        <Group gap="md" wrap="nowrap" align="center" miw={0}>
+          <OrganizationAvatar name={org.name} logoUrl={org.logo_url} size={LOGO} />
+          <Title order={1} style={{ overflowWrap: "anywhere" }}>
+            {org.name}
+          </Title>
+          {archived && (
+            <Badge color="gray" variant="light">
+              Archived
+            </Badge>
           )}
-        </Stack>
-      </Group>
+        </Group>
+        {labels.length > 0 && (
+          // Under the name, not the logo.
+          <Text size="sm" c="dimmed" pl={`calc(${LOGO} + var(--mantine-spacing-md))`}>
+            {labels.join(" — ")}
+          </Text>
+        )}
+      </Stack>
       <Group gap="xs" wrap="nowrap">
         <Tooltip label={favorite ? "Remove from favorites" : "Add to favorites"} openDelay={300}>
           <ActionIcon
